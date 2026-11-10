@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+  <link rel="icon" href="/favicon.ico">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>機能ガイド | ツーリングスポットシェア</title>
+  <meta name="description" content="バイクのナビ「ツーリングスポットシェア」のアプリと Web でできることを、ひとつずつ。峠を通るルート作り、音声ナビ、おすすめ道路と冬季閉鎖、125cc・原付、道の駅、走行記録、プランまで。無料と Plus の違いも。">
+  <meta name="robots" content="index, follow">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="機能ガイド — ツーリングスポットシェア">
+  <meta property="og:description" content="アプリと Web でできることを、ひとつずつ。峠を通るルート作り、音声ナビ、おすすめ道路と冬季閉鎖、125cc・原付、道の駅、走行記録まで。">
+  <meta property="og:image" content="https://biketeilen.web.app/images/ogp.png">
+  <link rel="canonical" href="https://biketeilen.web.app/features.html">
+
+  <script src="/menu.js?v=9" defer></script>
+  <link rel="stylesheet" href="/site.css?v=6">
+  <!-- Firebase Analytics(GA4) 計測のみ。Firestore/Auth は本ページでは使用しない -->
+  <script defer src="/__/firebase/12.4.0/firebase-app-compat.js"></script>
+  <script defer src="/__/firebase/12.4.0/firebase-analytics-compat.js"></script>
+  <script defer src="/__/firebase/init.js"></script>
+  <script defer src="/analytics.js?v=2"></script>
+  <script defer src="/app-link.js?v=1"></script>
+
+  <!--
+    機能ガイド（利用者の依頼 2026-11-10「web でアプリ/web の各機能を説明するページが欲しい」）
+    ⚠️ 並びはペルソナの順（PERSONA.md）: A ルート作り・ナビ・おすすめ道路 → B 125cc・原付 → C 道の駅・記録・実績 → D スポット・プラン
+    ⚠️ 2.4.0 の機能（ナビの声・旅で見返す・場所の歴史・ツーリングの1年 など）を書いているので、配信は 2.4.0 の公開と一緒
+    ⚠️ 無料／Plus の線引きを変えたら、ここと about.html の料金・support.html の FAQ もそろえる
+    ⚠️ 言わないこと: 125cc に二段階右折（50cc だけ）・「全国のライダーが投稿」・「そのまま」
+  -->
+  <style>
+    .fg-intro { margin: 8px 0 20px; color: var(--ts-text-2); font-size: 15px; max-width: 40em; }
+
+    /* 目次（横に並ぶ札。狭い画面では折り返す） */
+    .fg-toc { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 20px; padding: 0; list-style: none; }
+    .fg-toc a {
+      display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px 14px; box-sizing: border-box;
+      border-radius: 999px; background: var(--ts-surface); box-shadow: var(--ts-shadow);
+      color: var(--ts-text); font-size: 14px; font-weight: 600; text-decoration: none;
+    }
+    .fg-toc a:hover { color: var(--ts-teal-ink); }
+    .fg-toc a:focus-visible, .fg-item a:focus-visible, .fg-table a:focus-visible { outline: 3px solid var(--ts-teal); outline-offset: 2px; }
+
+    /* 札の見本 */
+    .fg-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: 13px; color: var(--ts-text-2); }
+    .fg-legend span.fg-tag { margin-right: 4px; }
+
+    /* 段 */
+    .fg-sec { scroll-margin-top: 16px; margin-top: 40px; }
+    .fg-sec > h2 { font-size: 22px; margin: 0 0 4px; text-wrap: balance; }
+    .fg-sec > .fg-lead { margin: 0 0 14px; color: var(--ts-text-2); font-size: 14px; max-width: 42em; }
+    .fg-who { display: inline-block; margin-bottom: 6px; font-size: 12px; font-weight: 700; letter-spacing: .04em; color: var(--ts-teal-ink); }
+
+    /* 機能ひとつ */
+    .fg-item { display: flex; flex-direction: column; gap: 8px; }
+    .fg-item h3 { margin: 0; font-size: 16px; line-height: 1.4; text-wrap: balance; }
+    .fg-item p { margin: 0; font-size: 14px; line-height: 1.7; }
+    .fg-where { margin-top: auto !important; padding-top: 8px; border-top: 1px solid var(--ts-line);
+      font-size: 12.5px !important; color: var(--ts-text-2); }
+    .fg-where b { color: var(--ts-text); font-weight: 600; }
+    .fg-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+    .fg-web { font-size: 13px; font-weight: 600; text-decoration: none; }
+    .fg-web::after { content: " →"; }
+
+    /* 札: 無料・Plus・Pro・ログイン・Web。色はサイトの変数だけ */
+    .fg-tag { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700; line-height: 1.5; white-space: nowrap; }
+    .fg-tag--free { background: rgba(0, 168, 198, .12); color: var(--ts-teal-ink); }
+    .fg-tag--plus { background: var(--ts-gradient); color: #fff; }
+    .fg-tag--pro { background: var(--ts-text); color: var(--ts-surface); }
+    .fg-tag--login { box-shadow: inset 0 0 0 1px var(--ts-line); color: var(--ts-text-2); }
+    .fg-tag--web { box-shadow: inset 0 0 0 1px var(--ts-teal); color: var(--ts-teal-ink); }
+    .fg-tag--new { background: var(--ts-surface-2); color: var(--ts-text); }
+
+    /* Web のページの表 */
+    .fg-tablewrap { overflow-x: auto; -webkit-overflow-scrolling: touch; border-radius: var(--ts-radius); box-shadow: var(--ts-shadow); background: var(--ts-surface); }
+    .fg-table { width: 100%; min-width: 560px; border-collapse: collapse; font-size: 14px; }
+    .fg-table th, .fg-table td { padding: 12px 14px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--ts-line); }
+    .fg-table thead th { font-size: 12px; color: var(--ts-text-2); font-weight: 700; background: var(--ts-surface-2); white-space: nowrap; }
+    .fg-table tbody tr:last-child td { border-bottom: none; }
+    .fg-table td:first-child { white-space: nowrap; font-weight: 600; }
+    .fg-table td:first-child a { text-decoration: none; }
+
+    /* 料金の比べ表 */
+    .fg-price { min-width: 480px; }
+    .fg-price td:not(:first-child), .fg-price th:not(:first-child) { text-align: center; white-space: nowrap; }
+    .fg-price td:first-child { white-space: normal; font-weight: 400; }
+    .fg-yes { color: var(--ts-teal-ink); font-weight: 700; }
+    .fg-no { color: var(--ts-text-2); }
+
+    /* 狭い画面: ページの表は1行ずつのまとまりに、料金の表は3列を幅に収める（横にずらさないと読めない、をなくす） */
+    @media (max-width: 600px) {
+      .fg-table:not(.fg-price) { min-width: 0; }
+      .fg-table:not(.fg-price) thead { display: none; }
+      .fg-table:not(.fg-price) tr { display: block; padding: 12px 14px; border-bottom: 1px solid var(--ts-line); }
+      .fg-table:not(.fg-price) tbody tr:last-child { border-bottom: none; }
+      .fg-table:not(.fg-price) td { display: block; padding: 2px 0; border: none; }
+      .fg-table:not(.fg-price) td:first-child { font-size: 15px; }
+      .fg-table:not(.fg-price) td:last-child { padding-top: 6px; }
+      .fg-price { min-width: 0; font-size: 13px; }
+      .fg-price th, .fg-price td { padding: 10px 8px; }
+      .fg-price td:not(:first-child), .fg-price th:not(:first-child) { white-space: normal; width: 24%; }
+    }
+
+    .fg-note { margin-top: 10px; font-size: 12.5px; color: var(--ts-text-2); }
+
+    /* 下の案内 */
+    .fg-cta { margin-top: 44px; text-align: center; padding: 28px 16px; }
+    .fg-cta h2 { margin: 0 0 6px; font-size: 20px; text-wrap: balance; }
+    .fg-cta p { margin: 0 0 16px; color: var(--ts-text-2); font-size: 14px; }
+    .fg-cta .store-badges img { height: 48px; width: auto; }
+    .fg-cta .fg-links { margin-top: 14px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 18px; font-size: 14px; }
+  </style>
+</head>
+
+<body class="ts-page">
+  <header class="ts-header ts-header--hero">
+    <h1 class="ts-header__title">機能ガイド</h1>
+    <p class="ts-header__sub">アプリと Web でできることを、ひとつずつ。走りたい道を見つけて、走って、残すまで。</p>
+  </header>
+
+  <main class="ts-main">
+    <p class="fg-intro">
+      ツーリングスポットシェアは、行き先を入れるだけで峠やワインディングの道を通るルートを作り、声で案内するバイクのナビ（iOS アプリ）です。
+      Web では、おすすめ道路や冬季閉鎖、道の駅をパソコンからも見られます。
+    </p>
+
+    <nav aria-label="このページの目次">
+      <ul class="fg-toc">
+        <li><a href="#route">ルートを作る</a></li>
+        <li><a href="#nav">ナビ</a></li>
+        <li><a href="#roads">おすすめ道路</a></li>
+        <li><a href="#small">125cc・原付</a></li>
+        <li><a href="#michinoeki">道の駅</a></li>
+        <li><a href="#record">記録と振り返り</a></li>
+        <li><a href="#achievements">実績</a></li>
+        <li><a href="#spots">スポットとプラン</a></li>
+        <li><a href="#web">Web でできること</a></li>
+        <li><a href="#pricing">無料と Plus</a></li>
+      </ul>
+    </nav>
+
+    <div class="ts-card fg-legend" aria-label="札の意味">
+      <span><span class="fg-tag fg-tag--free">無料</span>無料で使える</span>
+      <span><span class="fg-tag fg-tag--plus">Plus</span>Plus（サブスク）で使える・広がる</span>
+      <span><span class="fg-tag fg-tag--login">ログイン</span>アカウントが要る</span>
+      <span><span class="fg-tag fg-tag--web">Web</span>Web でも使える</span>
+    </div>
+
+    <!-- ===== ルートを作る（A） ===== -->
+    <section class="fg-sec" id="route" aria-labelledby="h-route">
+      <span class="fg-who">見つける・計画する</span>
+      <h2 id="h-route">ルートを作る</h2>
+      <p class="fg-lead">ふつうのナビは大通りの最短を選びます。行き先を入れると、峠や海沿いの「おすすめ道路」をつないだルートを作ります。</p>
+      <div class="ts-grid">
+        <article class="ts-card fg-item">
+          <h3>楽しい道を通るルート</h3>
+          <p>目的地を入れるだけで、遠回りを抑えたまま、おすすめ道路を通るルートを候補でいくつか出します。地図ではおすすめ道路の区間が金色で分かります。</p>
+          <div class="fg-tags"><span class="fg-tag fg-tag--free">無料</span><span class="fg-tag fg-tag--login">ログイン</span></div>
+          <p class="fg-where">アプリ：<b>発見タブ →「目的地を検索」</b></p>
+        </article>
+        <article class="ts-card fg-item">
+          <h3>距離ガバモードとブースト</h3>
+          <p>遠回りしてでも走りたい日に。走る距離を大きく広げて、遠くの峠まで通るルートにします。ブーストでさらに遠くまで。</p>
+          <div class="fg-tags"><span class="fg-tag fg-tag--free">無料は月3回</span><span class="fg-tag fg-tag--plus">Plus は無制限</span></div>
+          <p class="fg-where">アプリ：<b>ルートの作成画面</b></p>
+        </article>
+        <article class="ts-card fg-item">
+          <h3>通る道を選び直す</h3>
+          <p>候補の中に気に入らない道があれば、1本ずつ外して組み直せます。外した道はあとから戻せます。</p>
+          <div class="fg-tags"><span class="fg-tag fg-tag--free">無料</span></div>
+          <p class="fg-where">アプリ：<b>ルートの候補 → 通るおすすめ道路</b></p>
+        </article>
+        <article class="ts-card fg-item">
+          <h3>お気に入りの道を優先</h3>
+          <p>おすすめ道路に ☆ を付けておくと、「お気に入り優先」で、その道を優先して通るルートにします。</p>
+          <div class="fg-tags"><span class="fg-tag fg-tag--free">無料</span><span class="fg-tag fg-tag--login">ログイン</span></div>
+          <p class="fg-where">アプリ：<b>おすすめ道路の詳細の ☆</b></p>
+        </article>
+        <article class="ts-card fg-item">
+          <h3>立ち寄り先ごとの設定</h3>
+          <p>有料道路・高速・おすすめ道路を、行き先までの区間ごとに「使う／避ける」で選べます。行きは高速、帰りは下道、もできます。</p>
+          <div class="fg-tags"><span class="fg-tag fg-tag--free">無料</span></div>
+          <p class="fg-where">アプリ：<b>ルートの作成画面 → 区間ごとの設定</b></p>
+        </article>
+        <article class="ts-card fg-item">
+          <h3>着く時刻から出発を逆算</h3>
+          <p>行き先ごとに着きたい時刻と滞在時間を入れると、何時に出ればよいかを計算します。着く頃の天気を出し、カレンダーにも入れられます。</p>
+          <div class="fg-tags"><span class="fg-tag fg-tag--free">無料</span></div>
+          <p class="fg-where">アプリ：<b>ルートの作成画面</b></p>
+        </article>
+        <article class="ts-card fg-item">
+          <h3>道の駅で休憩</h3>
+          <p>休憩の間隔（60・90・120分）を決めると、寄り道の少ない道の駅を選んで立ち寄り先に入れます。</p>
+          <div class="fg-tags"><span class="fg-tag fg-tag--free">無料</span></div>
+          <p class="fg-where">アプリ：<b>ルートの作成画面</b></p>
+        </article>
+        <article class="ts-card fg-item">
+          <h3>Web で作って、アプリでナビ</h3>
+          <p>パソコンでツーリングプランからルートを作り、アプリに送ってナビを始められます。</p>
+          <div class="fg-tags"><span class="fg-tag fg-tag--plus">Plus</span><span class="fg-tag fg-tag--web">Web</span></div>
+          <a class="fg-web" href="/route-maker.html">Web の「ルートを作る」</a>
+        </article>
+      </div>
+    </section>
+
+    <!-- ===== ナビ（A） ===== -->
+    <section class="fg-sec" id="nav" aria-labelledby="h-nav">
+      <span class="fg-who">走る</span>
+      <h2 id="h-nav">ナビ</h2>
+      <p class="fg-lead">作ったルートを、曲がる前に声で案内します。画面を見なくても分かることを大事にしています。</p>
+      <div class="ts-grid">
+        <article class="ts-card fg-item">
+          <h3>曲がる前に声で</h3>
+          <p>曲がる前に音声で案内します。高速の分岐や出口、車線の目安も。手前の信号を数えて「2つ目の信号を右です」のようにも言えます（設定で切り替え）。</p>
+          <div class="fg-tags"><span class="fg-tag fg-tag--free">無料</span></div>
+          <p class="fg-where">アプリ：<b>ナビ中</b>（設定 →「音声案内の設定」）</p>
+        </article>
+        <article class="ts-card fg-item">
+          <h3>おすすめ道路の入口と終わり</h3>
+          <p>通るおすすめ道路に入るときと、終わるときにも声でお知らせします。</p>
+          <div class="fg-tags"><span class="fg-tag fg-tag--free">無料</span></div>
+          <p class="fg-where">アプリ：<b>ナビ中</b></p>
+        </article>
+        <article class="ts-card fg-item">
+          <h3>ナビの声をキャラクターに</h3>
+          <p>ずんだもん、四国めたんなど VOICEVOX の9人から、案内の声を選べます。試聴は誰でもできます。選んだ声のデータを一度ダウンロードすると、声は端末の中で作ります。</p>
+          <div class="fg-tags"><span class="fg-tag fg-tag--plus">Plus</span><span class="fg-tag fg-tag--new">2.4.0</span></div>
+          <p class="fg-where">アプリ：<b>設定 →「音声案内の設定」→「ナビの声」</b></p>
+        </article>
+        <article class="ts-card fg-item">
+          <h3>外れたら自動で引き直し</h3>
+          <p>ルートを外れたら、その場から引き直します。ロック画面と Dynamic Island にも次の曲がり角を出します。</p>
+          <div class="fg-tags"><span class="fg-tag fg-tag--free">無料</span></div>
+          <p class="fg-where">アプリ：<b>ナビ中</b></p>
+        </article>
+        <article class="ts-card fg-item">
+          <h3>次の SA/PA</h3>
+          <p>高速を走っているとき、次の SA/PA までの距離を出します。寄れる SA/PA だけを選び、その場で立ち寄り先に入れられます。</p>
+          <div class="fg-tags"><span class="fg-tag fg-tag--free">無料</span></div>
+          <p class="fg-where">アプリ：<b>ナビ中</b></p>
+        </article>
+        <article class="ts-card fg-item">
+          <h3>この先の道の駅</h3>
+          <p>走っている道の先にある道の駅を出し、選ぶとその場で立ち寄り先に入れます。</p>
+          <div class="fg-tags"><span class="fg-tag fg-tag--plus">Plus</span></div>
+          <p class="fg-where">アプリ：<b>ナビ中</b></p>
+        </article>
+        <article class="ts-card fg-item">
+          <h3>ETC が無いならスマート IC を外す</h3>
+          <p>ETC 車載器が無いと設定すると、ETC 専用のスマート IC を通らないルートを探します。</p>
+          <div class="fg-tags"><span class="fg-tag fg-tag--free">無料</span></div>
+          <p class="fg-where">アプリ：<b>設定 →「バイクの設定」</b></p>
+        </article>
+      </div>
+    </section>
+
+    <!-- ===== おすすめ道路（A） ===== -->
+    <section class="fg-sec" id="roads" aria-labelledby="h-roads">
+      <span class="fg-who">見つける</span>
+      <h2 id="h-roads">おすすめ道路</h2>
+      <p class="fg-lead">峠・ワインディング・海沿いなど、バイクで走って楽しい道。まだ走っていない1本を探せます。</p>
+      <div class="ts-grid">
+        <article class="ts-card fg-item">
+          <h3>おすすめ道路を探す</h3>
+          <p>近く（30・50・100km）や全国から、曲がり具合・長さ・札（絶景・快走・林道ぎみ など）で絞り込めます。無料は範囲の上位3本、Plus は範囲の道をすべて出します。</p>
+          <div class="fg-tags"><span class="fg-tag fg-tag--free">無料は上位3本</span><span class="fg-tag fg-tag--plus">Plus はすべて</span><span class="fg-tag fg-tag--web">Web</span></div>
+          <p class="fg-where">アプリ：<b>発見タブ →「おすすめ道路」</b></p>
+          <a class="fg-web" href="/roads.html">Web の「おすすめ道路」</a>
+        </article>
+        <article class="ts-card fg-item">
+          <h3>冬季閉鎖</h3>
+          <p>スカイラインや峠道の冬季閉鎖の期間を、県ごとに「閉鎖中」「まもなく閉鎖」「通れる」で。「あと○日で閉鎖」も分かるので、行ってから閉まっていた、がありません。</p>
+          <div class="fg-tags"><span class="fg-tag fg-tag--free">無料</span><span class="fg-tag fg-tag--web">Web</span></div>
+          <p class="fg-where">アプリ：<b>おすすめ道路 → 右上の雪のボタン</b></p>
+          <a class="fg-web" href="/winter-closures.html">Web の「冬季閉鎖」</a>
+        </article>
+        <article class="ts-card fg-item">
+          <h3>走った道は「走行済み」に</h3>
+          <p>走行記録とナビで走った形から、おすすめ道路を走ったかを自動で判定します。まだ走っていない峠が見えてきます。</p>
+          <div class="fg-tags"><span class="fg-tag fg-tag--free">無料</span><span class="fg-tag fg-tag--login">ログイン</span></div>
+          <p class="fg-where">アプリ：<b>おすすめ道路の一覧と詳細</b></p>
+        </article>
+        <article class="ts-card fg-item">
+          <h3>みんなの人気と、あなた向け</h3>
+          <p>ルートの行き先やプランに選ばれた数から、人気の道とスポットを出します（3人以上に選ばれたものだけ。誰かは出しません）。選んだ道の傾向から「あなた向け」も。</p>
+          <div class="fg-tags"><span class="fg-tag fg-tag--free">無料</span></div>
+          <p class="fg-where">アプリ：<b>発見タブ →「人気ランキング」</b></p>
+        </article>
+      </div>
+    </section>
+
+    <!-- ===== 125cc・原付（B） ===== -->
+    <section class="fg-sec" id="small" aria-labelledby="h-small">
+      <span class="fg-who">125cc・原付のライダーへ</span>
+      <h2 id="h-small">125cc・原付は、走れる道だけで</h2>
+      <p class="fg-lead">排気量を選ぶと、その排気量で走れる道だけでルートを作ります。</p>
+      <div class="ts-grid">
+        <article class="ts-card fg-item">
+          <h3>走れない道を避ける</h3>
+          <p>50cc・125cc を選ぶと、自動車専用道や、原付が通れない道を避けてルートを作ります。</p>
+          <div class="fg-tags"><span class="fg-tag fg-tag--free">無料</span></div>
+          <p class="fg-where">アプリ：<b>設定 →「バイクの設定」</b></p>
+        </article>
+        <article class="ts-card fg-item">
+          <h3>二段階右折（50cc）</h3>
+          <p>原付（50cc）で二段階右折が要る交差点は、手前で声でお知らせします。</p>
+          <div class="fg-tags"><span class="fg-tag fg-tag--free">無料</span></div>
+          <p class="fg-where">アプリ：<b>ナビ中</b></p>
+        </article>
+        <article class="ts-card fg-item">
+          <h3>しまなみ海道は陸路で</h3>
+          <p>原付ではしまなみ海道を船に回さず、原付の道（陸路）で渡るルートにします。</p>
+          <div class="fg-tags"><span class="fg-tag fg-tag--free">無料</span></div>
+          <p class="fg-where">アプリ：<b>ルートの作成画面</b></p>
+        </article>
+        <article class="ts-card fg-item">
+          <h3>その排気量で走れる道か</h3>
+          <p>おすすめ道路に、選んだ排気量で走れない区間があるときは札で知らせます。</p>
+          <div class="fg-tags"><span class="fg-tag fg-tag--free">無料</span></div>
+          <p class="fg-where">アプリ：<b>おすすめ道路の詳細・ルートの候補</b></p>
+        </article>
+      </div>
+    </section>
+
+    <!-- ===== 道の駅（A・C） ===== -->
+    <section class="fg-sec" id="michinoeki" aria-labelledby="h-michinoeki">
+      <span class="fg-who">寄る・集める</span>
+      <h2 id="h-michinoeki">道の駅</h2>
+      <p class="fg-lead">全国の道の駅を、寄り道にも、集める楽しみにも。</p>
+      <div class="ts-grid">
+        <article class="ts-card fg-item">
+          <h3>寄った道の駅を自動で記録</h3>
+          <p>走行記録やナビで道の駅のそばに5分以上いたとき、道の駅でスポットを投稿したときに、訪問として残します。</p>
+          <div class="fg-tags"><span class="fg-tag fg-tag--free">無料</span></div>
+          <p class="fg-where">アプリ：<b>実績タブ → 道の駅</b></p>
+        </article>
+        <article class="ts-card fg-item">
+          <h3>道の駅マップ</h3>
+          <p>行った道の駅と、まだの道の駅、県ごとの達成数を地図で。駅からプランに入れることもできます。</p>
+          <div class="fg-tags"><span class="fg-tag fg-tag--free">無料</span><span class="fg-tag fg-tag--web">Web</span></div>
+          <p class="fg-where">アプリ：<b>実績タブ → 道の駅マップ</b>（Web に訪問を出すのは設定でオンにした人だけ）</p>
+          <a class="fg-web" href="/michinoeki.html">Web の「道の駅マップ」</a>
+        </article>
+        <article class="ts-card fg-item">
+          <h3>道の駅のデータ</h3>
+          <p>全国の道の駅のデータを端末に入れて使います。無料は広告を見てダウンロード、Plus は広告なしで入ります。</p>
+          <div class="fg-tags"><span class="fg-tag fg-tag--free">無料（広告あり）</span><span class="fg-tag fg-tag--plus">Plus</span></div>
+          <p class="fg-where">アプリ：<b>実績タブ → 道の駅</b></p>
+        </article>
+      </div>
+    </section>
+
+    <!-- ===== 記録と振り返り（C） ===== -->
+    <section class="fg-sec" id="record" aria-labelledby="h-record">
+      <span class="fg-who">残す</span>
+      <h2 id="h-record">記録と振り返り</h2>
+      <p class="fg-lead">走った道は地図に残ります。あとから見返す楽しみも。</p>
+      <div class="ts-grid">
+        <article class="ts-card fg-item">
+          <h3>走行記録</h3>
+          <p>走った道を GPS で記録します（バックグラウンド対応）。距離・時間・通った道路名・標高を自動で。無料で回数の制限はありません。</p>
+          <div class="fg-tags"><span class="fg-tag fg-tag--free">無料</span></div>
+          <p class="fg-where">アプリ：<b>記録タブ</b></p>
+        </article>
+        <article class="ts-card fg-item">
+          <h3>クラウドへのバックアップ</h3>
+          <p>記録をクラウドに預けて、機種変更のときに戻せます。Web でも見られます（Pro）。</p>
+          <div class="fg-tags"><span class="fg-tag fg-tag--plus">Plus</span><span class="fg-tag fg-tag--login">ログイン</span></div>
+          <p class="fg-where">アプリ：<b>記録タブ → 走行履歴</b></p>
+          <a class="fg-web" href="/my-routes.html">Web の「バックアップルート」（Pro）</a>
+        </article>
+        <article class="ts-card fg-item">
+          <h3>走り終えたら「おつかれさま」</h3>
+          <p>記録を止めたとき、初めて走った県や、いちばん長く走った日などの節目には、その日の1枚が出ます。</p>
+          <div class="fg-tags"><span class="fg-tag fg-tag--free">無料</span><span class="fg-tag fg-tag--new">2.4.0</span></div>
+          <p class="fg-where">アプリ：<b>記録を止めたとき</b></p>
+        </article>
+        <article class="ts-card fg-item">
+          <h3>○年前の今日</h3>
+          <p>前の年の同じ日に旅（投稿）があれば、記録タブでお知らせします。</p>
+          <div class="fg-tags"><span class="fg-tag fg-tag--free">無料</span><span class="fg-tag fg-tag--new">2.4.0</span></div>
+          <p class="fg-where">アプリ：<b>記録タブ</b></p>
+        </article>
+        <article class="ts-card fg-item">
+          <h3>ツーリングの1年</h3>
+          <p>1年に走った距離、行った県、走ったおすすめ道路、寄った道の駅や投稿したスポットを、カードで振り返って共有できます。12月から1月まで。</p>
+          <div class="fg-tags"><span class="fg-tag fg-tag--free">無料</span><span class="fg-tag fg-tag--new">2.4.0</span></div>
+          <p class="fg-where">アプリ：<b>記録タブ</b>（12月から）</p>
+        </article>
+        <article class="ts-card fg-item">
+          <h3>週末のお知らせ</h3>
+          <p>金曜の夕方、お気に入りの道の冬季閉鎖が近いときや、保存したプランがあるときなど、言えることがある週だけお知らせします。設定で止められます。</p>
+          <div class="fg-tags"><span class="fg-tag fg-tag--free">無料</span><span class="fg-tag fg-tag--new">2.4.0</span></div>
+          <p class="fg-where">アプリ：<b>通知</b></p>
+        </article>
+        <article class="ts-card fg-item">
+          <h3>ルートを共有</h3>
+          <p>記録したルートを共有できます。出発地のまわりは自動で切り取るので、家の場所は出ません。共有されたルートは Web でも探せます。</p>
+          <div class="fg-tags"><span class="fg-tag fg-tag--free">無料</span><span class="fg-tag fg-tag--login">ログイン</span><span class="fg-tag fg-tag--web">Web</span></div>
+          <p class="fg-where">アプリ：<b>記録タブ → 走行履歴</b></p>
+          <a class="fg-web" href="/routes.html">Web の「ルートを探す」</a>
+        </article>
+      </div>
+    </section>
+
+    <!-- ===== 実績（C） ===== -->
+    <section class="fg-sec" id="achievements" aria-labelledby="h-achievements">
+      <span class="fg-who">集める</span>
+      <h2 id="h-achievements">実績</h2>
+      <p class="fg-lead">走るほど貯まります。Web でもログインすると見られます。</p>
+      <div class="ts-grid">
+        <article class="ts-card fg-item">
+          <h3>バッジ</h3>
+          <p>走った距離、記録の数、スポットの投稿、道の駅、続けて走った日など。手に入れたときにお知らせします。</p>
+          <div class="fg-tags"><span class="fg-tag fg-tag--free">無料</span><span class="fg-tag fg-tag--login">ログイン</span><span class="fg-tag fg-tag--web">Web</span></div>
+          <p class="fg-where">アプリ：<b>実績タブ</b></p>
+          <a class="fg-web" href="/badges/badges.html">Web の「バッジ」</a>
+        </article>
+        <article class="ts-card fg-item">
+          <h3>都道府県制覇</h3>
+          <p>走った県・投稿した県を、47都道府県の地図で塗っていきます。</p>
+          <div class="fg-tags"><span class="fg-tag fg-tag--free">無料</span><span class="fg-tag fg-tag--login">ログイン</span><span class="fg-tag fg-tag--web">Web</span></div>
+          <p class="fg-where">アプリ：<b>実績タブ</b></p>
+          <a class="fg-web" href="/conquest/conquest.html">Web の「都道府県制覇マップ」</a>
+        </article>
+        <article class="ts-card fg-item">
+          <h3>道路の走破率</h3>
+          <p>走った道の割合を、地域ごとに地図で出します。</p>
+          <div class="fg-tags"><span class="fg-tag fg-tag--login">ログイン</span><span class="fg-tag fg-tag--web">Web</span></div>
+          <p class="fg-where">アプリ：<b>実績タブ</b></p>
+          <a class="fg-web" href="/completion/completion.html">Web の「道路コンプリート率」</a>
+        </article>
+        <article class="ts-card fg-item">
+          <h3>統計</h3>
+          <p>走った距離や時間をまとめて見られます。Plus では月ごとの移り変わりも。</p>
+          <div class="fg-tags"><span class="fg-tag fg-tag--free">無料</span><span class="fg-tag fg-tag--plus">Plus で月ごと</span><span class="fg-tag fg-tag--web">Web</span></div>
+          <p class="fg-where">アプリ：<b>実績タブ</b></p>
+          <a class="fg-web" href="/dashboard/dashboard.html">Web の「マイダッシュボード」</a>
+        </article>
+      </div>
+    </section>
+
+    <!-- ===== スポットとプラン（D） ===== -->
+    <section class="fg-sec" id="spots" aria-labelledby="h-spots">
+      <span class="fg-who">見つける・残す</span>
+      <h2 id="h-spots">スポットとプラン</h2>
+      <p class="fg-lead">景色のいい場所や、また行きたい食堂を、地図で探して、プランにまとめます。</p>
+      <div class="ts-grid">
+        <article class="ts-card fg-item">
+          <h3>スポットを探す</h3>
+          <p>ライダーが投稿した絶景・ワインディング・道の駅・温泉・グルメを、地図と一覧で。「景色・絶景」「バイクを停めやすい」などのおすすめポイントで絞り込めます。</p>
+          <div class="fg-tags"><span class="fg-tag fg-tag--free">無料</span><span class="fg-tag fg-tag--web">Web</span></div>
+          <p class="fg-where">アプリ：<b>発見タブ</b></p>
+          <a class="fg-web" href="/">Web のトップ（スポットの地図）</a>
+        </article>
+        <article class="ts-card fg-item">
+          <h3>写真から投稿</h3>
+          <p>写真を選ぶと、写真の位置からスポットを投稿できます。おすすめポイントと近くの楽しい道を選ぶと、探している人に見つかります。</p>
+          <div class="fg-tags"><span class="fg-tag fg-tag--free">無料</span><span class="fg-tag fg-tag--login">ログイン</span></div>
+          <p class="fg-where">アプリ：<b>発見タブの ＋</b></p>
+        </article>
+        <article class="ts-card fg-item">
+          <h3>この場所の歴史</h3>
+          <p>スポットの詳細に、その場所を最初に記録した人や、これまでの記録の年表を出します。しばらく記録の無い場所も分かります。</p>
+          <div class="fg-tags"><span class="fg-tag fg-tag--free">無料</span><span class="fg-tag fg-tag--new">2.4.0</span></div>
+          <p class="fg-where">アプリ：<b>スポットの詳細</b></p>
+        </article>
+        <article class="ts-card fg-item">
+          <h3>投稿を旅で見返す</h3>
+          <p>自分の投稿を、行った日ごとの「旅」にまとめます。旅を開くと寄った順に写真の地図で。投稿した県の地図や、おすすめポイントの付け足しも。</p>
+          <div class="fg-tags"><span class="fg-tag fg-tag--free">無料</span><span class="fg-tag fg-tag--login">ログイン</span><span class="fg-tag fg-tag--new">2.4.0</span></div>
+          <p class="fg-where">アプリ：<b>マイページ →「投稿したスポット」</b></p>
+        </article>
+        <article class="ts-card fg-item">
+          <h3>ツーリングプラン</h3>
+          <p>行きたいスポットやおすすめ道路を組み合わせてプランに。1つのプランに無料は3件、Plus は10件まで。プランの数は無料3つ、Plus は制限なし。</p>
+          <div class="fg-tags"><span class="fg-tag fg-tag--free">無料</span><span class="fg-tag fg-tag--plus">Plus で広がる</span><span class="fg-tag fg-tag--login">ログイン</span><span class="fg-tag fg-tag--web">Web</span></div>
+          <p class="fg-where">アプリ：<b>プランタブ</b></p>
+          <a class="fg-web" href="/touring-plan.html">Web の「ツーリングプラン」</a>
+        </article>
+        <article class="ts-card fg-item">
+          <h3>おまかせ提案</h3>
+          <p>行き先に迷ったら。走りたい距離と方角を選ぶと、ちょうどいい距離のスポットをひとつ選びます。</p>
+          <div class="fg-tags"><span class="fg-tag fg-tag--free">無料</span><span class="fg-tag fg-tag--login">ログイン</span><span class="fg-tag fg-tag--web">Web</span></div>
+          <p class="fg-where">アプリ：<b>プランタブ</b></p>
+          <a class="fg-web" href="/plan-suggest.html">Web の「おまかせ提案」</a>
+        </article>
+        <article class="ts-card fg-item">
+          <h3>地図を長押しでプランへ</h3>
+          <p>地図の好きな場所を長押しすると、その場所をプランに入れたり、Google マップで開いたりできます。</p>
+          <div class="fg-tags"><span class="fg-tag fg-tag--free">無料</span><span class="fg-tag fg-tag--new">2.4.0</span></div>
+          <p class="fg-where">アプリ：<b>発見タブの地図・プランのスポット追加</b></p>
+        </article>
+      </div>
+    </section>
+
+    <!-- ===== Web でできること ===== -->
+    <section class="fg-sec" id="web" aria-labelledby="h-web">
+      <span class="fg-who">パソコンから</span>
+      <h2 id="h-web">Web でできること</h2>
+      <p class="fg-lead">アプリと同じアカウントでログインすると、Plus も Web に反映されます（Plus の登録はアプリから）。</p>
+      <div class="fg-tablewrap">
+        <table class="fg-table">
+          <thead>
+            <tr><th scope="col">ページ</th><th scope="col">できること</th><th scope="col">要るもの</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><a href="/roads.html">おすすめ道路</a></td><td>近くや全国のおすすめ道路を地図と一覧で。プランにも入れられます</td><td><span class="fg-tag fg-tag--free">なし</span> <span class="fg-tag fg-tag--plus">Plus ですべて</span></td></tr>
+            <tr><td><a href="/winter-closures.html">冬季閉鎖</a></td><td>スカイラインや峠道の冬季閉鎖の期間を県ごとに</td><td><span class="fg-tag fg-tag--free">なし</span></td></tr>
+            <tr><td><a href="/michinoeki.html">道の駅マップ</a></td><td>全国の道の駅を地図で。ログインすると、アプリで記録した訪問が緑で出ます</td><td><span class="fg-tag fg-tag--free">なし</span> <span class="fg-tag fg-tag--login">訪問はログイン</span></td></tr>
+            <tr><td><a href="/">スポットの地図</a></td><td>ライダーが投稿したスポットを地図で探す</td><td><span class="fg-tag fg-tag--free">なし</span></td></tr>
+            <tr><td><a href="/routes.html">ルートを探す</a></td><td>共有されたツーリングルートを距離・エリア・日付で探す</td><td><span class="fg-tag fg-tag--free">なし</span></td></tr>
+            <tr><td><a href="/touring-plan.html">ツーリングプラン</a></td><td>プランを作る・直す。スポット・おすすめ道路・地図で選んだ場所を追加</td><td><span class="fg-tag fg-tag--login">ログイン</span></td></tr>
+            <tr><td><a href="/plan-suggest.html">おまかせ提案</a></td><td>距離と方角から行き先をひとつ選ぶ</td><td><span class="fg-tag fg-tag--login">ログイン</span></td></tr>
+            <tr><td><a href="/route-maker.html">ルートを作る</a></td><td>プランからルートを作り、アプリに送ってナビ</td><td><span class="fg-tag fg-tag--plus">Plus</span></td></tr>
+            <tr><td><a href="/my-routes.html">バックアップルート</a></td><td>アプリでバックアップした走行記録を見る</td><td><span class="fg-tag fg-tag--pro">Pro</span></td></tr>
+            <tr><td><a href="/dashboard/dashboard.html">マイダッシュボード</a></td><td>走った距離・時間などのまとめ</td><td><span class="fg-tag fg-tag--login">ログイン</span></td></tr>
+            <tr><td><a href="/conquest/conquest.html">都道府県制覇マップ</a></td><td>走った県・投稿した県を地図で</td><td><span class="fg-tag fg-tag--login">ログイン</span></td></tr>
+            <tr><td><a href="/badges/badges.html">バッジ</a></td><td>手に入れたバッジの一覧</td><td><span class="fg-tag fg-tag--login">ログイン</span></td></tr>
+            <tr><td><a href="/completion/completion.html">道路コンプリート率</a></td><td>走った道の割合を地域ごとに</td><td><span class="fg-tag fg-tag--login">ログイン</span></td></tr>
+            <tr><td><a href="/blog/blog.html">ブログ</a></td><td>ツーリングの記事</td><td><span class="fg-tag fg-tag--free">なし</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="fg-note">アカウントの作成はアプリから。Web のメニュー（左上）からも各ページを開けます。</p>
+    </section>
+
+    <!-- ===== 無料と Plus ===== -->
+    <section class="fg-sec" id="pricing" aria-labelledby="h-pricing">
+      <span class="fg-who">料金</span>
+      <h2 id="h-pricing">無料と Plus</h2>
+      <p class="fg-lead">ナビ・ルート作り・記録・投稿は無料で使えます。Plus はもっと遠くへ、もっと便利に。</p>
+      <div class="fg-tablewrap">
+        <table class="fg-table fg-price">
+          <thead>
+            <tr><th scope="col">機能</th><th scope="col">無料</th><th scope="col">Plus</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>ルート作り・ナビ・走行記録・スポットの投稿</td><td class="fg-yes">○</td><td class="fg-yes">○</td></tr>
+            <tr><td>走行記録の数</td><td>制限なし</td><td>制限なし</td></tr>
+            <tr><td>距離ガバモード</td><td>月3回</td><td class="fg-yes">無制限</td></tr>
+            <tr><td>おすすめ道路の一覧</td><td>範囲の上位3本</td><td class="fg-yes">すべて</td></tr>
+            <tr><td>プランのスポット・道（1プラン）</td><td>3件</td><td class="fg-yes">10件</td></tr>
+            <tr><td>プランの数</td><td>3つ</td><td class="fg-yes">制限なし</td></tr>
+            <tr><td>ナビの声（キャラクター）</td><td class="fg-no">試聴だけ</td><td class="fg-yes">○</td></tr>
+            <tr><td>ナビ中の「この先の道の駅」</td><td class="fg-no">—</td><td class="fg-yes">○</td></tr>
+            <tr><td>走行記録のクラウドバックアップ</td><td class="fg-no">—</td><td class="fg-yes">○</td></tr>
+            <tr><td>Web でルートを作る</td><td class="fg-no">—</td><td class="fg-yes">○</td></tr>
+            <tr><td>広告</td><td>あり</td><td class="fg-yes">なし</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="fg-note">Plus はアプリの中から登録できます（月額・年額）。Pro の内容は<a href="/about.html#pricing">アプリ紹介の料金プラン</a>をご覧ください。</p>
+    </section>
+
+    <section class="ts-card fg-cta" aria-labelledby="h-cta">
+      <h2 id="h-cta">次の週末の1本を、探しに。</h2>
+      <p>ツーリングスポットシェアは無料でダウンロードできます（iOS）。</p>
+      <div class="store-badges" data-placement="features-bottom">
+        <a href="https://apps.apple.com/jp/app/id1466607921" target="_blank" rel="noopener">
+          <img src="https://developer.apple.com/app-store/marketing/guidelines/images/badge-download-on-the-app-store.svg" alt="App Store からダウンロード">
+        </a>
+      </div>
+      <div class="fg-links">
+        <a href="/about.html">アプリ紹介</a>
+        <a href="/support.html">サポート・よくある質問</a>
+      </div>
+    </section>
+
+    <p class="fg-note">ナビは目安です。実際の交通規制・標識に従って走行してください。ナビの声: VOICEVOX:ずんだもん、VOICEVOX:四国めたん ほか（アプリのライセンスの画面に全員を記載）。</p>
+  </main>
+
+  <footer class="ts-footer">
+    <nav aria-label="サイトの案内">
+      <a href="/about.html">アプリ紹介</a>
+      <a href="/features.html">機能ガイド</a>
+      <a href="/support.html">サポート</a>
+      <a href="/privacypolicy/privacypolicy.html">プライバシーポリシー</a>
+      <a href="/termsofservice/termsofservice.html">利用規約</a>
+    </nav>
+    <div>© ツーリングスポットシェア（biketeilen）</div>
+  </footer>
+</body>
+</html>
