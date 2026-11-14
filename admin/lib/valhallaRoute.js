@@ -49,6 +49,7 @@ const { applicable: applicableRestrictions, hitsOnRoute, excludePolygonsFor }
   = require("./restrictionAvoid");
 const { spansOnLine } = require("./restrictionOverlap");
 const smartIcGates = require("./smartIcGates");
+const bigTrunk = require("./bigTrunk");
 
 const { encode } = require("./polyline");
 const { applyRealisticTime } = require("./realisticTime");
@@ -1947,6 +1948,8 @@ async function routeWithValhalla(from, to, opts = {}) {
   //  from は直す前の座標（アプリから届いたまま）、at は直した先）
   let viaLoopFixes = [];
   let viaLoopRedraws = 0;
+  //: 大きな国道（片側2車線以上の国道）を避けたか（125cc以下。`lib/bigTrunk.js`。検査と調べもの用）
+  let bigTrunkInfo = null;
   let restrictionTries = 0;
   let restrictionHits = [];
   let restrictionSkipped = [];
@@ -2071,6 +2074,72 @@ async function routeWithValhalla(from, to, opts = {}) {
         delete body.exclude_polygons;
       }
       json = best;
+    }
+
+    // ⚠️ **125cc以下は、片側2車線以上の国道を避ける**（`lib/bigTrunk.js` の説明を読むこと）。
+    //    利用者の報告（2026-11-14）: 新座→宇都宮の125ccで、新4号国道を 71.5km 走る経路が出た。
+    //    通った大きな国道の上を点で塞いで引き直し、少ししか遅くならないときだけ採る。
+    //    ⚠️ **塞いだままにすること**（有料の禁止と同じ）。あとに続く引き直し（規制・左側に到着・
+    //       無駄な輪）が塞ぎ無しで国道へ戻す
+    //    ⚠️ **船を塞いだ後にやること。** 船の段は `body` を書き換えて引き直すので、先に塞ぐと消える
+    //    ⚠️ `avoidBigTrunk: false` は検査と、輪を確かめる直の引き直し（`dropWastefulLoops`）用
+    if (json && json.trip && bike && !bike.canUseExpressway && opts.avoidBigTrunk !== false) {
+      const 測る = async (trip) => {
+        const legs = [];
+        for (const leg of trip.legs || []) {
+          const spans = await roadClassSpans(leg.shape, costing, opts.baseUrl);
+          if (!spans) return null;
+          legs.push({ points: decode6(leg.shape), spans });
+        }
+        const s0 = trip.summary || {};
+        return {
+          legs,
+          summary: {
+            meters: (s0.length || 0) * 1000, seconds: s0.time || 0,
+            bigMeters: bigTrunk.bigTrunkMeters(legs),
+            maneuvers: (trip.legs || []).reduce((a, l) => a + (l.maneuvers || []).length, 0),
+          },
+        };
+      };
+      const 元 = await 測る(json.trip);
+      if (元 && 元.summary.bigMeters >= bigTrunk.BIG_TRUNK.minTriggerMeters) {
+        const 守る = body.locations.map((at) => [at.lon, at.lat]);
+        const 塞いだ = [...(body.exclude_locations || [])];
+        let 今 = 元;
+        // ⚠️ **採らなかった回の点も、次の回では塞いだまま試す**（`worthAnotherRound`）。
+        //    1回目で大きな国道が少ししか減らない・別の大きな国道へ移っただけのとき、
+        //    そこで打ち切ると元の経路のまま残る（実測・利用者の距離ガバの北まわり: 新4号国道 30.1km）。
+        //    `見る` は次に塞ぐ点を選ぶ経路（採らなかった経路のこともある）、`今` は採った経路
+        let 見る = 元;
+        const 試し塞ぎ = [...塞いだ];
+        let tries = 0;
+        for (let 回 = 0; 回 < bigTrunk.BIG_TRUNK.maxRounds; 回++) {
+          // ⚠️ 1回目は上限の一部だけ使う（2回目に、塞いだ先で乗った別の大きな国道を塞ぐ分を残す）
+          const 残り = bigTrunk.BIG_TRUNK.maxPoints - 試し塞ぎ.length;
+          const 使う = 回 === 0 ? Math.floor(残り * bigTrunk.BIG_TRUNK.firstRoundShare) : 残り;
+          const 点 = bigTrunk.blockPoints(見る.legs, 守る, 試し塞ぎ, 使う);
+          if (!点.length) break;
+          tries++;
+          const 次 = await ask({ ...body, exclude_locations: [...試し塞ぎ, ...点] });
+          if (!次 || !次.trip) break;
+          // ⚠️ 船に乗り直したら採らない（避けると言った人を船に乗せない）
+          if (avoidFerries && ridesFerry(次.trip)) break;
+          const 測った = await 測る(次.trip);
+          if (!測った) break;
+          試し塞ぎ.push(...点);
+          if (bigTrunk.acceptDetour(元.summary, 今.summary, 測った.summary)) {
+            json = 次;
+            塞いだ.splice(0, 塞いだ.length, ...試し塞ぎ);
+            今 = 測った;
+            body.exclude_locations = 塞いだ;
+          } else if (!bigTrunk.worthAnotherRound(元.summary, 測った.summary)) {
+            break;
+          }
+          見る = 測った;
+        }
+        bigTrunkInfo = { beforeMeters: Math.round(元.summary.bigMeters), afterMeters: Math.round(今.summary.bigMeters),
+                         points: 塞いだ.length, tries };
+      }
     }
 
     // ⚠️ **高速を外すために国道まで捨てない。** 緩い方から試して、
@@ -2222,6 +2291,7 @@ async function routeWithValhalla(from, to, opts = {}) {
             avoidHighways: opts.avoidHighways, avoidTolls: opts.avoidTolls,
             withAdmins: false, withRoadClass: false,
             dropWastefulLoops: false,          // ⚠️ 自分を呼び直さない
+            avoidBigTrunk: false,              // ⚠️ 近道があるかを見るだけ。大きな国道を避けて遠回りにしない
             baseUrl: opts.baseUrl,
           });
           const m = 直 && !直.error
@@ -2296,6 +2366,7 @@ async function routeWithValhalla(from, to, opts = {}) {
           avoidHighways: opts.avoidHighways, avoidTolls: opts.avoidTolls,
           withAdmins: false, withRoadClass: false,
           dropWastefulLoops: false,
+          avoidBigTrunk: false,            // ⚠️ 近道があるかを見るだけ
           baseUrl: opts.baseUrl,
         });
         const m = 直 && !直.error
@@ -2340,6 +2411,7 @@ async function routeWithValhalla(from, to, opts = {}) {
             avoidHighways: opts.avoidHighways, avoidTolls: opts.avoidTolls,
             withAdmins: false, withRoadClass: false,
             dropWastefulLoops: false,
+            avoidBigTrunk: false,          // ⚠️ 近道があるかを見るだけ
             baseUrl: opts.baseUrl,
           });
           const m = 直 && !直.error
@@ -2555,6 +2627,7 @@ async function routeWithValhalla(from, to, opts = {}) {
   // ⚠️ **避けきれなかったスマートIC（ETC専用）は必ず返す。** 黙って通させない
   //    （車載器が無いと出入りできない）。アプリはこれを見て知らせる
   const etcGates = opts.avoidEtcOnly ? (opts.smartIcGates || smartIcGates.load()) : null;
+  if (bigTrunkInfo) result.bigTrunk = bigTrunkInfo;
   if (etcGates) {
     result.etcOnlyTries = etcOnlyTries;
     result.etcOnlyIcs = smartIcGates.icNames(smartIcGates.gatesOnRoute(pointsOfTrip(json.trip), etcGates));
