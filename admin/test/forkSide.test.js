@@ -147,8 +147,9 @@ test("近道の確かめと、種類17の無い経路では /trace_attributes �
   globalThis.fetch = (url, init) => {
     // ⚠️ 道の分かれ目（`junctionSpans`）は別の測り。経路を出すたび1回なので数えない
     const body = (init || {}).body || "";
+    // ⚠️ 通り過ぎる側道（`passForks`）は車線数と同じ1回で取る（`edge.toll` を含む呼び出し）。増えた回数ではないので数えない
     if (String(url).endsWith("/trace_attributes") && /intersecting_edge/.test(body)
-        && !/from_edge_name_consistency/.test(body)) asked.push(url);
+        && !/from_edge_name_consistency/.test(body) && !/edge\.toll/.test(body)) asked.push(url);
     return original(url, init);
   };
   try {

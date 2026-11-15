@@ -50,6 +50,7 @@ const { applicable: applicableRestrictions, hitsOnRoute, excludePolygonsFor }
 const { spansOnLine } = require("./restrictionOverlap");
 const smartIcGates = require("./smartIcGates");
 const bigTrunk = require("./bigTrunk");
+const narrowRoads = require("./narrowRoads");
 
 const { encode } = require("./polyline");
 const { applyRealisticTime } = require("./realisticTime");
@@ -798,6 +799,16 @@ function routeIndexMap(matched, route) {
 const ROUTE_INDEX_WINDOW = 30;
 
 async function roadClassSpans(encodedShape, costing, baseUrl) {
+  const r = await roadClassAndForks(encodedShape, costing, baseUrl, { withForks: false });
+  return r ? r.spans : null;
+}
+
+/**
+ * `roadClassSpans` と同じ1回の `/trace_attributes` で、通り過ぎる側道（`passedForksOf`）も取る。
+ * ⚠️ 側道は節点のほかの辺まで取るので応答が大きくなる。アプリへ返す経路でだけ `withForks`
+ * @returns {{spans:Array, forks:Array}|null}
+ */
+async function roadClassAndForks(encodedShape, costing, baseUrl, { withForks, withNarrow } = {}) {
   const ask = async (shapeMatch) => {
     const res = await fetch(`${baseUrl || BASE}/trace_attributes`, {
       method: "POST",
@@ -810,7 +821,14 @@ async function roadClassSpans(encodedShape, costing, baseUrl) {
           // ⚠️ **車線数もここで一緒に取る。** 別に `/trace_attributes` を
           //    叩くと1往復増える（この口は経路1本につき既に呼んでいる）
           attributes: ["shape", "edge.road_class", "edge.length", "edge.toll", "edge.lane_count",
-                       "edge.begin_shape_index", "edge.end_shape_index"],
+                       "edge.begin_shape_index", "edge.end_shape_index",
+                       ...(withForks ? ["edge.use", "edge.begin_heading", "edge.end_heading",
+                                        "node.intersecting_edge.begin_heading",
+                                        "node.intersecting_edge.driveability",
+                                        "node.intersecting_edge.road_class",
+                                        "node.intersecting_edge.use"] : []),
+                       // ⚠️ 細い道の見分けに名前と用途が要る（`lib/narrowRoads.js`）
+                       ...(withNarrow ? ["edge.names", ...(withForks ? [] : ["edge.use"])] : [])],
           action: "include",
         },
       }),
@@ -850,7 +868,14 @@ async function roadClassSpans(encodedShape, costing, baseUrl) {
                      meters: Math.round((e.length || 0) * 1000) });
       }
     }
-    return spans;
+    const forks = withForks
+      ? passedForksOf(json.edges).map((f) => ({ ...f, at: at(f.at) }))
+      : [];
+    const narrow = withNarrow
+      ? narrowRoads.narrowRunsOf(json.edges.map((e) => ({ ...e, begin_shape_index: at(e.begin_shape_index),
+                                                           end_shape_index: at(e.end_shape_index) })))
+      : [];
+    return { spans, forks, narrow };
   } catch (e) {
     return null;     // 色が付かないだけ。経路は返す
   }
@@ -1008,6 +1033,92 @@ async function forkSides(encodedShape, costing, atIndices, baseUrl) {
     return [];
   }
 }
+
+/**
+ * **経路が本線を直進する所で、浅い角度で分かれていく側道・ランプ**（純ロジック）。
+ * アプリは手前で「この先、左の側道に入らず直進です」と言う。
+ *
+ * ⚠️ **利用者の実走（2026-11-15・125cc 新座⇄宇都宮）**: 「大きい道で側道に入る場面や、本線を通るルートで
+ *    間違って側道に入ってしまった」。国道16号（岩槻）の出入口・新大宮バイパスで迷った。
+ *    本線を直進するところは指示が無い（曲がらないので Valhalla は何も言わない）ので、
+ *    左に分かれていく側道に吸い込まれても気づけない。
+ * ⚠️ **数えるのは国道（trunk）と主要な道（primary）の本線だけ**、分かれる道は
+ *    ランプ・右左折の専用路（`ramp` / `turn_channel`）と、同じくらいの幹線（trunk・primary）だけ。
+ *    住宅地の道・名前の無い道を入れると、県道で数百mごとに言うことになる
+ *    （実測: 新座→宇都宮 117km で、脇道まで入れると25か所、幹線とランプだけだと3か所）。
+ * ⚠️ 高速（motorway）は数えない。出口は標識と高速の案内で言っている
+ *
+ * @param {Array} edges `/trace_attributes` の edges（`edge.use`・`edge.road_class`・向き・節点のほかの辺）
+ * @returns {Array<{at:number, side:"left"|"right", kind:"sideRoad"|"branch"}>} `at` は分かれる節点の線の番号
+ */
+function passedForksOf(edges) {
+  const out = [];
+  const rel = (from, to) => ((to - from + 540) % 360) - 180;
+  for (let k = 0; k + 1 < (edges || []).length; k++) {
+    const e = edges[k], n = edges[k + 1];
+    if (!PASS_FORK_MAIN_CLASSES.has(e.road_class) || e.use !== "road" || n.use !== "road") continue;
+    if (n.road_class !== e.road_class) continue;
+    const mine = rel(e.end_heading, n.begin_heading);
+    if (Math.abs(mine) > PASS_FORK_STRAIGHT_DEGREES) continue;
+    const branches = ((e.end_node || {}).intersecting_edges || [])
+      .filter((x) => x.driveability === "forward" || x.driveability === "both")
+      .map((x) => ({ r: rel(e.end_heading, x.begin_heading),
+                     kind: PASS_FORK_SIDE_USES.has(x.use) ? "sideRoad"
+                       : (x.use === "road" && PASS_FORK_BRANCH_CLASSES.has(x.road_class) ? "branch" : null) }))
+      .filter((b) => b.kind && Math.abs(b.r) <= PASS_FORK_MAX_DEGREES
+                     && Math.abs(b.r - mine) >= PASS_FORK_MIN_SPLIT_DEGREES);
+    if (!branches.length) continue;
+    // 側道（ランプ）を先に言う。左右はいちばん浅い道で決める
+    branches.sort((a, b) => (a.kind === b.kind ? Math.abs(a.r) - Math.abs(b.r) : (a.kind === "sideRoad" ? -1 : 1)));
+    const b = branches[0];
+    out.push({ at: n.begin_shape_index, side: b.r < mine ? "left" : "right", kind: b.kind });
+  }
+  return out;
+}
+/** 本線として数える道（Valhalla の road_class） */
+const PASS_FORK_MAIN_CLASSES = new Set(["trunk", "primary"]);
+/** 側道として数える道の使い方（`edge.use`） */
+const PASS_FORK_SIDE_USES = new Set(["ramp", "turn_channel"]);
+/** 分かれ道として数える幹線 */
+const PASS_FORK_BRANCH_CLASSES = new Set(["trunk", "primary"]);
+/** 経路が「直進」とみなす曲がりの上限（度） */
+const PASS_FORK_STRAIGHT_DEGREES = 20;
+/** 分かれていく道の、本線との角度の上限（度）。⚠️ これより大きいのは交差点の右左折 */
+const PASS_FORK_MAX_DEGREES = 35;
+/** 経路と分かれる道の向きの差の下限（度）。重なって見える道（上下線の取り違え）は数えない */
+const PASS_FORK_MIN_SPLIT_DEGREES = 5;
+
+/**
+ * 指示ごとの「通り過ぎる側道」（`passForks`）。指示の始まりから何m先か・左右・種類。
+ *
+ * ⚠️ **曲がる所のそばは言わない**（指示の始まりと終わりから `PASS_FORK_NEAR_TURN_METERS`）。
+ *    曲がる案内と重なり、「入らず直進」と「左です」を続けて言うことになる。
+ * ⚠️ **近い同じ側の分かれ道はまとめる**（`PASS_FORK_MERGE_METERS`）。出入口のランプは数百mに2本並ぶ
+ *    （実測: 国道16号 岩槻 24.0km と 24.3km）。
+ *
+ * @param {Array} steps 指示（`beginIndex`・`endIndex`・`distanceMeters`）
+ * @param {Array<{at:number, side:string, kind:string}>} forks 経路の線の番号
+ * @param {Array<[number,number]>} points 経路の線
+ */
+function attachPassForks(steps, forks, points) {
+  const cum = [0];
+  for (let i = 1; i < points.length; i++) cum.push(cum[i - 1] + metersBetween(points[i - 1], points[i]));
+  for (const st of steps) {
+    st.passForks = [];
+    if (st.beginIndex == null || st.endIndex == null) continue;
+    const begin = cum[st.beginIndex] || 0, end = cum[st.endIndex] || 0;
+    for (const f of forks) {
+      if (f.at <= st.beginIndex || f.at >= st.endIndex || cum[f.at] == null) continue;
+      const meters = cum[f.at] - begin;
+      if (meters < PASS_FORK_NEAR_TURN_METERS || end - cum[f.at] < PASS_FORK_NEAR_TURN_METERS) continue;
+      const last = st.passForks[st.passForks.length - 1];
+      if (last && last.side === f.side && meters - last.meters < PASS_FORK_MERGE_METERS) continue;
+      st.passForks.push({ meters: Math.round(meters), side: f.side, kind: f.kind });
+    }
+  }
+}
+const PASS_FORK_NEAR_TURN_METERS = 150;
+const PASS_FORK_MERGE_METERS = 500;
 
 /**
  * @param {[number,number]} from        [lng, lat]
@@ -1421,8 +1532,29 @@ async function buildResult(trip, opts, costing, variantOptions, 診断) {
   //       合計は下で指示の総和から作り直すので、順番を入れ替えないこと
   const 時間補正 = applyRealisticTime(steps);
 
+  // ⚠️ 通り過ぎる側道（`passForks`）も同じ呼び出しで取る（1往復で済ませる）
+  const passedForks = [];
   let classSpans = opts.withRoadClass === false ? null
-    : await spansOverLegs(trip, legMaps, (sh) => roadClassSpans(sh, costing, opts.baseUrl));
+    : await spansOverLegs(trip, legMaps, async (sh) => {
+      const r = await roadClassAndForks(sh, costing, opts.baseUrl, { withForks: true });
+      if (!r) return null;
+      // ⚠️ 側道の番号も区間の番号 → 全体の番号へ直す（`spansOverLegs` が begin/end を直すので、それに乗せる）
+      for (const f of r.forks) passedForks.push({ legShape: sh, at: f.at, side: f.side, kind: f.kind });
+      return r.spans;
+    });
+  if (passedForks.length) {
+    const forksOnRoute = [];
+    for (let i = 0; i < (trip.legs || []).length; i++) {
+      const map = legMaps[i] || [];
+      for (const f of passedForks.filter((x) => x.legShape === trip.legs[i].shape)) {
+        const at = map[f.at] !== undefined ? map[f.at] : null;
+        if (at != null) forksOnRoute.push({ at, side: f.side, kind: f.kind });
+      }
+    }
+    attachPassForks(steps, forksOnRoute, points);
+  } else {
+    for (const st of steps) st.passForks = [];
+  }
   // ⚠️ **番号を線の範囲に収めること。** `/trace_attributes` は最後の辺の
   //    `end_shape_index` に「点の数」を返すことがあり（実測: 線1,203点に対し1203）、
   //    そのまま slice すると末尾が1点足りない線になる。
@@ -1950,6 +2082,10 @@ async function routeWithValhalla(from, to, opts = {}) {
   let viaLoopRedraws = 0;
   //: 大きな国道（片側2車線以上の国道）を避けたか（125cc以下。`lib/bigTrunk.js`。検査と調べもの用）
   let bigTrunkInfo = null;
+  //: 細い道（名前のない県道・農道）を避けたか（125cc。`lib/narrowRoads.js`。検査と調べもの用）
+  let narrowInfo = null;
+  //: 大きな国道の段より前に置かれた点の数（細い道の段は、これより後ろ＝大きな国道の段の点だけ外してよい）
+  let pointsBeforeBigTrunk = 0;
   let restrictionTries = 0;
   let restrictionHits = [];
   let restrictionSkipped = [];
@@ -2083,6 +2219,7 @@ async function routeWithValhalla(from, to, opts = {}) {
     //       無駄な輪）が塞ぎ無しで国道へ戻す
     //    ⚠️ **船を塞いだ後にやること。** 船の段は `body` を書き換えて引き直すので、先に塞ぐと消える
     //    ⚠️ `avoidBigTrunk: false` は検査と、輪を確かめる直の引き直し（`dropWastefulLoops`）用
+    pointsBeforeBigTrunk = (body.exclude_locations || []).length;
     if (json && json.trip && bike && !bike.canUseExpressway && opts.avoidBigTrunk !== false) {
       const 測る = async (trip) => {
         const legs = [];
@@ -2139,6 +2276,81 @@ async function routeWithValhalla(from, to, opts = {}) {
         }
         bigTrunkInfo = { beforeMeters: Math.round(元.summary.bigMeters), afterMeters: Math.round(今.summary.bigMeters),
                          points: 塞いだ.length, tries };
+      }
+    }
+
+    // ⚠️ **125cc は、名前のない県道・農道・生活道路を長く走る経路を避ける**（`lib/narrowRoads.js` を読むこと）。
+    //    利用者の報告（2026-11-15・実走）:「細い道に案内されすぎてわかりづらい」。判断（案A）: 片側1車線の
+    //    国道（旧4号など）を細い道より優先する。大きな国道を塞いだ点は残したまま引く（そこへ戻さない）
+    //    ⚠️ 50cc はしない（生活道路寄りに走るのが狙い。`ROAD_CLASS_TIERS`）
+    //    ⚠️ `avoidNarrow: false` は検査と、輪を確かめる直の引き直し用
+    //    ⚠️ **楽しい道を通る経路（通る点がある）と「楽しい」案ではしない。** おすすめ道路は峠などの
+    //       名前のない道のことが多く、塞ぐとその道を外す（実測・ツーリング3: 国道286号の終点まわりが変わった）。
+    //       「楽しい」案は細めの道をわざと選ぶ（`ROAD_CLASS_TIERS` の use_primary 0.3）
+    const 楽しい道を通る = (body.locations || []).slice(1, -1)
+      .some((l) => l.type === "through" || l.type === "break_through");
+    if (json && json.trip && opts.displacement === "small125" && opts.avoidNarrow !== false
+        && opts.avoidBigTrunk !== false && opts.variant !== "fun" && !楽しい道を通る) {
+      const 測る = async (trip) => {
+        const legs = [];
+        for (const leg of trip.legs || []) {
+          const r = await roadClassAndForks(leg.shape, costing, opts.baseUrl, { withNarrow: true });
+          if (!r) return null;
+          legs.push({ points: decode6(leg.shape), spans: r.spans, narrow: r.narrow });
+        }
+        const s0 = trip.summary || {};
+        return {
+          legs,
+          summary: {
+            meters: (s0.length || 0) * 1000, seconds: s0.time || 0,
+            narrowMeters: narrowRoads.narrowMeters(legs),
+            narrowTotal: narrowRoads.narrowTotalMeters(legs),
+            bigMeters: bigTrunk.bigTrunkMeters(legs),
+            maneuvers: (trip.legs || []).reduce((a, l) => a + (l.maneuvers || []).length, 0),
+          },
+        };
+      };
+      const 元 = await 測る(json.trip);
+      if (元 && 元.summary.narrowMeters >= narrowRoads.NARROW.minTriggerMeters) {
+        const 守る = body.locations.map((at) => [at.lon, at.lat]);
+        // ⚠️ **点の枠（50）が足りなければ、大きな国道の段の点のうち今の経路から遠いものを外す。**
+        //    先に枠を取り置くと、大きな国道の段の結果そのものが変わる（実測・宇都宮→新座:
+        //    旧4号を 38km 走る経路が消え、東まわりになった）。外したせいで大きな国道へ戻る経路は
+        //    `acceptDetour` の `maxBigIncreaseMeters` で弾く。⚠️ 外すのはこの2つの段の点だけ（ほかに点を使う段は無い）
+        const 試し塞ぎ = narrowRoads.freeUpPoints(body.exclude_locations || [], pointsBeforeBigTrunk,
+                                                 元.legs.flatMap((l) => l.points),
+                                                 bigTrunk.BIG_TRUNK.maxPoints,
+                                                 narrowRoads.NARROW.maxPointsPerRound * narrowRoads.NARROW.maxRounds);
+        let 今 = 元, 見る = 元, tries = 0, accepted = 0;
+        for (let 回 = 0; 回 < narrowRoads.NARROW.maxRounds; 回++) {
+          // ⚠️ Valhalla の `max_exclude_locations`（50）を超えると経路ごと失敗する
+          const 残り = Math.min(narrowRoads.NARROW.maxPointsPerRound, bigTrunk.BIG_TRUNK.maxPoints - 試し塞ぎ.length);
+          // ⚠️ **前の回で大きな国道へ乗り直したなら、そこも塞ぐ。** 細い道が並ぶのは、塞いだ大きな国道の
+          //    脇のことが多い（実測・宇都宮→新座: 出だしの名前のない道を塞ぐと新4号に 8km 乗り直した）
+          const 国道の点 = 見る.summary.bigMeters > 元.summary.bigMeters + narrowRoads.NARROW.maxBigIncreaseMeters
+            ? bigTrunk.blockPoints(見る.legs, 守る, 試し塞ぎ, Math.floor(残り / 2)) : [];
+          const 点 = [...国道の点,
+                     ...narrowRoads.blockPoints(見る.legs, 守る, [...試し塞ぎ, ...国道の点], 残り - 国道の点.length)];
+          if (!点.length) break;
+          tries++;
+          const 次 = await ask({ ...body, exclude_locations: [...試し塞ぎ, ...点] });
+          if (!次 || !次.trip) break;
+          if (avoidFerries && ridesFerry(次.trip)) break;
+          const 測った = await 測る(次.trip);
+          if (!測った) break;
+          試し塞ぎ.push(...点);
+          if (narrowRoads.acceptDetour(元.summary, 今.summary, 測った.summary)) {
+            json = 次;
+            今 = 測った;
+            accepted++;
+            body.exclude_locations = [...試し塞ぎ];
+          } else if (!narrowRoads.worthAnotherRound(元.summary, 測った.summary)) {
+            break;
+          }
+          見る = 測った;
+        }
+        narrowInfo = { beforeMeters: Math.round(元.summary.narrowTotal), afterMeters: Math.round(今.summary.narrowTotal),
+                       tries, accepted };
       }
     }
 
@@ -2628,6 +2840,7 @@ async function routeWithValhalla(from, to, opts = {}) {
   //    （車載器が無いと出入りできない）。アプリはこれを見て知らせる
   const etcGates = opts.avoidEtcOnly ? (opts.smartIcGates || smartIcGates.load()) : null;
   if (bigTrunkInfo) result.bigTrunk = bigTrunkInfo;
+  if (narrowInfo) result.narrow = narrowInfo;
   if (etcGates) {
     result.etcOnlyTries = etcOnlyTries;
     result.etcOnlyIcs = smartIcGates.icNames(smartIcGates.gatesOnRoute(pointsOfTrip(json.trip), etcGates));
@@ -2679,5 +2892,5 @@ module.exports = { routeWithValhalla, costingOptionsFor, displacementSettings, F
   adminSpans,
   FERRY_EXCLUDE_DEGREES, FERRY_EXCLUDE_TRIES, FERRY_MANEUVER,
   SHIMANAMI, shimanamiLocations, chainEntry, bridgePasses, alternatesNoMoreFerry,
-  roadClassSpans, speedSpans, SIGNAL_RADIUS_METERS, BASE, mergeFalseExits, findRoadForks, findTurnChoices, splitStepsAtRoadForks, forkSide, forkSides, routeIndexMap,
+  roadClassSpans, roadClassAndForks, passedForksOf, attachPassForks, speedSpans, SIGNAL_RADIUS_METERS, BASE, mergeFalseExits, findRoadForks, findTurnChoices, splitStepsAtRoadForks, forkSide, forkSides, routeIndexMap,
   isTwoStageRightTurn, approachHeading };

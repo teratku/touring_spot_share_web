@@ -81,6 +81,12 @@ function toAppRoute(route) {
     // ⚠️ **同じ側に道が何本もある曲がり角で、どれに入るか**（{count, position}。手前から数える）。
     //    アプリは「3本あるうちいちばん手前の道です」と言う。古いアプリは読まない
     turnChoice: step.turnChoice || null,
+    // ⚠️ **本線を直進する所で、浅く分かれていく側道・ランプ**（{meters: 指示の始まりから, side, kind}）。
+    //    アプリは手前で「この先、左の側道に入らず直進です」と言う（利用者の実走 2026-11-15）。古いアプリは読まない
+    passForks: Array.isArray(step.passForks)
+      ? step.passForks.filter((f) => Number.isFinite(f.meters) && (f.side === "left" || f.side === "right"))
+        .map((f) => ({ meters: f.meters, side: f.side, kind: f.kind === "branch" ? "branch" : "sideRoad" }))
+      : [],
     // ⚠️ **曲がる手前の道の片側の車線数。** アプリは2以上のとき「左折は左端・右折は右端の車線」を推定して言う。
     //    無い・1のときは黙ること（車線数を作らない）
     approachLaneCount: Number.isInteger(step.approachLaneCount) ? step.approachLaneCount : null,
