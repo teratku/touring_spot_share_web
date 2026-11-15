@@ -51,6 +51,7 @@ const { spansOnLine } = require("./restrictionOverlap");
 const smartIcGates = require("./smartIcGates");
 const bigTrunk = require("./bigTrunk");
 const narrowRoads = require("./narrowRoads");
+const towardPlaces = require("./towardPlaces");
 
 const { encode } = require("./polyline");
 const { applyRealisticTime } = require("./realisticTime");
@@ -1555,6 +1556,9 @@ async function buildResult(trip, opts, costing, variantOptions, 診断) {
   } else {
     for (const st of steps) st.passForks = [];
   }
+  // ⚠️ **一般道の「〜方面」は経路から推定する**（`lib/towardPlaces.js`。利用者の要望 2026-11-15）。
+  //    本物の看板（`towardNames`）がある指示と高速には付けない。⚠️ 指示を分けた・まとめた後で付けること
+  towardPlaces.attachTowardPlaces(steps, points);
   // ⚠️ **番号を線の範囲に収めること。** `/trace_attributes` は最後の辺の
   //    `end_shape_index` に「点の数」を返すことがあり（実測: 線1,203点に対し1203）、
   //    そのまま slice すると末尾が1点足りない線になる。

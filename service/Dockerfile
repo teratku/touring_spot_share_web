@@ -48,6 +48,8 @@ COPY admin/data/smart-ic-gates.json /app/admin/data/smart-ic-gates.json
 COPY admin/data/sapa.json /app/admin/data/sapa.json
 # ⚠️ 道の駅（`admin/buildMichiNoEki.js` が作る）。無いと `/v1/michinoeki` が黙って空を返す
 COPY admin/data/michinoeki.json /app/admin/data/michinoeki.json
+# ⚠️ 市町村・区の位置（`admin/buildTowardPlaces.py` が作る）。無いと一般道の「〜方面」を黙って言わない（lib/towardPlaces.js）
+COPY admin/data/toward-places.json /app/admin/data/toward-places.json
 COPY service/package.json /app/service/package.json
 RUN cd /app/service && npm install --omit=dev
 

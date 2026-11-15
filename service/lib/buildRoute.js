@@ -50,6 +50,9 @@ function toAppRoute(route) {
     // ⚠️ **標識の「〇〇方面」。** ここで詰め直すときに入れ忘れると、
     //    `admin/lib` が取り出していてもアプリには届かない（実際に抜けていた）
     towardNames: step.towardNames || [],
+    // ⚠️ **一般道の推定の方面**（`admin/lib/towardPlaces.js`）。日本語の名前のあとに英語の名前が並ぶ。
+    //    本物の看板（`towardNames`）とは分けて渡す（アプリは本物を先に使う）
+    towardPlaces: step.towardPlaces || [],
     // ⚠️ **高速の IC・JCT の名前・出口番号・その先の道路。** 方面と同じく、
     //    ここで詰め直すときに入れ忘れるとアプリに届かない
     exitNames: step.exitNames || [],
