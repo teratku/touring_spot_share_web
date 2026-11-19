@@ -19,7 +19,8 @@
 <script defer src="/__/firebase/12.4.0/firebase-analytics-compat.js"></script>
 <script defer src="/__/firebase/init.js"></script>
 <!-- 点と都道府県の数え方はアプリの「道の駅マップ」と同じ（michinoeki-map.js） -->
-<script src="/michinoeki-map.js?v=1"></script>
+<script src="/michinoeki-map.js?v=2"></script>
+<script defer src="/subscription.js?v=2"></script>
 <script defer src="https://unpkg.com/@googlemaps/markerclusterer@2.5.3/dist/index.min.js"></script>
 <script defer src="/analytics.js?v=2"></script>
 <script defer src="/app-link.js?v=1"></script>
@@ -87,6 +88,46 @@
   .me-recent .d { font-size: 12px; color: var(--ts-text-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
   .me-empty { font-size: 13px; color: var(--ts-text-2); margin: 0; }
   .me-error { padding: 28px 12px; text-align: center; color: var(--ts-text-2); }
+  .me-none { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: var(--ts-surface); color: var(--ts-text);
+             border-radius: 12px; padding: 10px 14px; font-size: 14px; box-shadow: var(--ts-shadow); pointer-events: none; }
+  .me-none[hidden] { display: none; }
+
+  /* 駅カードの「プランに追加」（アプリの道の駅マップの駅カードと同じ。2026-11-19） */
+  .me-add { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .me-add select { flex: 1 1 180px; min-width: 0; min-height: 40px; border: 1px solid var(--ts-line); border-radius: 10px;
+                   background: var(--ts-surface); color: var(--ts-text); font: 14px var(--ts-font); padding: 0 8px; }
+  .me-add .ts-btn { min-height: 40px; padding: 8px 16px; font-size: 14px; }
+  .me-add__msg { flex-basis: 100%; font-size: 13px; color: var(--ts-text-2); }
+  .me-add__msg.ok { color: var(--ts-green); font-weight: 600; }
+  .me-add__msg.err { color: var(--ts-danger); }
+
+  /* 訪問した道の駅の一覧（年ごと・全期間。アプリの MichiNoEkiVisitListView と同じ。2026-11-19） */
+  .me-visits { margin-top: 12px; }
+  .me-visits__head { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; }
+  .me-visits__head h2 { margin: 0; font-size: 17px; }
+  .me-periods { display: flex; gap: 8px; overflow-x: auto; padding: 10px 0 4px; }
+  .me-periods button { flex: none; border: none; border-radius: 999px; padding: 7px 14px; cursor: pointer;
+                       background: var(--ts-surface-2); color: var(--ts-text); font: 14px/1.2 var(--ts-font); }
+  .me-periods button[aria-pressed="true"] { background: var(--ts-teal); color: #fff; font-weight: 600; }
+  .me-periods button:focus-visible, .me-vrow:focus-visible { outline: 3px solid var(--ts-teal); outline-offset: 2px; }
+  .me-vsum { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin: 8px 0 4px; }
+  .me-vsum div { background: var(--ts-surface-2); border-radius: 10px; padding: 8px 12px; }
+  .me-vsum span { display: block; font-size: 12px; color: var(--ts-text-2); }
+  .me-vsum b { font-size: 18px; font-variant-numeric: tabular-nums; }
+  .me-vsum b.t { color: var(--ts-teal-ink); }
+  .me-vsum b.g { color: var(--ts-green); }
+  .me-vsec h3 { font-size: 13px; color: var(--ts-text-2); margin: 14px 0 4px; font-weight: 700; letter-spacing: .04em; }
+  .me-vlist { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 4px 12px; }
+  .me-vrow { width: 100%; display: grid; grid-template-columns: auto 1fr auto; gap: 2px 10px; align-items: start; text-align: left;
+             border: none; border-bottom: 1px solid var(--ts-line); background: transparent; color: var(--ts-text);
+             padding: 9px 4px; font: 14px/1.35 var(--ts-font); cursor: pointer; }
+  .me-vrow:hover { background: var(--ts-surface-2); }
+  .me-vrow .ck { color: var(--ts-green); font-weight: 700; }
+  .me-vrow .nm { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .me-vrow .first { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: var(--ts-green);
+                    color: #fff; font-size: 11px; font-weight: 600; vertical-align: 1px; }
+  .me-vrow .sub { grid-column: 2; font-size: 12px; color: var(--ts-text-2); }
+  .me-vrow .times { grid-row: 1; grid-column: 3; color: var(--ts-teal-ink); font-variant-numeric: tabular-nums; }
 
   @media (max-width: 860px) {
     .me-layout { grid-template-columns: 1fr; }
@@ -124,6 +165,7 @@
       <div class="me-mapwrap">
         <div id="map" role="region" aria-label="道の駅の地図"></div>
         <div class="me-legend" aria-hidden="true"><span><i class="me-dot me-dot--v"></i>訪問済み</span><span><i class="me-dot me-dot--u"></i>まだ</span></div>
+        <div class="me-none" id="none" hidden>まだ訪問した道の駅はありません</div>
         <div class="me-card" id="card" hidden aria-live="polite"></div>
       </div>
       <aside class="me-side">
@@ -137,6 +179,20 @@
         </section>
       </aside>
     </div>
+
+    <!-- 訪問した道の駅の一覧（年ごと・全期間）。訪問が1件以上のときだけ出す（アプリの実績の「訪問した道の駅の一覧」と同じ） -->
+    <section class="ts-card me-visits" id="visits" aria-labelledby="visits-h" hidden>
+      <div class="me-visits__head">
+        <h2 id="visits-h">訪問した道の駅</h2>
+        <div class="me-seg" role="group" aria-label="並び順" id="order">
+          <button type="button" data-order="newest" aria-pressed="true">新しい順</button>
+          <button type="button" data-order="prefecture" aria-pressed="false">都道府県ごと</button>
+        </div>
+      </div>
+      <div class="me-periods" role="group" aria-label="期間" id="periods"></div>
+      <div class="me-vsum" id="vsum"></div>
+      <div id="vlist"></div>
+    </section>
   </main>
 
   <footer class="ts-footer">
@@ -161,7 +217,11 @@
   var GREEN = "#228B22", GRAY = "#8E8E93", TEAL = "#00A8C6";
 
   var state = { master: null, visits: [], items: [], filter: "all", selected: null, prefecture: "",
-                user: null, backupDate: null, autoSync: false, failed: false };
+                user: null, backupDate: null, autoSync: false, failed: false,
+                // 訪問した道の駅の一覧: 期間（"all" か年）・並び（"newest" | "prefecture"）
+                period: "all", order: "newest",
+                // プランに追加: 本人のプラン・選んだプラン・この画面で足した駅・知らせ
+                plans: [], planId: "", unlimited: false, added: {}, addMsg: "", addOk: false, busy: false };
   var map = null, markers = {}, mapsWaiters = [], clusterer = null, clusterKey = null, clusterSel = null, iconCache = {}, itemsVersion = 0;
 
   window.onMichiNoEkiMapsReady = function () { mapsWaiters.splice(0).forEach(function (f) { f(); }); mapsWaiters = null; };
@@ -209,6 +269,7 @@
     renderNote();
     renderPrefs();
     renderRecent();
+    renderVisits();
     renderMarkers();
     renderCard();
   }
@@ -309,6 +370,7 @@
    * ⚠️ まとめる部品が読めなかったら、前のやり方（全部の点を直接出す）
    */
   function renderMarkers() {
+    el("none").hidden = !(state.filter === "visited" && state.items.length && !state.items.some(M.isVisited));
     if (!map) return;
     var shown = [], selMarker = null;
     state.items.forEach(function (item) {
@@ -367,12 +429,115 @@
     var gmaps = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(item.lat + "," + item.lng);
     card.innerHTML = '<button type="button" class="me-close" aria-label="閉じる">✕</button>' +
       '<h3>' + esc(item.name) + '</h3>' + (item.prefecture ? '<div class="pref">' + esc(item.prefecture) + '</div>' : "") + visits +
-      '<div class="links"><a href="' + gmaps + '" target="_blank" rel="noopener">Google マップで開く</a></div>';
+      '<div class="links"><a href="' + gmaps + '" target="_blank" rel="noopener">Google マップで開く</a></div>' + addPanel(item);
     card.hidden = false;
     card.querySelector(".me-close").onclick = function () { select(null); };
+    wireAdd(item);
+  }
+
+  // ---- プランに追加（アプリの道の駅マップの駅カードと同じ: 印（カスタムピン）で・名前に「道の駅」・100m 以内は足さない） ----
+  // ⚠️ 上限はアプリと同じ（無料3・サブスク10。roads-lib の spotsPerPlan）
+  function spotsPerPlan() { return state.unlimited ? 10 : 3; }
+
+  function addPanel(item) {
+    if (!state.user) return '<div class="me-add"><span class="me-add__msg">ログインするとプランに追加できます</span></div>';
+    if (state.added[item.id]) return '<div class="me-add"><span class="me-add__msg ok">✓ プランに追加しました（<a href="/touring-plan.html">プランを見る</a>）</span></div>';
+    if (!state.plans.length) {
+      return '<div class="me-add"><span class="me-add__msg">プランがありません。<a href="/touring-plan.html">ツーリングプラン</a>で作ってから追加できます</span></div>';
+    }
+    var plans = '<select data-add="plan" aria-label="追加するプラン">' + state.plans.map(function (p) {
+      return '<option value="' + esc(p.id) + '"' + (p.id === state.planId ? " selected" : "") + ">" + esc(p.name || "名前なしのプラン") +
+        "（" + p.spots.length + "/" + spotsPerPlan() + "）</option>"; }).join("") + "</select>";
+    return '<div class="me-add">' + plans +
+      '<button class="ts-btn" type="button" data-add="go"' + (state.busy ? " disabled" : "") + ">＋ プランに追加</button>" +
+      (state.addMsg ? '<span class="me-add__msg ' + (state.addOk ? "ok" : "err") + '">' + state.addMsg + "</span>" : "") + "</div>";
+  }
+
+  function wireAdd(item) {
+    var plan = el("card").querySelector('[data-add="plan"]'), go = el("card").querySelector('[data-add="go"]');
+    if (plan) plan.onchange = function () { state.planId = plan.value; state.addMsg = ""; renderCard(); };
+    if (go) go.onclick = function () { addToPlan(item); };
+  }
+
+  async function loadPlans() {
+    var user = firebase.auth().currentUser;
+    if (!user) { state.plans = []; return; }
+    try {
+      var snap = await firebase.firestore().collection("users").doc(user.uid).collection("touringPlans").orderBy("createdAt", "asc").get();
+      state.plans = snap.docs.map(function (d) {
+        var x = d.data();
+        return { id: d.id, name: x.name, spots: (x.spots || []).slice().sort(function (a, b) { return (a.order || 0) - (b.order || 0); }) };
+      });
+    } catch (e) { console.error(e); state.plans = []; }
+    if (!state.plans.some(function (p) { return p.id === state.planId; })) state.planId = state.plans[0] ? state.plans[0].id : "";
+  }
+
+  async function addToPlan(item) {
+    var plan = state.plans.filter(function (p) { return p.id === state.planId; })[0];
+    var user = firebase.auth().currentUser;
+    if (!plan || !user || state.busy) return;
+    var done = function (msg, ok) { state.addMsg = msg; state.addOk = ok; state.busy = false; renderCard(); };
+    var limit = spotsPerPlan();
+    if (plan.spots.length >= limit) {
+      return done("「" + esc(plan.name || "") + "」はもう" + limit + "件入っています" + (state.unlimited ? "" : "（Plus は10件まで）"), false);
+    }
+    if (M.isInPlan(item, plan.spots)) return done("この道の駅はもう「" + esc(plan.name || "") + "」に入っています", false);
+    state.busy = true; renderCard();
+    try {
+      var spots = plan.spots.concat([M.planSpot(item, plan.spots.length)]);
+      await firebase.firestore().collection("users").doc(user.uid).collection("touringPlans").doc(plan.id)
+        .update({ spots: spots, updatedAt: firebase.firestore.FieldValue.serverTimestamp() });
+      plan.spots = spots;
+      state.added[item.id] = true;
+      done("", true);
+    } catch (e) {
+      console.error(e);
+      done("追加できませんでした: " + esc(e.message), false);
+    }
+  }
+
+  // ---- 訪問した道の駅の一覧（年ごと・全期間） ----
+  function fmtShort(t) { var d = new Date(t); return (d.getMonth() + 1) + "/" + d.getDate(); }
+
+  function renderVisits() {
+    var box = el("visits");
+    var years = state.user ? M.years(state.items) : [];
+    // ⚠️ 選んでいた年の訪問が無くなったら全期間に戻す
+    if (state.period !== "all" && years.indexOf(state.period) < 0) state.period = "all";
+    var rows = state.user ? M.visitRows(state.items, state.period) : [];
+    box.hidden = !(state.user && M.visitRows(state.items, "all").length);
+    if (box.hidden) return;
+
+    el("periods").innerHTML = ["all"].concat(years).map(function (p) {
+      return '<button type="button" data-period="' + p + '" aria-pressed="' + (p === state.period) + '">' + (p === "all" ? "全期間" : p + "年") + "</button>";
+    }).join("");
+    document.querySelectorAll("#order button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-order") === state.order)); });
+
+    var s = M.visitSummary(rows);
+    el("vsum").innerHTML = '<div><span>訪問済み</span><b class="t">' + s.stations + "駅</b></div>" +
+      (state.period !== "all" ? '<div><span>はじめて</span><b class="g">' + s.firstVisits + "駅</b></div>" : "") +
+      '<div><span>総訪問回数</span><b class="g">' + s.visits + "回</b></div>";
+
+    if (!rows.length) { el("vlist").innerHTML = '<p class="me-empty">まだ訪問した道の駅はありません</p>'; return; }
+    var fmt = state.period === "all" ? fmtDate : fmtShort;
+    el("vlist").innerHTML = M.visitSections(rows, state.order, state.items).map(function (sec) {
+      var head = sec.prefecture === null ? "" :
+        "<h3>" + (sec.prefecture ? esc(sec.prefecture) + "　" + sec.rows.length + "駅" : "都道府県不明") + "</h3>";
+      return '<div class="me-vsec">' + head + '<ul class="me-vlist">' + sec.rows.map(function (r) {
+        // 新しい順に4つまで。年で見るときは年を書かない
+        var dates = r.dates.slice(0, 4).map(fmt).join("・") + (r.dates.length > 4 ? "…" : "");
+        var pref = state.order === "newest" && r.item.prefecture ? esc(r.item.prefecture) + "　" : "";
+        return '<li><button type="button" class="me-vrow" data-id="' + esc(r.id) + '">' +
+          '<span class="ck" aria-hidden="true">✓</span>' +
+          '<span class="nm">' + esc(r.item.name || "名称不明") + (r.isFirstVisit ? '<span class="first">はじめて</span>' : "") + "</span>" +
+          '<span class="times">' + r.dates.length + "回</span>" +
+          '<span class="sub">' + pref + dates + "</span></button></li>";
+      }).join("") + "</ul></div>";
+    }).join("");
   }
 
   function select(id, pan) {
+    if (id !== state.selected) state.addMsg = "";
     state.selected = id;
     renderMarkers();
     renderCard();
@@ -415,6 +580,22 @@
     fit(state.prefecture);
     if (window.innerWidth <= 860) el("map").scrollIntoView({ behavior: "smooth", block: "center" });
   });
+  el("periods").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-period]"); if (!b) return;
+    var p = b.getAttribute("data-period");
+    state.period = p === "all" ? "all" : Number(p);
+    renderVisits();
+  });
+  el("order").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-order]"); if (!b) return;
+    state.order = b.getAttribute("data-order");
+    renderVisits();
+  });
+  el("vlist").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-id]"); if (!b) return;
+    select(b.getAttribute("data-id"), true);
+    el("map").scrollIntoView({ behavior: "smooth", block: "center" });
+  });
   el("recent").addEventListener("click", function (e) {
     var b = e.target.closest("button[data-id]"); if (!b) return;
     select(b.getAttribute("data-id"), true);
@@ -441,9 +622,13 @@
         rebuild();
         if (map) fit("");
       }).catch(function (e) { console.warn("道の駅の一覧を読めなかった", e); state.failed = true; renderNote(); });
+      // ⚠️ サブスクの状態はログインが決まってから（subscription.js）。決まるまでは無料の上限（3件）で出す
+      if (window.TSSSubscription) TSSSubscription.onReady(function (s) { state.unlimited = !!s.isSubscribed; renderCard(); });
       firebase.auth().onAuthStateChanged(function (user) {
         state.user = user || null;
-        if (!user) { state.visits = []; state.backupDate = null; rebuild(); return; }
+        state.added = {}; state.addMsg = "";
+        if (!user) { state.visits = []; state.backupDate = null; state.plans = []; rebuild(); return; }
+        loadPlans().then(renderCard);
         loadVisits(db, user.uid).then(function (r) {
           state.visits = r.visits; state.backupDate = r.date; state.autoSync = r.autoSync;
           rebuild();
