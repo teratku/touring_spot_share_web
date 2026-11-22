@@ -368,6 +368,13 @@ async function withLegAlternates(main, from, to, opts = {}, route = routeWithVal
     }
     if (!part || part.error) return main;
     if (partOpts.vias.length) part = await withHeadAlternates(part, pointAt(a), pointAt(b), partOpts, route);
+    // ⚠️ **区間ごとに、条件に合わない行き方違いを先に外す。** つないでから外すと、どこか1区間が
+    //    合わないだけで候補ごと落ちる（実機で報告 2026-11-22: 修善寺→熱海→新座・有料と高速を避ける。
+    //    最後の区間の行き方違いが高速1.3km・有料22.7kmを通り、つないだ2本ともサーバの
+    //    `alternateFilter` で外れて候補が1本だけになっていた）。外した区間は本命の行き方でつなぐ
+    if (Array.isArray(part.alternates) && part.alternates.length) {
+      part = { ...part, alternates: part.alternates.filter((alt) => keepsLegAlternate(alt, part, opts)) };
+    }
     parts.push(part);
   }
   // ⚠️ 区切りはどれも立ち寄り先（着いたら区間が分かれる）
@@ -382,9 +389,23 @@ async function withLegAlternates(main, from, to, opts = {}, route = routeWithVal
     if (seconds(merged) > seconds(main) * LEG_MAX_TIME_RATIO) continue;
     // ⚠️ 本命とほぼ同じ線なら出さない（区間の代替がどれも本命と重なっていた）
     if (overlapRatio(merged.points, main.points) >= LEG_SAME_OVERLAP) continue;
+    // ⚠️ 先に足した案とほぼ同じ線なら出さない（区間ごとに外したあと、残った行き方違いが同じになることがある）
+    if (alternates.some((x) => overlapRatio(merged.points, x.points) >= LEG_SAME_OVERLAP)) continue;
     alternates.push(merged);
   }
   return alternates.length ? { ...main, alternates } : main;
+}
+/**
+ * 区間の行き方違いが、その区間の本命と比べて条件に合うか。
+ * ⚠️ **余裕（300m）を見ないこと。** つないだ案はサーバ（`service/lib/alternateFilter.js`）とアプリ（`NavAlternateFilter`）で
+ *    経路全体を本命＋300m と比べ直す。区間ごとに300mずつ許すと、区間が多いと全体で超えて結局落ちる
+ */
+function keepsLegAlternate(alt, part, opts = {}) {
+  const expressway = (r) => Number(r && r.kindMeters && r.kindMeters.expressway) || 0;
+  const tollLeft = (r) => Number(r && r.tollUnavoidableMeters) || 0;
+  if (opts.avoidHighways && expressway(alt) > expressway(part)) return false;
+  if (opts.avoidTolls && tollLeft(alt) > tollLeft(part)) return false;
+  return true;
 }
 /** 区間の行き方違いをつないだ案の所要の上限（本命の何倍まで）。別の道筋（`corridorAlternates.MAX_TIME_RATIO`）と同じ */
 const LEG_MAX_TIME_RATIO = 1.25;
@@ -392,6 +413,6 @@ const LEG_MAX_TIME_RATIO = 1.25;
 const LEG_SAME_OVERLAP = 0.95;
 
 module.exports = {
-  routeWithValhallaSegmented, withHeadAlternates, withLegAlternates, mergeRuns, splitRuns, hasMixedConditions, endBearing,
+  routeWithValhallaSegmented, withHeadAlternates, withLegAlternates, keepsLegAlternate, mergeRuns, splitRuns, hasMixedConditions, endBearing,
   ARRIVAL_TYPES, DEPARTURE_TYPES, LEG_MAX_TIME_RATIO, LEG_SAME_OVERLAP,
 };

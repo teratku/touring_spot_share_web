@@ -168,7 +168,7 @@ function routeOptionsFromBody(body, deps = {}) {
           avoidFerries, alternates, etc,
           arriveOnNearSide, roadNameStyle,
           at, isHoliday, stopAt, throughStopAt, heading, headingTolerance, viaHeadings,
-          legConditions } = body || {};
+          legConditions, avoidPoints } = body || {};
   const ok = (p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite);
   if (!ok(from) || !ok(to)) return null;
 
@@ -184,6 +184,8 @@ function routeOptionsFromBody(body, deps = {}) {
   return {
     legConditions: conditions,
     vias: Array.isArray(vias) ? vias : [],
+    // ⚠️ ナビ中の「渋滞を避ける」: 通らない点（[経度, 緯度]）。中身は `routeWithValhalla` が確かめて上限で切る
+    avoidPoints: Array.isArray(avoidPoints) ? avoidPoints : undefined,
     // ⚠️ **止まる場所（立ち寄り先）の番号。** ここが空だと経由地が全部
     //    「通るだけ」になり、着いても知らせられない
     stopAt: Array.isArray(stopAt) ? stopAt : [],

@@ -1389,6 +1389,12 @@ function metersBetween(a, b) {
   return Math.hypot(dLat, dLng);
 }
 
+/** 環（閉じた四角）の真ん中。⚠️ 最後の点は最初の点と同じなので数えない */
+function centerOf(ring) {
+  const pts = ring.length > 1 ? ring.slice(0, -1) : ring;
+  return [pts.reduce((a, p) => a + p[0], 0) / pts.length, pts.reduce((a, p) => a + p[1], 0) / pts.length];
+}
+
 /** 環の周囲（m）。⚠️ Valhalla の上限に収まるかを、渡す前に自分で確かめるため */
 function perimeterOf(ring) {
   let total = 0;
@@ -1416,11 +1422,25 @@ function excludePolygonsFor(hits, options = {}) {
   const skipped = [];
   let perimeter = 0;
 
+  // ⚠️ **同じ場所に何個も置かない（`skipNearMeters`）。** 本命と代替が同じ有料道路を通ると、
+  //    同じ四角が候補の数だけ並び、それだけで上限を使い切る（実測: 熱海ビーチラインに
+  //    3重で20個・周囲9,600m。あとから出てきた箱根ターンパイクを塞げなかった）。
+  //    渡された `existing`（前に塞いだぶん）の近くにも置かない
+  const near = options.skipNearMeters || 0;
+  const centers = (options.existing || []).map(centerOf);
+  const isNear = (ring) => {
+    if (!near) return false;
+    const c = centerOf(ring);
+    return centers.some((x) => metersBetween(x, c) < near);
+  };
+
   for (const hit of hits) {
-    const rings = boxesAround(hit.points, buffer, every);
+    const rings = boxesAround(hit.points, buffer, every).filter((r) => !isNear(r));
+    if (!rings.length) continue;
     const cost = rings.reduce((a, r) => a + perimeterOf(r), 0);
     if (perimeter + cost > budget) { skipped.push({ ...hit, perimeter: cost }); continue; }
     polygons.push(...rings);
+    if (near) centers.push(...rings.map(centerOf));
     perimeter += cost;
     used.push({ ...hit, perimeter: cost });
   }

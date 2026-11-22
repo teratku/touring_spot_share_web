@@ -45,7 +45,7 @@ const jarticLanes = require("./jarticLanes");
  *    少し余裕を見て20m。⚠️ 信号は停止線に打たれ、向きごとに複数あることがある
  */
 const SIGNAL_RADIUS_METERS = 20;
-const { applicable: applicableRestrictions, hitsOnRoute, excludePolygonsFor }
+const { applicable: applicableRestrictions, hitsOnRoute, excludePolygonsFor, perimeterOf }
   = require("./restrictionAvoid");
 const { spansOnLine } = require("./restrictionOverlap");
 const smartIcGates = require("./smartIcGates");
@@ -57,6 +57,22 @@ const { encode } = require("./polyline");
 const { applyRealisticTime } = require("./realisticTime");
 
 const BASE = process.env.VALHALLA_URL || "http://localhost:8002";
+/**
+ * 有料を「禁止」にするとき、塞いで引き直す回数の上限。
+ * ⚠️ 塞いだ先で別の有料に乗り換えることがある（熱海ビーチライン→箱根ターンパイク）ので1回では足りない。
+ *    1回ごとに Valhalla へ問い合わせが1つ増える。熱海の例は2回で有料0mになった
+ */
+const EXCLUDE_TOLL_ROUNDS = 3;
+/**
+ * 有料を塞ぐ四角の半分の幅（m）。
+ * ⚠️ **大きくしないこと。** 60m だと、すぐ横を並んで走る無料の道まで塞ぐ
+ *    （実測: 熱海ビーチラインの門川側は国道135号から43m。135号ごと塞がれ、
+ *     十国峠まわりの遠回りになっていた）。四角は経路が実際に通った線の上に置くので、
+ *    上下線が分かれた道でも通った側は塞げる。規制の塞ぎ（25m）と揃えた
+ */
+const TOLL_BLOCK_BUFFER_METERS = 25;
+/** アプリが「通らない」と送ってくる点の上限（渋滞を避ける）。⚠️ Valhalla の上限50から bigTrunk のぶんを残す */
+const MAX_AVOID_POINTS = 12;
 //: 案内文の既定の言語。⚠️ 地域を増やすときは呼ぶ側から渡すこと
 const DEFAULT_LANGUAGE = "ja-JP";
 //: 1本にかける上限。全国どこでも実測1秒未満だが、落ちているときに待ち続けないため
@@ -1980,6 +1996,18 @@ async function routeWithValhalla(from, to, opts = {}) {
   if (opts.excludePolygons && opts.excludePolygons.length) {
     body.exclude_polygons = opts.excludePolygons;
   }
+  // ⚠️ **ナビ中の「渋滞を避ける」で、いま走っている道の先を通らない（`avoidPoints`）。**
+  //    利用者の要望（2026-11-22）: 町田付近の渋滞にはまり、Google マップに替えたら早く帰れた。
+  //    渋滞の情報は持っていないので、アプリが自分の走りから渋滞を見つけ、その先の道の上の点を送ってくる。
+  //    点は道に吸い付く（`exclude_locations`）ので、すぐ横の別の道は塞がない。
+  //    ⚠️ Valhalla の `max_exclude_locations`（50）を超えると経路ごと失敗する。あとで 125cc の大きな国道の塞ぎ
+  //       （`bigTrunk`）も足すので、ここは `MAX_AVOID_POINTS` までに切る
+  const avoidPoints = (Array.isArray(opts.avoidPoints) ? opts.avoidPoints : [])
+    .filter((p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite))
+    .slice(0, MAX_AVOID_POINTS);
+  if (avoidPoints.length) {
+    body.exclude_locations = avoidPoints.map(([lon, lat]) => ({ lat, lon }));
+  }
   // ⚠️ **別の道も一緒に頼む。** Google のように選ばせるため。
   //    ⚠️ **立ち寄り先があると返らない**（Valhalla の性質。実測で1本だけ）。
   //       頼んでも無駄なので、2点のときだけ付ける。
@@ -2386,46 +2414,58 @@ async function routeWithValhalla(from, to, opts = {}) {
     //    ⚠️ **既定にしてはいけない。** 遠回りを承知の利用者が選んだときだけ通す。
     // ⚠️ **囲いは小さく少なく。** Valhalla は除外領域の合計周長10,000mを超えると
     //    経路ごと失敗する（実測: 130m四方10個で弾かれた）
+    // ⚠️ **塞いだあとに出てきた有料も塞ぐ（何回か繰り返す）。** 1回だけだと、塞いだ先で
+    //    別の有料に乗り換えて終わる。アプリは有料が残った引き直しを採らないので、
+    //    利用者には最初の有料の経路がそのまま出る（実機で報告 2026-11-22:
+    //    熱海→新座・有料と高速を避ける。熱海ビーチライン5.9kmを塞ぐと、高速を避ける重みで
+    //    国道135号（幹線）より十国峠→箱根ターンパイク（有料1.8km）が選ばれ、そこで止まっていた。
+    //    ターンパイクも塞ぐと有料0mで引ける）
     if (json && json.trip && opts.excludeTolls) {
-      // ⚠️ **区間(leg)を全部見ること。** 立ち寄り先の先にある有料を塞ぎ忘れる
-      // ⚠️ **本命だけを見ないこと。** `use_tolls: 0` は重みなので、本命は
-      //    たまたま避けられていることがある。そのとき塞ぐ相手が0件になり、
-      //    引き直しても**代替の有料が素通り**する（実機で報告 2026-09-20:
-      //    「有料道路を避ける設定だが、入っている」。本命は有料0mなのに
-      //    代替0が鬼怒バイパス131mを通っていた）。
-      //    ⚠️ 塞ぎは `body` 全体に効くので、代替の有料を塞げば本命も代替も避ける。
-      //    ⚠️ trace が代替のぶん増えるが、ここは塞ぐと決めたときしか通らない
-      const trips = [json.trip,
-                     ...(json.alternates || []).map((a) => a && a.trip).filter(Boolean)];
-      const hits = [];
-      for (const trip of trips) {
-        for (const leg of trip.legs || []) {
-          const spans = await roadClassSpans(leg.shape, costing, opts.baseUrl);
-          const shape = decode6(leg.shape);
-          for (const sp of (spans || []).filter((x) => x.toll)) {
-            hits.push({ points: shape.slice(sp.begin, sp.end + 1) });
+      for (let round = 0; round < EXCLUDE_TOLL_ROUNDS; round++) {
+        // ⚠️ **区間(leg)を全部見ること。** 立ち寄り先の先にある有料を塞ぎ忘れる
+        // ⚠️ **本命だけを見ないこと。** `use_tolls: 0` は重みなので、本命は
+        //    たまたま避けられていることがある。そのとき塞ぐ相手が0件になり、
+        //    引き直しても**代替の有料が素通り**する（実機で報告 2026-09-20:
+        //    「有料道路を避ける設定だが、入っている」。本命は有料0mなのに
+        //    代替0が鬼怒バイパス131mを通っていた）。
+        //    ⚠️ 塞ぎは `body` 全体に効くので、代替の有料を塞げば本命も代替も避ける。
+        //    ⚠️ trace が代替のぶん増えるが、ここは塞ぐと決めたときしか通らない
+        const trips = [json.trip,
+                       ...(json.alternates || []).map((a) => a && a.trip).filter(Boolean)];
+        const hits = [];
+        for (const trip of trips) {
+          for (const leg of trip.legs || []) {
+            const spans = await roadClassSpans(leg.shape, costing, opts.baseUrl);
+            const shape = decode6(leg.shape);
+            for (const sp of (spans || []).filter((x) => x.toll)) {
+              hits.push({ points: shape.slice(sp.begin, sp.end + 1) });
+            }
           }
         }
-      }
-      if (hits.length) {
-        const { polygons } = excludePolygonsFor(hits, { bufferMeters: 60 });
-        if (polygons.length) {
-          const keep = body.exclude_polygons;
-          body.exclude_polygons = [...(keep || []), ...polygons];
-          const detoured = await ask();
-          if (detoured && detoured.trip) {
-            json = detoured;
-            // ⚠️ **塞いだままにすること。** ここで `keep` に戻すと、あとに続く
-            //    引き直し（規制・左側に到着）が**塞ぎ無しで**引き直してしまう。
-            //    しかも「左側に到着」は「遠回りより2km以上長くなければ採る」ので、
-            //    短いトンネル経由が必ず勝つ。
-            //    実測（青梅→道の駅大滝温泉→広瀬ダム・原付二種）:
-            //    206.6km/有料0m が **92.7km/有料6,811m** に戻っていた
-            //    （実機で報告:「遠回りして避ける」が同じ道を返す）
-          } else {
-            // ⚠️ 引けなければ元のまま。有料を通ることは `tollUnavoidableMeters` で伝わる
-            if (keep) body.exclude_polygons = keep; else delete body.exclude_polygons;
-          }
+        if (!hits.length) break;
+        // ⚠️ **合計の周囲は今までに塞いだぶんと合わせて上限に収める。** 超えると経路ごと失敗する
+        const used = (body.exclude_polygons || []).reduce((a, r) => a + perimeterOf(r), 0);
+        const { polygons } = excludePolygonsFor(hits, {
+          bufferMeters: TOLL_BLOCK_BUFFER_METERS, maxPerimeterMeters: 10_000 - used,
+          // 同じ道を候補ごとに塞がない・前の回に塞いだ所の近くにも置かない（四角1個ぶん＝120m）
+          skipNearMeters: 2 * TOLL_BLOCK_BUFFER_METERS, existing: body.exclude_polygons || [] });
+        if (!polygons.length) break;
+        const keep = body.exclude_polygons;
+        body.exclude_polygons = [...(keep || []), ...polygons];
+        const detoured = await ask();
+        if (detoured && detoured.trip) {
+          json = detoured;
+          // ⚠️ **塞いだままにすること。** ここで `keep` に戻すと、あとに続く
+          //    引き直し（規制・左側に到着）が**塞ぎ無しで**引き直してしまう。
+          //    しかも「左側に到着」は「遠回りより2km以上長くなければ採る」ので、
+          //    短いトンネル経由が必ず勝つ。
+          //    実測（青梅→道の駅大滝温泉→広瀬ダム・原付二種）:
+          //    206.6km/有料0m が **92.7km/有料6,811m** に戻っていた
+          //    （実機で報告:「遠回りして避ける」が同じ道を返す）
+        } else {
+          // ⚠️ 引けなければ1つ前のまま。有料を通ることは `tollUnavoidableMeters` で伝わる
+          if (keep) body.exclude_polygons = keep; else delete body.exclude_polygons;
+          break;
         }
       }
     }

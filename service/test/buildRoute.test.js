@@ -750,3 +750,38 @@ test("道筋違い: 窓口は認証つきで、アプリと同じ規制で引く
   assert.ok(body.includes("buildCorridorResponse(req.body || {}, {"), "道筋違いの組み立てを使っていない");
   assert.ok(body.includes("baseUrl: VALHALLA_URL, restrictionsFor: restrictionsForRoute,"), "アプリと同じ規制で引いていない");
 });
+
+// MARK: ナビ中の「渋滞を避ける」（利用者の要望 2026-11-22: 町田付近の渋滞・Google マップに替えたら早かった）
+
+test("avoidPoints の点の上を通らない経路を返す（いま走っている道の先を塞ぐ）", async (t) => {
+  if (await skipIfDown(t)) return;
+  // 相模原→八王子。本命は国道16号を北上する
+  const from = [139.4386, 35.5420], to = [139.3380, 35.6560];
+  const base = await buildRouteResponse({ from, to, displacement: "large", avoidTolls: true, avoidHighways: true,
+                                          guidance: false }, { baseUrl: BASE });
+  assert.strictEqual(base.status, 200);
+  const pts = decode(base.body.route.polyline);
+  const m = (a, b) => Math.hypot((b[1] - a[1]) * 110540, (b[0] - a[0]) * 111320 * Math.cos(a[1] * Math.PI / 180));
+  // 本命の 1.5km 先から 500m おきに7点
+  const avoid = [];
+  let run = 0, next = 1500;
+  for (let i = 1; i < pts.length && avoid.length < 7; i++) {
+    run += m(pts[i - 1], pts[i]);
+    if (run >= next) { avoid.push(pts[i]); next += 500; }
+  }
+  const out = await buildRouteResponse({ from, to, displacement: "large", avoidTolls: true, avoidHighways: true,
+                                         guidance: false, avoidPoints: avoid }, { baseUrl: BASE });
+  assert.strictEqual(out.status, 200, JSON.stringify(out.body).slice(0, 200));
+  const got = decode(out.body.route.polyline);
+  const passes = avoid.filter((p) => got.some((q) => m(p, q) < 15));
+  assert.strictEqual(passes.length, 0, `塞いだ点を ${passes.length} か所通っている`);
+});
+
+test("avoidPoints が崩れていても、上限を超えていても経路は引ける", async (t) => {
+  if (await skipIfDown(t)) return;
+  const from = [139.4386, 35.5420], to = [139.3380, 35.6560];
+  const junk = [null, [1], ["a", "b"], ...Array.from({ length: 60 }, (_, i) => [139.0 + i * 0.001, 36.5])];
+  const out = await buildRouteResponse({ from, to, displacement: "large", guidance: false, avoidPoints: junk },
+                                       { baseUrl: BASE });
+  assert.strictEqual(out.status, 200, JSON.stringify(out.body).slice(0, 200));
+});

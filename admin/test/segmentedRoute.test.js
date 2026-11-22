@@ -578,6 +578,34 @@ test("本命よりUターンが多い・1.25倍より遅い・本命とほぼ同
   assert.strictEqual(outSame.alternates, main.alternates, "本命と同じ線を別の案として出した");
 });
 
+test("区間ごとに、条件に合わない行き方違いを先に外す（ほかの区間の行き方違いは残す）", async () => {
+  // 実機で報告 2026-11-22: 最後の区間の行き方違いが高速・有料を通り、つないだ案が全部外れて1本だけになった
+  const main = fakePart([A, V1, B], { seconds: 1200 });
+  const { leg1, leg2 } = twoLegs({ leg1Alts: 1, leg2Alts: 2 });
+  leg2.alternates[0].kindMeters = { expressway: 1333 };
+  leg2.alternates[1].tollUnavoidableMeters = 22756;
+  const opts = { vias: [V1], stopAt: [0], alternates: 2, avoidTolls: true, avoidHighways: true };
+  const out = await seg.withLegAlternates(main, A, B, opts, recorder([leg1, leg2]).route);
+  assert.strictEqual(out.alternates.length, 1, "合う区間の行き方違いまで落とした／合わない区間を残した");
+  assert.deepStrictEqual(out.alternates[0].points, [...leg1.alternates[0].points, ...leg2.points.slice(1)],
+    "合わない区間を本命の行き方でつないでいない");
+  // 避けない設定なら外さない
+  const loose = twoLegs({ leg1Alts: 1, leg2Alts: 2 });
+  loose.leg2.alternates[0].kindMeters = { expressway: 1333 };
+  const outLoose = await seg.withLegAlternates(main, A, B, { vias: [V1], stopAt: [0], alternates: 2 },
+    recorder([loose.leg1, loose.leg2]).route);
+  assert.strictEqual(outLoose.alternates.length, 2);
+});
+
+test("区間の行き方違いは、その区間の本命より多く高速・有料を通れば外す（余裕を見ない）", () => {
+  const part = { kindMeters: { expressway: 500 }, tollUnavoidableMeters: 100 };
+  const both = { avoidTolls: true, avoidHighways: true };
+  assert.ok(seg.keepsLegAlternate({ kindMeters: { expressway: 500 }, tollUnavoidableMeters: 100 }, part, both));
+  assert.ok(!seg.keepsLegAlternate({ kindMeters: { expressway: 501 } , tollUnavoidableMeters: 0 }, part, both));
+  assert.ok(!seg.keepsLegAlternate({ tollUnavoidableMeters: 101 }, part, both));
+  assert.ok(seg.keepsLegAlternate({ kindMeters: { expressway: 9000 }, tollUnavoidableMeters: 9000 }, part, {}));
+});
+
 test("立ち寄り先が無ければ最初の経由地までの行き方違い・区間が引けなければ本命だけ", async () => {
   const main = fakePart([A, V1, B], { seconds: 1200 });
   // 立ち寄り先なし（おすすめ道路1本だけ）→ 入口まで＋入口から先の2回

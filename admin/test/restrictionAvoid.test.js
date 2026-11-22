@@ -15,6 +15,31 @@ const R = (over = {}) => ({
   minCc: 0, maxCc: 99999, ...over,
 });
 
+// MARK: 同じ場所に重ねない（有料を塞ぐとき・2026-11-22）
+
+test("同じ道を候補の数だけ渡しても、四角は1組だけ（skipNearMeters）", () => {
+  // 本命と代替2本が同じ有料道路を通った（熱海ビーチライン）。重ねると上限を使い切る
+  const hit = { points: LONG };
+  const once = excludePolygonsFor([hit], { bufferMeters: 25 });
+  const tripled = excludePolygonsFor([hit, hit, hit], { bufferMeters: 25, skipNearMeters: 50 });
+  assert.strictEqual(tripled.polygons.length, once.polygons.length);
+  assert.strictEqual(tripled.perimeter, once.perimeter);
+  // 渡さなければ今までどおり重ねる（ほかの呼び出しを変えない）
+  assert.strictEqual(excludePolygonsFor([hit, hit], { bufferMeters: 25 }).polygons.length, 2 * once.polygons.length);
+});
+
+test("前の回に塞いだ所（existing）の近くには置かない", () => {
+  const first = excludePolygonsFor([{ points: LONG }], { bufferMeters: 25 });
+  const again = excludePolygonsFor([{ points: LONG }],
+    { bufferMeters: 25, skipNearMeters: 50, existing: first.polygons });
+  assert.strictEqual(again.polygons.length, 0);
+  // 別の道（1km 北）は塞ぐ
+  const other = LONG.map(([x, y]) => [x, y + 0.01]);
+  const next = excludePolygonsFor([{ points: other }],
+    { bufferMeters: 25, skipNearMeters: 50, existing: first.polygons });
+  assert.strictEqual(next.polygons.length, first.polygons.length);
+});
+
 // MARK: 誰に効くか
 
 test("排気量で絞る", () => {
