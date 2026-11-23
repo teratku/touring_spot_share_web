@@ -785,3 +785,52 @@ test("avoidPoints が崩れていても、上限を超えていても経路は�
                                        { baseUrl: BASE });
   assert.strictEqual(out.status, 200, JSON.stringify(out.body).slice(0, 200));
 });
+
+// MARK: 外した代替を補う（利用者の報告 2026-11-23「二つしかでてこない」）
+
+const KAWAZU = [138.99, 34.78];
+
+test("有料・高速を避けて外した代替のぶんを補い、3本にする（新座→河津）", async (t) => {
+  // ⚠️ Valhalla の代替は2本まで。うち1本が箱根ターンパイク・箱根伊豆連絡線（高速 1.6km）を通って外され、2本だった
+  if (await skipIfDown(t)) return;
+  const out = await buildRouteResponse({ from: NIIZA, to: KAWAZU, displacement: "large", avoidTolls: true,
+    avoidHighways: true, alternates: 2, arriveOnNearSide: true, guidance: false }, { baseUrl: BASE });
+  assert.strictEqual(out.status, 200, out.body.error);
+  assert.strictEqual(out.body.alternates.length, 2, `代替が ${out.body.alternates.length} 本`);
+  const main = out.body.route;
+  for (const alt of out.body.alternates) {
+    assert.ok((alt.kindMeters.expressway || 0) <= (main.kindMeters.expressway || 0) + 300,
+      `補った代替が高速を ${alt.kindMeters.expressway}m 通る`);
+  }
+  const lens = [main, ...out.body.alternates].map((r) => Math.round(r.totalDistanceMeters / 100));
+  assert.strictEqual(new Set(lens).size, 3, `同じ経路が並んでいる: ${lens}`);
+});
+
+test("補う: 何も外していなければ引き直さない・外したら高速の真ん中を塞いで頼み直す", async () => {
+  const { refillAlternates } = require("../lib/buildRoute");
+  const line = (lat0, n = 20) => Array.from({ length: n }, (_, i) => [139 + i * 0.01, lat0]);
+  const route = (lat0, expressway = 0, steps = []) => ({ points: line(lat0), steps,
+    kindMeters: { expressway }, tollUnavoidableMeters: 0 });
+  const main = route(35.0);
+  const kept = [route(35.2)];
+  const cond = { avoidTolls: true, avoidHighways: true, mixedLegs: false };
+  let calls = [];
+  const draw = async (_f, _t, opts) => { calls.push(opts.avoidPoints);
+    return { ...route(35.0), alternates: [route(35.4), route(35.6)] }; };
+  // 外していない
+  assert.deepStrictEqual(await refillAlternates([0, 0], [1, 1], { alternates: 2 }, main, [...kept, route(35.3)], [], cond, draw), []);
+  assert.strictEqual(calls.length, 0, "外していないのに引き直した");
+  // 外した（高速の道の真ん中＝点 5）
+  const bad = route(35.8, 2000, [{ roadKind: "surface", beginIndex: 0, endIndex: 4 },
+                                  { roadKind: "expressway", beginIndex: 4, endIndex: 6 }]);
+  const got = await refillAlternates([0, 0], [1, 1], { alternates: 2 }, main, kept, [bad], cond, draw);
+  assert.strictEqual(calls.length, 1);
+  assert.deepStrictEqual(calls[0], [bad.points[5]], "高速の真ん中を塞いでいない");
+  assert.strictEqual(got.length, 1, "1本だけ補うはず（足りない分だけ）");
+  assert.strictEqual(got[0].points[0][1], 35.4, "本命と重なる経路を補った");
+  // 立ち寄り先があるとき・区間ごとに条件が違うときはしない
+  calls = [];
+  await refillAlternates([0, 0], [1, 1], { alternates: 2, vias: [[0.5, 0.5]] }, main, kept, [bad], cond, draw);
+  await refillAlternates([0, 0], [1, 1], { alternates: 2 }, main, kept, [bad], { ...cond, mixedLegs: true }, draw);
+  assert.strictEqual(calls.length, 0, "立ち寄り先・区間ごとの条件で引き直した");
+});

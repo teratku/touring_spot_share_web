@@ -22,7 +22,7 @@ const { normalized: normalizedAnnounce } = require("../../admin/lib/navGuide");
 const { ATTRIBUTION } = require("../../admin/lib/restrictionOrigin");
 const { encode: encodePolyline } = require("../../admin/lib/polyline");
 const { toAppManeuver } = require("../../admin/lib/navManeuver");
-const { corridorAlternates, makeLocate } = require("../../admin/lib/corridorAlternates");
+const { corridorAlternates, makeLocate, overlapRatio, indexLine } = require("../../admin/lib/corridorAlternates");
 const { BASE: DEFAULT_VALHALLA } = require("../../admin/lib/valhallaRoute");
 
 /**
@@ -242,11 +242,19 @@ async function buildRouteResponse(body, deps = {}) {
   const app = toAppRoute(route);
   // ⚠️ **代替も同じ形にする。** 立ち寄り先があると Valhalla が返さないので空になる
   // ⚠️ **条件に合わない別の道は外す**（`lib/alternateFilter.js`。利用者の判断 2026-10-14）
-  const alternateRoutes = (route.alternates || []).map(toAppRoute)
-    .filter((alt) => keepsAlternate(alt, app, {
-      avoidTolls: !!opts.avoidTolls, avoidHighways: !!opts.avoidHighways,
-      mixedLegs: hasMixedConditions(opts.legConditions || []),
-    }));
+  const cond = {
+    avoidTolls: !!opts.avoidTolls, avoidHighways: !!opts.avoidHighways,
+    mixedLegs: hasMixedConditions(opts.legConditions || []),
+  };
+  const kept = (route.alternates || []).filter((alt) => keepsAlternate(alt, route, cond));
+  const dropped = (route.alternates || []).filter((alt) => !keepsAlternate(alt, route, cond));
+  let refilled = [];
+  try {
+    refilled = await refillAlternates(from, to, opts, route, kept, dropped, cond, deps.routeFn);
+  } catch (_) {
+    // ⚠️ 補えなくても、補う前の候補は返す
+  }
+  const alternateRoutes = [...kept, ...refilled].map(toAppRoute);
 
   return {
     status: 200,
@@ -260,6 +268,57 @@ async function buildRouteResponse(body, deps = {}) {
       attribution: ATTRIBUTION,
     },
   };
+}
+
+/** 外した代替を補うために引き直す回数の上限（1回で Valhalla を1本引くのと同じ手間） */
+const ALT_REFILL_ROUNDS = 2;
+/** 補った候補が本命・ほかの候補とこれ以上重なっていれば同じ案とみなす（`segmentedRoute` と同じ） */
+const ALT_SAME_OVERLAP = 0.95;
+
+/**
+ * **条件で外した代替のぶんを補う**（利用者の報告 2026-11-23「新しくなったルート生成で生成してみた 二つしかでてこない」）。
+ *
+ * ⚠️ Valhalla の代替は2本まで（`service_limits.max_alternates: 2`。3以上を頼んでも2本）。
+ *    有料・高速を避ける設定で、そのうち1本が箱根ターンパイク・箱根伊豆連絡線（高速 1.6km）を
+ *    通っていて外され、候補が2本になっていた（新座→河津: 本命 215.1km・代替 276.2km）。
+ * ⚠️ **外した代替が通った高速・有料の真ん中を通らない点（`avoidPoints`）にして頼み直す。**
+ *    塞いだ先でまた別の高速に乗ることがあるので、2回まで（新座→河津は2回目で 221.5km が出た）。
+ * ⚠️ **本命は差し替えない。** 塞いだ点が本命の道にかかると本命が変わるので、本命は最初のまま、
+ *    頼み直しで出た経路（本命も代替も）を**候補として**だけ使う。本命・ほかの候補と 95% 重なれば同じ案。
+ * ⚠️ 立ち寄り先があるとき・区間ごとに条件が違うときはしない（代替は `withLegAlternates` が区間ごとに作る）。
+ *    何も外していなければ引き直さない（いつもの速さのまま）。
+ */
+async function refillAlternates(from, to, opts, main, kept, dropped, cond, routeFn) {
+  const want = Math.min(Number(opts.alternates) || 0, 2);
+  if (!dropped.length || kept.length >= want || (opts.vias || []).length || cond.mixedLegs) return [];
+  const draw = routeFn || routeWithValhallaSegmented;
+  const avoid = Array.isArray(opts.avoidPoints) ? opts.avoidPoints.slice() : [];
+  const out = [];
+  // ⚠️ **比べる相手の線は格子にして測る**（総当たりだと 200km どうしで1回1秒前後。`overlapRatio`）
+  const indexes = new Map();
+  const indexOf = (r) => { if (!indexes.has(r)) indexes.set(r, indexLine(r.points)); return indexes.get(r); };
+  const same = (r, k) => k.points && overlapRatio(r.points, k.points, indexOf(k)) >= ALT_SAME_OVERLAP;
+  const isNew = (r) => r && r.points && ![main, ...kept, ...out].some((k) => same(r, k));
+  let bad = dropped;
+  for (let round = 0; round < ALT_REFILL_ROUNDS && kept.length + out.length < want; round++) {
+    const before = avoid.length;
+    for (const alt of bad) {
+      for (const s of alt.steps || []) {
+        const hit = (cond.avoidHighways && s.roadKind === "expressway") || (cond.avoidTolls && s.roadKind === "toll");
+        const p = hit && alt.points && alt.points[Math.floor((s.beginIndex + s.endIndex) / 2)];
+        if (p && !avoid.some((q) => q[0] === p[0] && q[1] === p[1])) avoid.push(p);
+      }
+    }
+    if (avoid.length === before) break;
+    const again = await draw(from, to, { ...opts, avoidPoints: avoid.slice() });
+    if (!again || again.error) break;
+    bad = [];
+    for (const r of [again, ...(again.alternates || [])]) {
+      if (!keepsAlternate(r, main, cond)) { bad.push(r); continue; }
+      if (kept.length + out.length < want && isNew(r)) out.push(r);
+    }
+  }
+  return out;
 }
 
 /**
@@ -304,4 +363,4 @@ async function buildCorridorResponse(body, deps = {}) {
   };
 }
 
-module.exports = { buildRouteResponse, buildCorridorResponse, routeOptionsFromBody };
+module.exports = { buildRouteResponse, buildCorridorResponse, routeOptionsFromBody, refillAlternates, ALT_REFILL_ROUNDS };

@@ -23,7 +23,7 @@
  */
 "use strict";
 
-const { distanceToLine } = require("./restrictionOverlap");
+const { distanceToLine, indexLine, distanceToIndexed } = require("./restrictionOverlap");
 
 /** 本命のどこから横へずらすか（道のりの割合） */
 const FRACTIONS = [0.5, 0.65, 0.8];
@@ -94,8 +94,13 @@ function offsetPoints(points) {
   return out;
 }
 
-/** `a` の点（`OVERLAP_STEP_METERS` おき）のうち、`b` の線から `OVERLAP_NEAR_METERS` 以内にある割合 */
-function overlapRatio(a, b) {
+/**
+ * `a` の点（`OVERLAP_STEP_METERS` おき）のうち、`b` の線から `OVERLAP_NEAR_METERS` 以内にある割合
+ * @param bIndex `indexLine(b)`。⚠️ **長い経路どうしは渡すこと。** 総当たりだと 200km の経路どうしで
+ *        1回 1秒前後かかる（外した代替を補う `refillAlternates` で数回測って 6秒延びた）。
+ *        渡さなければこれまでどおり総当たり（ほかの呼び出しの結果を変えない）
+ */
+function overlapRatio(a, b, bIndex = null) {
   if (!a || a.length < 2 || !b || b.length < 2) return 0;
   let walked = OVERLAP_STEP_METERS, n = 0, near = 0;
   for (let i = 0; i < a.length; i++) {
@@ -103,7 +108,8 @@ function overlapRatio(a, b) {
     if (walked < OVERLAP_STEP_METERS && i !== a.length - 1) continue;
     walked = 0;
     n++;
-    if (distanceToLine(a[i], b) <= OVERLAP_NEAR_METERS) near++;
+    const d = bIndex ? distanceToIndexed(a[i], bIndex) : distanceToLine(a[i], b);
+    if (d <= OVERLAP_NEAR_METERS) near++;
   }
   return n ? near / n : 0;
 }
@@ -225,7 +231,7 @@ function makeLocate(baseUrl) {
 }
 
 module.exports = {
-  corridorAlternates, pickDistinct, offsetPoints, pointAlong, overlapRatio, longestAway, makeLocate,
+  corridorAlternates, pickDistinct, offsetPoints, pointAlong, overlapRatio, longestAway, makeLocate, indexLine,
   FRACTIONS, OFFSETS_KM, MAX_TIME_RATIO, MIN_AWAY_SHARE, MAX_MUTUAL_OVERLAP, MAX_RESULTS, CONCURRENCY,
   SNAP_RADIUS_METERS, OVERLAP_NEAR_METERS,
 };
