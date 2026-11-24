@@ -37,6 +37,18 @@ const MIN_AWAY_SHARE = 0.2;
 const MAX_MUTUAL_OVERLAP = 0.6;
 /** 返す本数 */
 const MAX_RESULTS = 2;
+/**
+ * **押すたびに別の道を探す回**（利用者の報告・判断 2026-11-24「三本道がでたが、毎回同じ道が表示される」→「別の道をもっと見る」）。
+ * ⚠️ 同じずらし方では同じ道しか出ない（Valhalla は混み具合を持たず、同じ条件なら同じ経路）。
+ *    回を重ねるほど横へ遠く・本命の前寄りまでずらし、時間の上限も少し緩める。
+ *    もう出ている道（`shown`）と6割以上重なるものは出さない
+ * ⚠️ 0回目は今までと同じ（FRACTIONS・OFFSETS_KM・MAX_TIME_RATIO）
+ */
+const ROUNDS = [
+  { fractions: FRACTIONS, offsetsKm: OFFSETS_KM, maxTimeRatio: MAX_TIME_RATIO },
+  { fractions: [0.35, 0.5, 0.65], offsetsKm: [20, 28], maxTimeRatio: 1.35 },
+  { fractions: [0.25, 0.5, 0.75], offsetsKm: [35, 45], maxTimeRatio: 1.5 },
+];
 /** 一度に引く本数（Valhalla を詰まらせない） */
 const CONCURRENCY = 4;
 /** 幹線を探す半径（m） */
@@ -79,14 +91,14 @@ function pointAlong(points, frac) {
   return { point: points[i], bearing: bearing(a, b) };
 }
 
-/** 横へずらす点の一覧（割合 × 左右 × 距離） */
-function offsetPoints(points) {
+/** 横へずらす点の一覧（割合 × 左右 × 距離）。`round` は `ROUNDS` の1つ（既定は0回目） */
+function offsetPoints(points, round = ROUNDS[0]) {
   const out = [];
-  for (const frac of FRACTIONS) {
+  for (const frac of round.fractions) {
     const at = pointAlong(points, frac);
     if (!at) continue;
     for (const side of [-1, 1]) {
-      for (const km of OFFSETS_KM) {
+      for (const km of round.offsetsKm) {
         out.push({ frac, side, km, point: pointFrom(at.point, at.bearing + 90 * side, km * 1000) });
       }
     }
@@ -144,18 +156,23 @@ function longestAway(a, b) {
  * 引いた候補から、返すものを選ぶ（純ロジック）。
  * @param main 本命 `{ points, durationSeconds, uTurns }`
  * @param candidates `[{ route, via }]`
+ * @param shown もう出ている経路の点の列（`[[経度, 緯度], …]` の配列）。どれかと6割以上重なるものは出さない
+ * @param maxTimeRatio 本命の何倍までの時間か（回ごとに `ROUNDS`）
  * @returns `[{ route, via, timeRatio, overlap, awayMeters, awayEndShare }]`
  *   （離れて走る区間がゴール寄りまで続く順・同じなら速い順・最大 MAX_RESULTS 本）
  */
-function pickDistinct(main, candidates) {
+function pickDistinct(main, candidates, { shown = [], maxTimeRatio = MAX_TIME_RATIO, avoidFerries = false } = {}) {
   const scored = [];
   const mainMeters = main.lengthMeters || 0;
   for (const c of candidates) {
     const r = c.route;
     if (!r || r.error || !Array.isArray(r.points) || r.points.length < 2) continue;
     const timeRatio = r.durationSeconds / main.durationSeconds;
-    if (!(timeRatio <= MAX_TIME_RATIO)) continue;
+    if (!(timeRatio <= maxTimeRatio)) continue;
     if ((r.uTurns || 0) > (main.uTurns || 0)) continue;
+    // ⚠️ **フェリーを避けるなら、本命より船に乗る案は出さない**（通るだけの点を海の向こうへずらすと船で渡る。
+    //    実測 2026-11-24 戸田→新座の3回目: 熱海から船 21km）
+    if (avoidFerries && (Number(r.ferryMeters) || 0) > (Number(main.ferryMeters) || 0) + 100) continue;
     const away = longestAway(r.points, main.points);
     if (!(away.meters >= MIN_AWAY_SHARE * mainMeters)) continue;
     scored.push({ ...c, timeRatio, overlap: overlapRatio(r.points, main.points),
@@ -165,7 +182,10 @@ function pickDistinct(main, candidates) {
   const band = (x) => Math.round(x.awayEndShare / 0.05);
   scored.sort((x, y) => band(y) - band(x) || x.timeRatio - y.timeRatio);
   const picked = [];
+  // ⚠️ もう出ている道は格子にして測る（200km どうしの総当たりは1回1秒前後）
+  const shownLines = shown.filter((s) => Array.isArray(s) && s.length >= 2).map((s) => ({ points: s, index: indexLine(s) }));
   for (const c of scored) {
+    if (shownLines.some((s) => overlapRatio(c.route.points, s.points, s.index) > MAX_MUTUAL_OVERLAP)) continue;
     if (picked.some((p) => overlapRatio(c.route.points, p.route.points) > MAX_MUTUAL_OVERLAP
                          || overlapRatio(p.route.points, c.route.points) > MAX_MUTUAL_OVERLAP)) continue;
     picked.push(c);
@@ -193,23 +213,39 @@ async function mapLimited(items, limit, fn) {
  * @param deps.routeFn  `(from, to, opts) => 経路`（`routeWithValhallaSegmented`）
  * @param deps.locateFn `(point, costing) => [経度, 緯度] | null`（幹線の上に乗せる）
  * @param opts 本命と同じ条件（`routeOptionsFromBody`）。⚠️ 立ち寄り先が無いこと
+ * @param more.round 何回目か（0〜。`ROUNDS` の最後より先は最後と同じ）
+ * @param more.shown もう出ている経路の点の列（`pickDistinct`）
  * @returns `{ main, alternates: [{ route, via, timeRatio, overlap }], tried }`
  */
-async function corridorAlternates(from, to, opts, { routeFn, locateFn }) {
+async function corridorAlternates(from, to, opts, { routeFn, locateFn }, { round = 0, shown = [] } = {}) {
   const main = await routeFn(from, to, opts);
   if (!main || main.error || !Array.isArray(main.points) || main.points.length < 2) {
-    return { main, alternates: [], tried: 0 };
+    return { main, alternates: [], tried: 0, round: null, nextRound: null };
   }
-  const offsets = offsetPoints(main.points);
-  const tried = await mapLimited(offsets, CONCURRENCY, async (o) => {
-    const via = await locateFn(o.point, main.costing);
-    if (!via) return null;
-    // ⚠️ **通るだけの点にする**（止まる場所にしない。着いたと言わない・その場で折り返さない）
-    const route = await routeFn(from, to, { ...opts, vias: [via], stopAt: [], throughStopAt: [], viaHeadings: [] });
-    return { route, via, ...o };
-  });
-  const candidates = tried.filter(Boolean);
-  return { main, alternates: pickDistinct(main, candidates), tried: candidates.length };
+  // ⚠️ **見つかるまで次の回へ進む**（1回の押しで何も出ないと「効かない」に見える。
+  //    実測 新座→赤城大沼: 0回目は Valhalla の代替と同じ道ばかりで0本・1回目で東北道まわり）
+  // ⚠️ 0回目で見つかれば今までの「別の道筋を探す」と同じ結果・同じ速さ
+  const first = Math.max(0, Math.floor(Number(round) || 0));
+  let tried = 0;
+  for (let k = first; k < ROUNDS.length; k++) {
+    const r = ROUNDS[k];
+    const offsets = offsetPoints(main.points, r);
+    const drawn = await mapLimited(offsets, CONCURRENCY, async (o) => {
+      const via = await locateFn(o.point, main.costing);
+      if (!via) return null;
+      // ⚠️ **通るだけの点にする**（止まる場所にしない。着いたと言わない・その場で折り返さない）
+      const route = await routeFn(from, to, { ...opts, vias: [via], stopAt: [], throughStopAt: [], viaHeadings: [] });
+      return { route, via, ...o };
+    });
+    const candidates = drawn.filter(Boolean);
+    tried += candidates.length;
+    const alternates = pickDistinct(main, candidates,
+      { shown, maxTimeRatio: r.maxTimeRatio, avoidFerries: opts.avoidFerries === true });
+    if (alternates.length || k === ROUNDS.length - 1) {
+      return { main, alternates, tried, round: k, nextRound: k + 1 < ROUNDS.length ? k + 1 : null };
+    }
+  }
+  return { main, alternates: [], tried, round: null, nextRound: null };
 }
 
 /**
@@ -232,6 +268,6 @@ function makeLocate(baseUrl) {
 
 module.exports = {
   corridorAlternates, pickDistinct, offsetPoints, pointAlong, overlapRatio, longestAway, makeLocate, indexLine,
-  FRACTIONS, OFFSETS_KM, MAX_TIME_RATIO, MIN_AWAY_SHARE, MAX_MUTUAL_OVERLAP, MAX_RESULTS, CONCURRENCY,
+  FRACTIONS, OFFSETS_KM, MAX_TIME_RATIO, ROUNDS, MIN_AWAY_SHARE, MAX_MUTUAL_OVERLAP, MAX_RESULTS, CONCURRENCY,
   SNAP_RADIUS_METERS, OVERLAP_NEAR_METERS,
 };

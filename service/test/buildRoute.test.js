@@ -853,3 +853,20 @@ test("高速のうち有料の分を指示ごとに返す（東名は有料・�
   assert.ok(shindo, "材料が悪い: 箱根新道を通っていない");
   assert.strictEqual(shindo.tollExpresswayMeters, 0, "無料の箱根新道を有料の高速と数えた");
 });
+
+test("「ほかの道を探す」の回ともう出ている道を受け取り、次に頼む回を返す", async () => {
+  const { encode } = require("../../admin/lib/polyline");
+  let got = null;
+  const C = require("../../admin/lib/corridorAlternates");
+  const orig = C.corridorAlternates;
+  // ⚠️ 受け取り方だけを見る（中身は admin/test/corridorAlternates.test.js）
+  const line = [[139.0, 35.0], [139.0, 35.5]];
+  const routeFn = async (f, t, o) => ({ points: (o.vias || []).length ? [[139.0, 35.0], [139.2, 35.25], [139.0, 35.5]] : line,
+    lengthMeters: 55000, durationSeconds: 3600, uTurns: 0, steps: [], costing: "motorcycle" });
+  const out = await buildCorridorResponse({ from: [139.0, 35.0], to: [139.0, 35.5], round: 2, shown: [encode(line), 12, "x".repeat(200001)] },
+    { routeFn, locateFn: async (p) => { got = got || p; return p; } });
+  assert.strictEqual(out.status, 200, out.body.error);
+  assert.strictEqual(out.body.round, 2, "頼んだ回から探していない");
+  assert.strictEqual(out.body.nextRound, null, "最後の回なのに次があることにした");
+  assert.ok(C.corridorAlternates === orig);
+});

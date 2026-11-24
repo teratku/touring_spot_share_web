@@ -20,7 +20,7 @@ const { keepsAlternate } = require("./alternateFilter");
 const { simulate } = require("../../admin/lib/navSimulate");
 const { normalized: normalizedAnnounce } = require("../../admin/lib/navGuide");
 const { ATTRIBUTION } = require("../../admin/lib/restrictionOrigin");
-const { encode: encodePolyline } = require("../../admin/lib/polyline");
+const { encode: encodePolyline, decode: decodePolyline } = require("../../admin/lib/polyline");
 const { toAppManeuver } = require("../../admin/lib/navManeuver");
 const { corridorAlternates, makeLocate } = require("../../admin/lib/corridorAlternates");
 const { refillAlternates: refillShared, REFILL_ROUNDS: ALT_REFILL_ROUNDS } = require("../../admin/lib/alternateRefill");
@@ -296,6 +296,22 @@ async function refillAlternates(from, to, opts, main, kept, dropped, cond, route
  * ⚠️ Valhalla を十数回引く（4本ずつ同時に）。手元で1〜6秒
  * @param deps.routeFn / deps.locateFn 差し替え用（テスト）。渡さなければ本物
  */
+/**
+ * 「ほかの道を探す」の回と、もう出ている道（利用者の判断 2026-11-24。`corridorAlternates.ROUNDS`）。
+ * ⚠️ `shown` は5桁の線（アプリの候補の線）。多すぎ・長すぎは切る（数えるのに Valhalla は使わないが CPU は使う）
+ */
+function corridorMoreFromBody(body) {
+  const round = Number.isInteger(body && body.round) && body.round >= 0 ? Math.min(body.round, 10) : 0;
+  const shown = (Array.isArray(body && body.shown) ? body.shown : [])
+    .filter((s) => typeof s === "string" && s.length > 0 && s.length <= 200_000)
+    .slice(0, MAX_SHOWN_ROUTES)
+    .map((s) => { try { return decodePolyline(s); } catch (e) { return null; } })
+    .filter((p) => Array.isArray(p) && p.length >= 2);
+  return { round, shown };
+}
+/** 「ほかの道を探す」で受け取る、もう出ている道の上限 */
+const MAX_SHOWN_ROUTES = 12;
+
 async function buildCorridorResponse(body, deps = {}) {
   const { from, to } = body || {};
   const opts = routeOptionsFromBody(body, deps);
@@ -310,7 +326,7 @@ async function buildCorridorResponse(body, deps = {}) {
     out = await corridorAlternates(from, to, { ...opts, alternates: 0 }, {
       routeFn: deps.routeFn || routeWithValhallaSegmented,
       locateFn: deps.locateFn || makeLocate(opts.baseUrl || DEFAULT_VALHALLA),
-    });
+    }, corridorMoreFromBody(body));
   } catch (e) {
     return { status: 500, body: { error: e.message } };
   }
@@ -323,6 +339,10 @@ async function buildCorridorResponse(body, deps = {}) {
       // ⚠️ `/v1/route` の `route` と同じ形（アプリは同じ読み方で候補にする）
       routes: out.alternates.map((a) => toAppRoute(a.route)),
       tried: out.tried,
+      // ⚠️ **次に「ほかの道を探す」で頼む回**（null ならもう探せない。アプリはボタンを消す）。
+      //    古いアプリは読まない（1回だけ押せる今までのまま）
+      round: out.round,
+      nextRound: out.nextRound,
       // ⚠️ **消さないこと。** OSM の ODbL と JARTIC の規約が求めている
       attribution: ATTRIBUTION,
     },

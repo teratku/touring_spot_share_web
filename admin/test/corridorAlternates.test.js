@@ -112,6 +112,44 @@ test("本命が引けなければ、何も探さない（線が付いていて�
   assert.deepStrictEqual(out.alternates, []);
 });
 
+// MARK: 押すたびに別の道を（利用者の報告・判断 2026-11-24「三本道がでたが、毎回同じ道が表示される」→「別の道をもっと見る」）
+
+test("もう出ている道と同じ案は出さず、見つかるまで次の回へ進み、次に頼む回を返す", async () => {
+  const seen = [];
+  const routeFn = async (f, t, opts) => {
+    if (!opts.vias || !opts.vias.length) return { ...MAIN, costing: "motorcycle" };
+    seen.push(opts.vias[0]);
+    return route(detour(35.5, 36.0), 110);
+  };
+  const locateFn = async (p) => [p[0], p[1]];
+  const first = await C.corridorAlternates([139.0, 35.0], [139.0, 36.0], {}, { routeFn, locateFn });
+  assert.strictEqual(first.alternates.length, 1);
+  assert.deepStrictEqual([first.round, first.nextRound], [0, 1], "0回目で見つかったのに回の印が違う");
+  // 出た案を「もう出ている道」にして頼むと、同じ案しか作れないので最後の回まで進んで何も返さない
+  seen.length = 0;
+  const again = await C.corridorAlternates([139.0, 35.0], [139.0, 36.0], {}, { routeFn, locateFn },
+    { round: first.nextRound, shown: [first.alternates[0].route.points] });
+  assert.deepStrictEqual(again.alternates, [], "もう出ている道をまた出した");
+  assert.deepStrictEqual([again.round, again.nextRound], [C.ROUNDS.length - 1, null], "最後の回まで進んでいない／まだ探せることにした");
+  const perRound = (k) => C.ROUNDS[k].fractions.length * 2 * C.ROUNDS[k].offsetsKm.length;
+  assert.strictEqual(seen.length, perRound(1) + perRound(2), "1回目と2回目の点を全部試していない");
+  // ⚠️ 回を重ねるほど横へ遠く・時間の上限も緩く
+  for (let k = 1; k < C.ROUNDS.length; k++) {
+    assert.ok(Math.min(...C.ROUNDS[k].offsetsKm) > Math.max(...C.ROUNDS[k - 1].offsetsKm), "前の回より遠くへずらしていない");
+    assert.ok(C.ROUNDS[k].maxTimeRatio >= C.ROUNDS[k - 1].maxTimeRatio);
+  }
+  assert.deepStrictEqual(C.ROUNDS[0], { fractions: C.FRACTIONS, offsetsKm: C.OFFSETS_KM, maxTimeRatio: C.MAX_TIME_RATIO },
+    "0回目が今までの「別の道筋を探す」と違う");
+  const none = await C.corridorAlternates([139.0, 35.0], [139.0, 36.0], {}, { routeFn, locateFn }, { round: C.ROUNDS.length });
+  assert.deepStrictEqual([none.alternates, none.nextRound], [[], null], "もう無い回で探した");
+});
+
+test("フェリーを避けるなら、本命より船に乗る案は出さない（戸田→新座の3回目: 熱海から船 21km）", () => {
+  const ship = { route: route(detour(35.5, 36.0), 110, { ferryMeters: 21000 }) };
+  assert.strictEqual(C.pickDistinct(MAIN, [ship], { avoidFerries: true }).length, 0, "船の案を出した");
+  assert.strictEqual(C.pickDistinct(MAIN, [ship], { avoidFerries: false }).length, 1, "船を使う設定なのに外した");
+});
+
 // MARK: 実際の経路で
 
 const { BASE } = require("../lib/valhallaRoute");
