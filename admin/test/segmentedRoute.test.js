@@ -597,6 +597,40 @@ test("区間ごとに、条件に合わない行き方違いを先に外す（�
   assert.strictEqual(outLoose.alternates.length, 2);
 });
 
+test("区間で外した行き方違いのぶんは、通った高速の真ん中を塞いで頼み直して補う（本命は替えない）", async () => {
+  // 利用者の報告 2026-11-23「二つしかでてこない」: 行き先の1つ目が出発地と同じ所で立ち寄り先になり、
+  // 2区間目の代替が箱根ターンパイク（高速 1.6km）で外れて、候補が2本だった
+  const main = fakePart([A, V1, B], { seconds: 1200 });
+  const leg1 = fakePart([A, V1], { seconds: 10 });
+  const ok = fakePart([V1, [139.3, 35.1], B], { seconds: 700 });
+  const bad = fakePart([V1, [139.15, 35.25], [139.2, 35.28], B], { seconds: 650 });
+  bad.kindMeters = { expressway: 1634 };
+  bad.steps = [
+    { maneuver: "depart", valhallaType: 1, beginIndex: 0, endIndex: 1, distanceMeters: 500, durationSeconds: 300, roadKind: "surface" },
+    { maneuver: "rampRight", valhallaType: 18, beginIndex: 1, endIndex: 3, distanceMeters: 1634, durationSeconds: 350, roadKind: "expressway" },
+    { maneuver: "arrive", valhallaType: 4, beginIndex: 3, endIndex: 3, distanceMeters: 0, durationSeconds: 0, roadKind: "surface", isLegEnd: true },
+  ];
+  const leg2 = fakePart([V1, B], { seconds: 600, alternates: [bad, ok] });
+  // 頼み直し: 本命が変わって返る（塞いだ点が本命にかかった）＋高速を通らない新しい行き方
+  const fresh = fakePart([V1, [139.1, 35.3], B], { seconds: 640 });
+  const again = fakePart([V1, [139.25, 35.12], B], { seconds: 620, alternates: [fresh] });
+  const { calls, route } = recorder([leg1, leg2, again]);
+  const opts = { vias: [V1], stopAt: [0], alternates: 2, avoidTolls: true, avoidHighways: true };
+  const out = await seg.withLegAlternates(main, A, B, opts, route);
+  assert.strictEqual(calls.length, 3, "外したのに頼み直していない");
+  assert.deepStrictEqual([calls[2].from, calls[2].to], [V1, B], "外した区間を頼み直していない");
+  assert.deepStrictEqual(calls[2].opts.avoidPoints, [bad.points[2]], "高速の区間の真ん中を塞いでいない");
+  assert.strictEqual(out.steps, main.steps, "本命を差し替えた");
+  assert.strictEqual(out.alternates.length, 2, "補っていない");
+  assert.deepStrictEqual(out.alternates[0].points, [...leg1.points, ...ok.points.slice(1)]);
+  // ⚠️ 頼み直しの本命（本命と別の線）も候補として使う
+  assert.deepStrictEqual(out.alternates[1].points, [...leg1.points, ...again.points.slice(1)]);
+  // 避けない設定なら外さない＝頼み直さない
+  const loose = recorder([leg1, fakePart([V1, B], { seconds: 600, alternates: [bad, ok] })]);
+  await seg.withLegAlternates(main, A, B, { vias: [V1], stopAt: [0], alternates: 2 }, loose.route);
+  assert.strictEqual(loose.calls.length, 2, "外していないのに頼み直した");
+});
+
 test("区間の行き方違いは、その区間の本命より多く高速・有料を通れば外す（余裕を見ない）", () => {
   const part = { kindMeters: { expressway: 500 }, tollUnavoidableMeters: 100 };
   const both = { avoidTolls: true, avoidHighways: true };

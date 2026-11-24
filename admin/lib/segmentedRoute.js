@@ -20,7 +20,8 @@
  * ・⚠️ 切り替え地点が**立ち寄り先と重なる**ときは、到着と出発をそのまま残す。
  */
 const { routeWithValhalla } = require("./valhallaRoute");
-const { overlapRatio } = require("./corridorAlternates");
+const { overlapRatio, indexLine } = require("./corridorAlternates");
+const { refillAlternates } = require("./alternateRefill");
 const { encode } = require("./polyline");
 
 /** 到着の指示（Valhalla の 4/5/6） */
@@ -373,7 +374,24 @@ async function withLegAlternates(main, from, to, opts = {}, route = routeWithVal
     //    最後の区間の行き方違いが高速1.3km・有料22.7kmを通り、つないだ2本ともサーバの
     //    `alternateFilter` で外れて候補が1本だけになっていた）。外した区間は本命の行き方でつなぐ
     if (Array.isArray(part.alternates) && part.alternates.length) {
-      part = { ...part, alternates: part.alternates.filter((alt) => keepsLegAlternate(alt, part, opts)) };
+      const leg = part;
+      const kept = leg.alternates.filter((alt) => keepsLegAlternate(alt, leg, opts));
+      const dropped = leg.alternates.filter((alt) => !keepsLegAlternate(alt, leg, opts));
+      // ⚠️ **外したぶんは補う**（`alternateRefill.js`。利用者の報告 2026-11-23「二つしかでてこない」:
+      //    行き先の1つ目が出発地と同じ所（野火止）で立ち寄り先になり、経路全体の補いが効かなかった。
+      //    新座→パラグライダー駐車場の区間の代替が箱根ターンパイク（高速 1.6km）で外れて2本だった）。
+      //    経由地のある区間は頼み直しても代替が返らないので補わない（`withHeadAlternates` の受け持ち）
+      let refilled = [];
+      try {
+        refilled = await refillAlternates({
+          from: pointAt(a), to: pointAt(b), opts: partOpts, main: leg, kept, dropped, want,
+          keeps: (r) => keepsLegAlternate(r, leg, opts),
+          draw: (f, t, o) => route(f, t, o),
+        });
+      } catch (_) {
+        // ⚠️ 補えなくても、補う前の行き方違いでつなぐ
+      }
+      part = { ...leg, alternates: [...kept, ...refilled] };
     }
     parts.push(part);
   }
@@ -381,6 +399,11 @@ async function withLegAlternates(main, from, to, opts = {}, route = routeWithVal
   const stopAfter = parts.slice(0, -1).map(() => true);
   const seconds = (r) => Number(r.durationSeconds) || 0;
   const alternates = [];
+  // ⚠️ **重なりは相手の線を格子にして測る。** 総当たりだと 200km どうしで1回1秒前後かかり、
+  //    区間の補い（`alternateRefill`）で候補が増えると数秒延びた（2.9→6.3秒）
+  const indexes = new Map();
+  const indexOf = (r) => { if (!indexes.has(r)) indexes.set(r, indexLine(r.points)); return indexes.get(r); };
+  const overlapWith = (r, k) => (k.points && k.points.length >= 2 ? overlapRatio(r.points, k.points, indexOf(k)) : 0);
   for (let j = 0; j < want; j++) {
     if (!parts.some((p) => Array.isArray(p.alternates) && p.alternates[j])) continue;
     const merged = { ...mergeRuns(parts.map((p) => (p.alternates || [])[j] || p), stopAfter), alternates: [] };
@@ -388,9 +411,9 @@ async function withLegAlternates(main, from, to, opts = {}, route = routeWithVal
     if ((merged.uTurns || 0) > (main.uTurns || 0)) continue;
     if (seconds(merged) > seconds(main) * LEG_MAX_TIME_RATIO) continue;
     // ⚠️ 本命とほぼ同じ線なら出さない（区間の代替がどれも本命と重なっていた）
-    if (overlapRatio(merged.points, main.points) >= LEG_SAME_OVERLAP) continue;
+    if (overlapWith(merged, main) >= LEG_SAME_OVERLAP) continue;
     // ⚠️ 先に足した案とほぼ同じ線なら出さない（区間ごとに外したあと、残った行き方違いが同じになることがある）
-    if (alternates.some((x) => overlapRatio(merged.points, x.points) >= LEG_SAME_OVERLAP)) continue;
+    if (alternates.some((x) => overlapWith(merged, x) >= LEG_SAME_OVERLAP)) continue;
     alternates.push(merged);
   }
   return alternates.length ? { ...main, alternates } : main;

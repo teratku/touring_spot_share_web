@@ -1011,7 +1011,7 @@ function spansOnLine(routePoints, linePoints, nearMeters = NEAR_METERS) {
 }
 
 module.exports = {
-  findOverlaps, overlapRatio, resample, distanceToLine, blockedSegments,
+  findOverlaps, overlapRatio, resample, distanceToLine, indexLine, distanceToIndexed, blockedSegments,
   longestRunOnLine, spansOnLine, ROUTE_RUN_METERS,
   blocksEveryone, blocksAlways, appliesToRange,
   NEAR_METERS, STEP_METERS, MIN_RATIO, BLOCKING_KINDS, DISPLACEMENT_RANGES,
