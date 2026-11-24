@@ -84,5 +84,16 @@ test("ルート作成の画面が場所の検索を使い、プランに保存�
   assert.match(html, /PS\.recordedHistory\(readPlaceHistory\(\), place\)/, "選んだ場所を履歴に積んでいない");
   assert.match(html, /await savePlanOrder\(PS\.placedSpots\(/, "選んだ場所をプランに保存していない");
   assert.match(html, /PS\.canAdd\(/, "プランの上限を見ていない");
-  assert.match(html, /el\("startFirst"\)\.checked = true/, "出発地を選んだのに「最初の場所から」にしていない");
+});
+
+test("ルート作成で選んだ出発地はプランに入れず、行き先の追加・置き換えだけプランに保存する", () => {
+  // 利用者の要望 2026-11-24:「出発地点を設定したときに、プランに保存されてしまうので途中地点を追加したときのみにプランに保存したい」
+  const html = fs.readFileSync(path.join(__dirname, "..", "..", "public", "route-maker.html"), "utf8");
+  assert.match(html, /if \(placeCtx\.mode === "start"\) return applyStart\(place\);/, "出発地をプランに入れる道を通っている");
+  const start = html.slice(html.indexOf("function applyStart("), html.indexOf("async function applyPlace("));
+  assert.ok(start.length > 0 && !/savePlanOrder|\.update\(/.test(start), "出発地を選んだときにプランを書き換えている");
+  assert.match(start, /el\("startPicked"\)\.checked = true/, "選んだ出発地から作るようにしていない");
+  assert.match(html, /if \(startMode\(\) === "picked" && startPlace\) \{\n\s+return \{ origin: \{ lat: startPlace\.lat, lng: startPlace\.lng \}, originName: startPlace\.name, dests: dests \};/,
+    "選んだ出発地から引いていない（プランの行き先を全部残すこと）");
+  assert.match(html, /mode !== "start" && !PS\.canAdd\(/, "出発地にプランの上限を当てている");
 });
