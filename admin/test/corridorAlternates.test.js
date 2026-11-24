@@ -150,6 +150,30 @@ test("フェリーを避けるなら、本命より船に乗る案は出さな�
   assert.strictEqual(C.pickDistinct(MAIN, [ship], { avoidFerries: false }).length, 1, "船を使う設定なのに外した");
 });
 
+test("有料・高速を避けるなら、本命より多く通る案は出さない（新座→戸田峠: 小田原厚木道路・箱根の有料）", () => {
+  const toll = { route: route(detour(35.5, 36.0), 110, { tollUnavoidableMeters: 5698 }) };
+  assert.strictEqual(C.pickDistinct(MAIN, [toll], { avoidTolls: true }).length, 0, "有料の案を出した");
+  assert.strictEqual(C.pickDistinct(MAIN, [toll], { avoidTolls: false }).length, 1, "有料を使う設定なのに外した");
+  const highway = { route: route(detour(35.5, 36.0), 110, { kindMeters: { expressway: 1567, toll: 0, surface: 1 } }) };
+  assert.strictEqual(C.pickDistinct(MAIN, [highway], { avoidHighways: true }).length, 0, "高速の案を出した");
+  assert.strictEqual(C.pickDistinct(MAIN, [highway], { avoidHighways: false }).length, 1, "高速を使う設定なのに外した");
+  // 本命も通っている分（避けきれない有料）までは出す
+  const same = { route: route(detour(35.5, 36.0), 110, { tollUnavoidableMeters: 900 }) };
+  assert.strictEqual(C.pickDistinct({ ...MAIN, tollUnavoidableMeters: 850 }, [same], { avoidTolls: true }).length, 1,
+    "本命と同じくらいの有料まで外した");
+});
+
+test("探すときに有料・高速を避ける条件を候補選びへ渡す", async () => {
+  const routeFn = async (from, to, opts) => (!opts.vias || !opts.vias.length)
+    ? { ...MAIN, costing: "motorcycle" }
+    : route(detour(35.5, 36.0), 110, { tollUnavoidableMeters: 6000 });
+  const locateFn = async (p) => [p[0], p[1]];
+  const avoid = await C.corridorAlternates([139.0, 35.0], [139.0, 36.0], { vias: [], avoidTolls: true }, { routeFn, locateFn });
+  assert.strictEqual(avoid.alternates.length, 0, "有料を避けるのに有料の案を返した");
+  const use = await C.corridorAlternates([139.0, 35.0], [139.0, 36.0], { vias: [], avoidTolls: false }, { routeFn, locateFn });
+  assert.strictEqual(use.alternates.length, 1, "有料を使ってよいのに外した");
+});
+
 // MARK: 実際の経路で
 
 const { BASE } = require("../lib/valhallaRoute");

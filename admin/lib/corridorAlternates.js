@@ -152,6 +152,17 @@ function longestAway(a, b) {
   return { meters: best, endShare: total ? bestEnd / total : 0 };
 }
 
+/** 経路が通る有料の距離（有料の高速も含む。`tollUnavoidableMeters` は区間(edge)から数えたもの） */
+function tollMetersOf(r) {
+  const n = Number(r && r.tollUnavoidableMeters);
+  if (Number.isFinite(n)) return n;
+  return Number(r && r.kindMeters && r.kindMeters.toll) || 0;
+}
+/** 経路が通る高速の距離（有料・無料とも） */
+function expresswayMetersOf(r) {
+  return Number(r && r.kindMeters && r.kindMeters.expressway) || 0;
+}
+
 /**
  * 引いた候補から、返すものを選ぶ（純ロジック）。
  * @param main 本命 `{ points, durationSeconds, uTurns }`
@@ -161,7 +172,8 @@ function longestAway(a, b) {
  * @returns `[{ route, via, timeRatio, overlap, awayMeters, awayEndShare }]`
  *   （離れて走る区間がゴール寄りまで続く順・同じなら速い順・最大 MAX_RESULTS 本）
  */
-function pickDistinct(main, candidates, { shown = [], maxTimeRatio = MAX_TIME_RATIO, avoidFerries = false } = {}) {
+function pickDistinct(main, candidates,
+  { shown = [], maxTimeRatio = MAX_TIME_RATIO, avoidFerries = false, avoidTolls = false, avoidHighways = false } = {}) {
   const scored = [];
   const mainMeters = main.lengthMeters || 0;
   for (const c of candidates) {
@@ -173,6 +185,13 @@ function pickDistinct(main, candidates, { shown = [], maxTimeRatio = MAX_TIME_RA
     // ⚠️ **フェリーを避けるなら、本命より船に乗る案は出さない**（通るだけの点を海の向こうへずらすと船で渡る。
     //    実測 2026-11-24 戸田→新座の3回目: 熱海から船 21km）
     if (avoidFerries && (Number(r.ferryMeters) || 0) > (Number(main.ferryMeters) || 0) + 100) continue;
+    // ⚠️ **有料・高速を避けるなら、本命より多く通る案は出さない。** 有料を避けるのも高速を避けるのも
+    //    Valhalla では重み（禁止ではない）なので、ずらした点の近くに有料・高速があると素通りする
+    //    （実機で報告 2026-11-25「別のルートを生成したら有料道路を通る道が生成された」:
+    //    新座→戸田峠・有料と高速を避ける。本命は有料0mなのに、別の道筋2本が
+    //    小田原厚木道路 6.4km（＋高速1.6km）と箱根の有料 5.7km を通っていた）
+    if (avoidTolls && tollMetersOf(r) > tollMetersOf(main) + 100) continue;
+    if (avoidHighways && expresswayMetersOf(r) > expresswayMetersOf(main) + 100) continue;
     const away = longestAway(r.points, main.points);
     if (!(away.meters >= MIN_AWAY_SHARE * mainMeters)) continue;
     scored.push({ ...c, timeRatio, overlap: overlapRatio(r.points, main.points),
@@ -240,7 +259,8 @@ async function corridorAlternates(from, to, opts, { routeFn, locateFn }, { round
     const candidates = drawn.filter(Boolean);
     tried += candidates.length;
     const alternates = pickDistinct(main, candidates,
-      { shown, maxTimeRatio: r.maxTimeRatio, avoidFerries: opts.avoidFerries === true });
+      { shown, maxTimeRatio: r.maxTimeRatio, avoidFerries: opts.avoidFerries === true,
+        avoidTolls: opts.avoidTolls === true, avoidHighways: opts.avoidHighways === true });
     if (alternates.length || k === ROUNDS.length - 1) {
       return { main, alternates, tried, round: k, nextRound: k + 1 < ROUNDS.length ? k + 1 : null };
     }
