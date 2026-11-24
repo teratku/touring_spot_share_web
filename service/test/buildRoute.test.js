@@ -834,3 +834,22 @@ test("補う: 何も外していなければ引き直さない・外したら高
   await refillAlternates([0, 0], [1, 1], { alternates: 2, avoidTolls: true, avoidHighways: true }, main, kept, [bad], { ...cond, mixedLegs: true }, draw);
   assert.strictEqual(calls.length, 0, "立ち寄り先・区間ごとの条件で引き直した");
 });
+
+test("高速のうち有料の分を指示ごとに返す（東名は有料・箱根新道は無料）", async (t) => {
+  if (await skipIfDown(t)) return;
+  // ⚠️ 利用者の要望 2026-11-24「表示を有料と高速切り分け、同時に出るなど表示をできるようにしたい」。
+  //    `kindOfSpan` は有料の高速も「高速」と呼ぶので、`tollMeters` だけでは東名と箱根新道（無料の自動車専用道）を見分けられない
+  const 東名 = (await buildRouteResponse({ from: [139.5693, 35.7936], to: [139.0245, 35.2329], displacement: "large",
+    guidance: false, avoidTolls: false, avoidHighways: false }, { baseUrl: BASE })).body.route;
+  const e1 = 東名.steps.find((s) => /E1/.test(s.instruction) && s.expresswayMeters > 10000);
+  assert.ok(e1, "材料が悪い: 東名を通っていない");
+  assert.strictEqual(e1.tollExpresswayMeters, e1.expresswayMeters, "東名を有料の高速と数えていない");
+  for (const s of 東名.steps) {
+    assert.ok((s.tollExpresswayMeters || 0) <= (s.expresswayMeters || 0), "高速の内数になっていない: " + s.instruction);
+  }
+  const 箱根新道 = (await buildRouteResponse({ from: [139.1530, 35.2560], to: [139.0300, 35.1770], displacement: "large",
+    guidance: false, avoidTolls: true, avoidHighways: false }, { baseUrl: BASE })).body.route;
+  const shindo = 箱根新道.steps.find((s) => /箱根新道/.test(s.instruction) && s.expresswayMeters > 5000);
+  assert.ok(shindo, "材料が悪い: 箱根新道を通っていない");
+  assert.strictEqual(shindo.tollExpresswayMeters, 0, "無料の箱根新道を有料の高速と数えた");
+});

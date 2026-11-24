@@ -305,6 +305,26 @@
     return (route.kindSpans || []).reduce(function (m, sp) { return m + (sp.kind === kind ? sp.meters || 0 : 0); }, 0);
   }
 
+  /** 有料の高速（東名など）を走る距離（指示の tollExpresswayMeters の合計。NavRoute.tollExpresswayMeters） */
+  function tollExpresswayMeters(route) {
+    return ((route && route.steps) || []).reduce(function (a, st) { return a + (Number(st.tollExpresswayMeters) || 0); }, 0);
+  }
+
+  /**
+   * 候補の札（NavRouteKindBadges）。通る種類ごとに「高速」「有料」を分けて出す（利用者の報告・要望 2026-11-24）。
+   * ⚠️ 無料の自動車専用道（箱根新道など）は「高速」だけ。有料の高速（東名など）は「高速」と「有料」を両方。
+   *    避けきれなかった有料があれば「有料」
+   * @returns ROAD_KINDS の項目（高速・有料の順）
+   */
+  function kindBadges(route) {
+    var kinds = presentKinds(route).filter(function (k) { return k.kind !== "surface"; });
+    var hasToll = kinds.some(function (k) { return k.kind === "toll"; });
+    if (!hasToll && (tollExpresswayMeters(route) > 0 || Number(route && route.tollUnavoidableMeters) > 0)) {
+      kinds.push(ROAD_KINDS[1]);
+    }
+    return kinds;
+  }
+
   /** 実際に出ている種類（凡例と内訳に出す順） */
   function presentKinds(route) {
     return ROAD_KINDS.filter(function (k) { return kindMeters(route, k.kind) > 0; });
@@ -650,8 +670,11 @@
       });
     };
     considered.forEach(function (k) {
-      var tolled = legs[k].filter(function (st) { return (st.tollMeters || 0) > 0; });
-      var m = tolled.reduce(function (a, st) { return a + st.tollMeters; }, 0);
+      // ⚠️ 有料の高速（tollExpresswayMeters）も数える（2026-11-24。無料の箱根新道を通る区間のせいにしない）。
+      //    古いサーバは返さないので、下の「高速を通る区間が1つ」に任せる
+      var tolledOf = function (st) { return (st.tollMeters || 0) + (st.tollExpresswayMeters || 0); };
+      var tolled = legs[k].filter(function (st) { return tolledOf(st) > 0; });
+      var m = tolled.reduce(function (a, st) { return a + tolledOf(st); }, 0);
       if (m > 0) { meters[k] = m; addNames(k, tolled); }
     });
     var rest = totalMeters - Object.keys(meters).reduce(function (a, k) { return a + meters[k]; }, 0);
@@ -865,6 +888,7 @@
               highwaysForbidden: highwaysForbidden, legDefaults: legDefaults, effectiveLeg: effectiveLeg, toggledLeg: toggledLeg,
               gapConditions: gapConditions, mixedOrNil: mixedOrNil, strictest: strictest,
               kindSegments: kindSegments, kindMeters: kindMeters, presentKinds: presentKinds,
+              kindBadges: kindBadges, tollExpresswayMeters: tollExpresswayMeters,
               compositionSummary: compositionSummary, legBreakdown: legBreakdown,
               MAX_ROUTE_BYTES: MAX_ROUTE_BYTES, routeForApp: routeForApp,
               recommendedSpans: recommendedSpans, prefecturesFor: prefecturesFor,

@@ -104,6 +104,7 @@ function mergeRuns(parts, stopAfter, runs) {
           durationSeconds: (prev.durationSeconds || 0) + (head.durationSeconds || 0),
           tollMeters: (prev.tollMeters || 0) + (head.tollMeters || 0),
           expresswayMeters: (prev.expresswayMeters || 0) + (head.expresswayMeters || 0),
+          tollExpresswayMeters: (prev.tollExpresswayMeters || 0) + (head.tollExpresswayMeters || 0),
           // ⚠️ 道の種別は長く走るほうに合わせる（1つの指示に1つしか持てない）
           roadKind: longer.roadKind,
           isCurvyAhead: !!(prev.isCurvyAhead || head.isCurvyAhead),

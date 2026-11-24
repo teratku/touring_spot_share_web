@@ -43,5 +43,5 @@ test("画面: 縦の並び・↑↓・✕・⇅・ドラッグで、プランに
     "並べ替えをプランに保存していない");
   assert.ok(/return savePlanOrder\(moved, RM\.movedList\(planLegs\(\), from, to\)\);/.test(html), "区間ごとの設定が別の行き先へずれる");
   assert.ok(/<span class="rm-stop__legarrow" aria-hidden="true">↓<\/span>/.test(html), "区間の設定を行き先の上に出していない");
-  assert.ok(/route-maker-lib\.js\?v=8"/.test(html), "ブラウザに古い route-maker-lib.js が残る");
+  assert.ok(/route-maker-lib\.js\?v=([89]|\d{2,})"/.test(html), "ブラウザに古い route-maker-lib.js が残る");
 });

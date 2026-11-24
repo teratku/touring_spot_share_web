@@ -21,7 +21,7 @@
 <script defer src="/subscription.js?v=2"></script>
 <!-- ⚠️ defer にしないこと（下のページ内のスクリプトが読み込みの途中で使う） -->
 <script src="/plan-road-lib.js?v=2"></script>
-<script src="/route-maker-lib.js?v=8"></script>
+<script src="/route-maker-lib.js?v=9"></script>
 <!-- 場所を入力して探す（住所・施設名・座標。アプリの「目的地を決める」と同じ決めごと） -->
 <script src="/place-search-lib.js?v=1"></script>
 <!-- 楽しい道・距離ガバの選び方（admin/lib から作る生成物・アプリの FunRouteBuilder と答え合わせ済み） -->
@@ -141,6 +141,7 @@
   .rm-cand__tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
   .rm-tag { font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 999px; border: 1px solid currentColor; }
   .rm-tag--toll { color: #C46A00; }
+  .rm-tag--expressway { color: #248A3D; }
   .rm-tag--warn { color: #C46A00; background: color-mix(in srgb, #FF9500 12%, transparent); border-color: transparent; }
   .rm-tag--severe { color: var(--ts-danger); background: color-mix(in srgb, var(--ts-danger) 10%, transparent); border-color: transparent; }
 
@@ -163,6 +164,7 @@
   @media (prefers-color-scheme: dark) {
     .rm-sample { background: #1C1C1E; }
     .rm-tag--toll, .rm-tag--warn, .rm-hint { color: #FFB340; }
+    .rm-tag--expressway { color: #30D158; }
   }
 </style>
 </head>
@@ -982,7 +984,10 @@
           (eta ? String(eta.getHours()).padStart(2, "0") + ":" + String(eta.getMinutes()).padStart(2, "0") + "着" : dur(l.durationSeconds)) + "</span></li>";
       }).join("") + "</ul>" : "";
       var tags = (on ? "" : '<span class="rm-sample" style="--rm-c:' + RM.candidateColor(i) + '" aria-hidden="true"></span>') +
-        (RM.kindMeters(c, "toll") > 0 ? '<span class="rm-tag rm-tag--toll">¥ 有料</span>' : "") +
+        // ⚠️ 高速と有料を分けて出す（RM.kindBadges。無料の自動車専用道を「有料」と呼ばない・有料の高速は両方）
+        RM.kindBadges(c).map(function (k) {
+          return '<span class="rm-tag rm-tag--' + k.kind + '">' + (k.kind === "toll" ? "¥ " : "") + k.label + "</span>";
+        }).join("") +
         noticesOf(c, cond).map(function (n) { return '<span class="rm-tag ' + (n.severe ? "rm-tag--severe" : "rm-tag--warn") + '">' + esc(n.text) + "</span>"; }).join("");
       return '<button type="button" class="rm-cand' + (on ? " on" : "") + '" data-i="' + i + '" aria-pressed="' + on + '">' +
         '<span class="rm-cand__head"><b>' + km(c.totalDistanceMeters) + "</b><span>" + dur(c.totalDurationSeconds) + "</span></span>" +

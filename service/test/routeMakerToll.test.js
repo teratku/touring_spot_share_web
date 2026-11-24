@@ -121,3 +121,23 @@ test("画面は引く前に有料を引き当て、楽しい道の候補を絞�
   // ⚠️ 2026-10-14 に別の道の絞り込みで v=6 に上げた。5 以上であればよい
   assert.match(html, /\/route-maker-lib\.js\?v=([5-9]|\d{2,})"/, "部品を変えたのに読み込みの版を上げていない（1年キャッシュされる）");
 });
+
+test("候補の札は高速と有料を分け、有料の高速は両方出す（アプリの NavRouteKindBadges と同じ）", () => {
+  // ⚠️ 利用者の報告・要望 2026-11-24: 無料の箱根新道だけの経路に「有料」・「同時に出るなど表示をできるようにしたい」
+  const route = (spans, steps = [], tollLeft = 0) => ({
+    kindSpans: spans.map(([kind, meters], i) => ({ begin: i, end: i + 1, kind, meters })), steps, tollUnavoidableMeters: tollLeft });
+  const kinds = (r) => R.kindBadges(r).map((k) => k.kind);
+  assert.deepStrictEqual(kinds(route([["surface", 5000], ["expressway", 3900]], [{ expresswayMeters: 3900, tollExpresswayMeters: 0 }])),
+                         ["expressway"], "無料の箱根新道に有料の札");
+  assert.deepStrictEqual(kinds(route([["surface", 5000], ["expressway", 31900]], [{ expresswayMeters: 31900, tollExpresswayMeters: 31900 }])),
+                         ["expressway", "toll"], "東名に有料の札が無い");
+  assert.deepStrictEqual(kinds(route([["surface", 5000], ["toll", 4000]])), ["toll"]);
+  assert.deepStrictEqual(kinds(route([["surface", 5000]], [], 148)), ["toll"], "避けきれなかった有料の札が無い");
+  assert.deepStrictEqual(kinds(route([["surface", 5000]])), []);
+  // 避けられなかった有料: 有料の高速も区間ごとに数える（無料の箱根新道を通る区間のせいにしない）
+  const st = (meters, o = {}) => ({ distanceMeters: meters, ...o });
+  const legs = [st(8000, { expresswayMeters: 3000, tollExpresswayMeters: 0, roadName: "箱根新道" }), st(0, { isLegEnd: true }),
+                st(8000, { expresswayMeters: 3000, tollExpresswayMeters: 3000, roadName: "東名高速道路" }), st(0, { isLegEnd: true })];
+  assert.deepStrictEqual(R.unavoidableTolls(legs, 3000, [true, true], []),
+    { byDestination: [{ destinationIndex: 1, meters: 3000, roadNames: ["東名高速道路"] }], unattributedMeters: 0 });
+});

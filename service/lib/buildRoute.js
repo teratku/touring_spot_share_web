@@ -102,6 +102,9 @@ function toAppRoute(route) {
     tollMeters: step.tollMeters,
     // ⚠️ 指示の `highway` の旗は一部でも立つ。実測: 27.2kmの指示のうち高速は9.2km
     expresswayMeters: step.expresswayMeters,
+    // ⚠️ **高速のうち有料の分**（`expresswayMeters` の内数）。0 なら無料の自動車専用道（箱根新道など）。
+    //    アプリ・Web は「高速」と「有料」の札を両方出す。古いアプリは読まない
+    tollExpresswayMeters: step.tollExpresswayMeters,
     beginIndex: step.beginIndex,
     endIndex: step.endIndex,
     // ⚠️ **番号で決めないこと。** 最後の1つだけを終点にすると、途中の

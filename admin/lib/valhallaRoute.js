@@ -1691,11 +1691,17 @@ async function buildResult(trip, opts, costing, variantOptions, 診断) {
     };
     const 有料 = kindSpans.filter((sp) => sp.kind === "toll");
     const 高速 = kindSpans.filter((sp) => sp.kind === "expressway");
+    // ⚠️ **有料の高速**（東名など）。`kindOfSpan` は高速を先に決めるので、有料の高速は `tollMeters` に入らない。
+    //    無料の自動車専用道（箱根新道など）と見分けて「高速」「有料」の札を両方出すために別に数える
+    //    （利用者の要望 2026-11-24「表示を有料と高速切り分け、同時に出るなど表示をできるようにしたい」）
+    const 有料の高速 = tollSpans.filter((sp) => sp.roadClass === "motorway" && sp.toll);
     for (const st of steps) {
       if (st.beginIndex == null || st.endIndex == null) continue;
       st.tollMeters = 重なり(st, 有料);
       // ⚠️ 高速も同じ。旗のままだと国道17.9kmが高速に見える
       st.expresswayMeters = 重なり(st, 高速);
+      // ⚠️ `expresswayMeters` の内数（高速のうち有料の分）
+      st.tollExpresswayMeters = Math.min(st.expresswayMeters, 重なり(st, 有料の高速));
     }
   }
 
