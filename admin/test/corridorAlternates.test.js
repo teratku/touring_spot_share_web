@@ -163,6 +163,36 @@ test("有料・高速を避けるなら、本命より多く通る案は出さ�
     "本命と同じくらいの有料まで外した");
 });
 
+test("ずらした点で行き止まりへ入って引き返す案は出さない（戸田→新座: 八景島へ渡って島の端で戻る）", () => {
+  // 東へ1.5km の行き止まりへ入り、少し北の反対車線で戻る（約100m おき）
+  const out = Array.from({ length: 16 }, (_, k) => [139.011 + k * 0.001, 35.7]);
+  const back = Array.from({ length: 16 }, (_, k) => [139.011 + (15 - k) * 0.001, 35.7001]);
+  const spurLine = [...north(139.0, 35.0, 35.5), ...north(139.011, 35.5, 35.7), ...out, ...back,
+    ...north(139.011, 35.7, 36.0)];
+  const tip = out[15];
+  assert.ok(C.spurMeters(spurLine, tip) > C.MAX_SPUR_METERS, `引き返しを測れていない: ${C.spurMeters(spurLine, tip)}`);
+  // ⚠️ 点が行き止まりの入口寄りでも（点を過ぎてから奥で回って戻る）
+  assert.ok(C.spurMeters(spurLine, out[2]) > C.MAX_SPUR_METERS, "入口寄りの点で引き返しを数え損ねた");
+  assert.strictEqual(C.pickDistinct(MAIN, [{ route: route(spurLine, 115), via: tip }]).length, 0, "引き返す案を出した");
+  // 引き返さない案（点を通り抜けて先へ進む）は今までどおり
+  const plain = detour(35.5, 36.0);
+  assert.strictEqual(C.spurMeters(plain, [139.011, 35.7]), 0);
+  assert.strictEqual(C.pickDistinct(MAIN, [{ route: route(plain, 110), via: [139.011, 35.7] }]).length, 1, "ふつうの案まで外した");
+});
+
+test("つづら折り（カーブの先どうしが近い峠道）は引き返しと取り違えない", () => {
+  // 東西に300m の折り返しを、30m 間隔で10段（ヤビツ峠のような形）
+  const zig = [];
+  for (let k = 0; k < 10; k++) {
+    const lat = 35.6 + k * 0.00027;
+    const xs = Array.from({ length: 4 }, (_, i) => 139.011 + (k % 2 ? 3 - i : i) * 0.0011);
+    for (const x of xs) zig.push([x, lat]);
+  }
+  const line = [...north(139.011, 35.5, 35.6), ...zig, ...north(139.011, 35.6 + 10 * 0.00027, 36.0)];
+  const m = C.spurMeters(line, zig[12]);
+  assert.ok(m <= C.MAX_SPUR_METERS, `峠道を引き返しとみなした: ${m}`);
+});
+
 test("探すときに有料・高速を避ける条件を候補選びへ渡す", async () => {
   const routeFn = async (from, to, opts) => (!opts.vias || !opts.vias.length)
     ? { ...MAIN, costing: "motorcycle" }

@@ -49,6 +49,28 @@ const ROUNDS = [
   { fractions: [0.35, 0.5, 0.65], offsetsKm: [20, 28], maxTimeRatio: 1.35 },
   { fractions: [0.25, 0.5, 0.75], offsetsKm: [35, 45], maxTimeRatio: 1.5 },
 ];
+/**
+ * ずらした点のまわりで**来た道を引き返す**長さが、これを超える案は出さない（m）。
+ *
+ * ⚠️ 実機で報告（2026-11-25「八景島シーパラダイス側にいってから向かうというよくわからないルート」・
+ *    戸田→自宅（新座）・大きいバイク・有料/高速/フェリーを避ける）: 横へずらした点が東京湾の上に落ち、
+ *    幹線に乗せたら八景島の島の中の道になった。通るだけの点はその場で折り返せないので、
+ *    帰帆橋から島へ渡って南の端で回り、同じ道を戻った（往復約2.7km・東京湾岸道路経由の案）。
+ *    行き止まりへ入って戻る案は「別の道筋」ではない
+ * ⚠️ 実測（書き出した候補31本・点を道のりの30〜95% に1%おきに置いて測る）: 八景島の案 1,089m
+ *    （点が島の奥寄りでも 581m）、ほかは峠道のつづら折りで最大 217m（箱根）・176m（ヤビツ峠）。
+ *    間を取って500m
+ */
+const MAX_SPUR_METERS = 500;
+/** 「来た道の上」とみなす近さ（m）。⚠️ 上下線が分かれた道でも拾えるように重なりの判定（30m）より少し広い */
+const SPUR_NEAR_METERS = 40;
+/** ずらした点の前後これだけの道のりで、引き返しを測る（m） */
+const SPUR_WINDOW_METERS = 5_000;
+/**
+ * これより道のりで前の線とだけ比べる（m）。⚠️ すぐ手前の線は近くて当たり前（曲がり角・回り込みの先端）
+ */
+const SPUR_GAP_METERS = 150;
+
 /** 一度に引く本数（Valhalla を詰まらせない） */
 const CONCURRENCY = 4;
 /** 幹線を探す半径（m） */
@@ -152,6 +174,55 @@ function longestAway(a, b) {
   return { meters: best, endShare: total ? bestEnd / total : 0 };
 }
 
+/** 点 `p` から線分 `a`-`b` までの距離（m。狭い範囲なので平面で測る） */
+function segmentMeters(p, a, b) {
+  const kx = 111_320 * Math.cos(rad(p[1])), ky = 110_540;
+  const ax = (a[0] - p[0]) * kx, ay = (a[1] - p[1]) * ky;
+  const bx = (b[0] - p[0]) * kx, by = (b[1] - p[1]) * ky;
+  const dx = bx - ax, dy = by - ay;
+  const len2 = dx * dx + dy * dy;
+  const t = len2 > 0 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len2)) : 0;
+  return Math.hypot(ax + t * dx, ay + t * dy);
+}
+
+/**
+ * ずらした点 `via` のまわりで、**来た道を引き返して走る長さ**（m）。
+ *
+ * 点の前後 `SPUR_WINDOW_METERS` の線のうち、点より先の部分が、それより前に通った線
+ * （道のりで `SPUR_GAP_METERS` 以上前）から `SPUR_NEAR_METERS` 以内を**続けて**走る一番長い区間。
+ * 行き止まりへ入って戻ると、その道のりぶん増える。
+ * ⚠️ **点より前の線とだけ比べないこと。** 点が行き止まりの入口寄りにあると、点を過ぎてから
+ *    奥で回って戻る分（点より先どうしの重なり）を数え損ねる（八景島: 入口寄りの点で 127m）
+ */
+function spurMeters(points, via) {
+  if (!Array.isArray(points) || points.length < 3 || !Array.isArray(via)) return 0;
+  let v = 0, best = Infinity;
+  for (let i = 0; i < points.length; i++) {
+    const d = meters(points[i], via);
+    if (d < best) { best = d; v = i; }
+  }
+  const cum = [0];
+  for (let i = 1; i < points.length; i++) cum.push(cum[i - 1] + meters(points[i - 1], points[i]));
+  let lo = v;
+  while (lo > 0 && cum[v] - cum[lo - 1] <= SPUR_WINDOW_METERS) lo--;
+  const nearEarlier = (j) => {
+    for (let i = lo; i + 1 < j && cum[j] - cum[i + 1] >= SPUR_GAP_METERS; i++) {
+      if (segmentMeters(points[j], points[i], points[i + 1]) <= SPUR_NEAR_METERS) return true;
+    }
+    return false;
+  };
+  // ⚠️ **続けて引き返した一番長い区間で測る（合計にしない）。** つづら折りはカーブの先どうしが
+  //    40m 以内に寄るので、合計すると峠道で300m 近くになる（ヤビツ峠 267m・上野原あきる野線 183m）。
+  //    続けて測れば峠道は 100m 前後、八景島は 1km 超
+  let longest = 0, run = 0, prevNear = false;
+  for (let j = v + 1; j < points.length && cum[j] - cum[v] <= SPUR_WINDOW_METERS; j++) {
+    const near = nearEarlier(j);
+    if (near && prevNear) { run += cum[j] - cum[j - 1]; if (run > longest) longest = run; } else run = 0;
+    prevNear = near;
+  }
+  return longest;
+}
+
 /** 経路が通る有料の距離（有料の高速も含む。`tollUnavoidableMeters` は区間(edge)から数えたもの） */
 function tollMetersOf(r) {
   const n = Number(r && r.tollUnavoidableMeters);
@@ -192,6 +263,8 @@ function pickDistinct(main, candidates,
     //    小田原厚木道路 6.4km（＋高速1.6km）と箱根の有料 5.7km を通っていた）
     if (avoidTolls && tollMetersOf(r) > tollMetersOf(main) + 100) continue;
     if (avoidHighways && expresswayMetersOf(r) > expresswayMetersOf(main) + 100) continue;
+    // ⚠️ **ずらした点で行き止まりへ入って引き返す案は出さない**（`MAX_SPUR_METERS`・八景島）
+    if (c.via && spurMeters(r.points, c.via) > MAX_SPUR_METERS) continue;
     const away = longestAway(r.points, main.points);
     if (!(away.meters >= MIN_AWAY_SHARE * mainMeters)) continue;
     scored.push({ ...c, timeRatio, overlap: overlapRatio(r.points, main.points),
@@ -287,7 +360,7 @@ function makeLocate(baseUrl) {
 }
 
 module.exports = {
-  corridorAlternates, pickDistinct, offsetPoints, pointAlong, overlapRatio, longestAway, makeLocate, indexLine,
+  corridorAlternates, pickDistinct, offsetPoints, pointAlong, overlapRatio, longestAway, makeLocate, indexLine, spurMeters,
   FRACTIONS, OFFSETS_KM, MAX_TIME_RATIO, ROUNDS, MIN_AWAY_SHARE, MAX_MUTUAL_OVERLAP, MAX_RESULTS, CONCURRENCY,
-  SNAP_RADIUS_METERS, OVERLAP_NEAR_METERS,
+  SNAP_RADIUS_METERS, OVERLAP_NEAR_METERS, MAX_SPUR_METERS,
 };
