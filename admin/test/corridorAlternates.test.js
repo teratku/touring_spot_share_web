@@ -173,6 +173,8 @@ test("ずらした点で行き止まりへ入って引き返す案は出さな�
   assert.ok(C.spurMeters(spurLine, tip) > C.MAX_SPUR_METERS, `引き返しを測れていない: ${C.spurMeters(spurLine, tip)}`);
   // ⚠️ 点が行き止まりの入口寄りでも（点を過ぎてから奥で回って戻る）
   assert.ok(C.spurMeters(spurLine, out[2]) > C.MAX_SPUR_METERS, "入口寄りの点で引き返しを数え損ねた");
+  // ⚠️ 点が戻りの車線の入口寄りに乗っても（点の先に残る引き返しは短い。八景島: 配信後に実機で再発・246m）
+  assert.ok(C.spurMeters(spurLine, back[13]) > C.MAX_SPUR_METERS, `戻りの車線の点で引き返しを数え損ねた: ${C.spurMeters(spurLine, back[13])}`);
   assert.strictEqual(C.pickDistinct(MAIN, [{ route: route(spurLine, 115), via: tip }]).length, 0, "引き返す案を出した");
   // 引き返さない案（点を通り抜けて先へ進む）は今までどおり
   const plain = detour(35.5, 36.0);

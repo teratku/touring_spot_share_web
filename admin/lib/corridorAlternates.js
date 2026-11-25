@@ -188,8 +188,8 @@ function segmentMeters(p, a, b) {
 /**
  * ずらした点 `via` のまわりで、**来た道を引き返して走る長さ**（m）。
  *
- * 点の前後 `SPUR_WINDOW_METERS` の線のうち、点より先の部分が、それより前に通った線
- * （道のりで `SPUR_GAP_METERS` 以上前）から `SPUR_NEAR_METERS` 以内を**続けて**走る一番長い区間。
+ * 点の前後 `SPUR_WINDOW_METERS` の線が、それより前に通った線（道のりで `SPUR_GAP_METERS` 以上前）
+ * から `SPUR_NEAR_METERS` 以内を**続けて**走る一番長い区間。
  * 行き止まりへ入って戻ると、その道のりぶん増える。
  * ⚠️ **点より前の線とだけ比べないこと。** 点が行き止まりの入口寄りにあると、点を過ぎてから
  *    奥で回って戻る分（点より先どうしの重なり）を数え損ねる（八景島: 入口寄りの点で 127m）
@@ -215,7 +215,10 @@ function spurMeters(points, via) {
   //    40m 以内に寄るので、合計すると峠道で300m 近くになる（ヤビツ峠 267m・上野原あきる野線 183m）。
   //    続けて測れば峠道は 100m 前後、八景島は 1km 超
   let longest = 0, run = 0, prevNear = false;
-  for (let j = v + 1; j < points.length && cum[j] - cum[v] <= SPUR_WINDOW_METERS; j++) {
+  // ⚠️ **点の前からも測ること**（点より先だけにしない）。点が戻りの車線に乗ると、点の先に残る
+  //    引き返しは短い（八景島: 島へ渡る橋の戻りの車線に乗った点で 246m・配信後に実機で再発 2026-11-25）。
+  //    行きと戻りのどちらに乗っても、窓の中の引き返しは同じ長さで測れる
+  for (let j = lo + 1; j < points.length && cum[j] - cum[v] <= SPUR_WINDOW_METERS; j++) {
     const near = nearEarlier(j);
     if (near && prevNear) { run += cum[j] - cum[j - 1]; if (run > longest) longest = run; } else run = 0;
     prevNear = near;
