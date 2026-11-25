@@ -1200,6 +1200,14 @@ const TURN_CHOICE_ACROSS_METERS = 35;
 /** 曲がる道に数える向きの範囲（度）。小さいと直進、大きいと反対車線や来た道 */
 const TURN_CHOICE_MIN_DEGREES = 20;
 const TURN_CHOICE_MAX_DEGREES = 160;
+/** 曲がる点からまっすぐ進んだ先で、同じ側へ入れる道を数える長さ（m）。三島富士線の右折は32m先・京都の碁盤の目は38m先。
+ *  ⚠️ 45m だと国道16号の大きな交差点（長者町五丁目）を渡った先の住宅街の道まで数え、迷わない所で喋った */
+const TURN_BEYOND_METERS = 40;
+/** まっすぐの続きと見なす向きのずれ（度） */
+const TURN_STRAIGHT_DEGREES = 20;
+/** 曲がる先の先を調べる問い合わせの同時に出す数と待つ長さ。失敗したら先の道を数えないだけ */
+const TURN_BEYOND_CONCURRENCY = 8;
+const TURN_BEYOND_TIMEOUT_MS = 5_000;
 /** 道の分かれ目で指示を分けるとき、前後それぞれに要る長さ。短いと曲がる案内と重なって喋りすぎる */
 const ROAD_FORK_MIN_METERS = 150;
 /** 道の分かれ目で「直進」と言える曲がりの大きさ（度）。これ以上は「右方向」「左方向」 */
@@ -1319,6 +1327,152 @@ function findTurnChoices(edges) {
   return out;
 }
 
+/** 同じ側に出られる道か（入ってくる側・自転車道・横断歩道・店の出入り口は数えない） */
+function isEnterableRoad(x) {
+  return (x.driveability === "forward" || x.driveability === "both")
+    && x.use === "road" && x.road_class !== "service_other";
+}
+
+/**
+ * 経路が曲がる点のうち、まっすぐの続きの道がある点を探す（その先に同じ側の道があるかを後で調べる）。
+ *
+ * ⚠️ **実走の報告（2026-11-25・三島 11/22）**: 三島富士線から右折（約80度）する点の32m先に、
+ *    沼津三島線から右へ斜めに入る道がある。Valhalla は「右折です」としか言わず、
+ *    `findTurnChoices` も曲がる点（＋渡る35m）しか見ないので、利用者は奥の道へ入って引き返した。
+ *    「2本あるうち、手前の道です」と言うために、まっすぐ進んだ先の点を別に調べる
+ * ⚠️ 経路の辺には**まっすぐの先の点が載っていない**。先は `countTurnBeyond` で別に問い合わせる
+ *
+ * @param {Array} edges `/trace_attributes` の edges（番号は応答の線のまま）
+ * @param {Array<[number,number]>} shape 応答の線（[lng, lat]）
+ * @returns {Array<{begin:number,end:number,node:[number,number],inHeading:number,straightHeading:number,side:number}>}
+ */
+function findTurnStraights(edges, shape) {
+  const out = [];
+  for (let i = 0; i + 1 < (edges || []).length; i++) {
+    const inHeading = edges[i].end_heading;
+    const angleOf = (heading) => ((heading - inHeading + 540) % 360) - 180;
+    const angle = angleOf(edges[i + 1].begin_heading);
+    if (Math.abs(angle) < TURN_CHOICE_MIN_DEGREES || Math.abs(angle) > TURN_CHOICE_MAX_DEGREES) continue;
+    const straight = ((edges[i].end_node || {}).intersecting_edges || [])
+      .filter(isEnterableRoad)
+      .map((x) => ({ heading: x.begin_heading, off: Math.abs(angleOf(x.begin_heading)) }))
+      .filter((x) => x.off < TURN_STRAIGHT_DEGREES)
+      .sort((a, b) => a.off - b.off)[0];
+    const node = (shape || [])[edges[i].end_shape_index];
+    if (!straight || !node) continue;
+    const at = edges[i].end_shape_index;
+    out.push({ begin: at, end: at, node, inHeading, straightHeading: straight.heading, side: Math.sign(angle) });
+  }
+  return out;
+}
+
+/**
+ * まっすぐ進んだ先の線（`/trace_attributes`）から、曲がる点の先 `TURN_BEYOND_METERS` 以内で
+ * 同じ側へ入れる道の数を数える。
+ *
+ * ⚠️ 先の線が曲がる点を通らない・まっすぐの道に乗らない・途中で別の道へそれたら 0（言わないだけ）
+ * ⚠️ 向きはその点へ入る辺の向きで測る（まっすぐの道が少し曲がっていても横の道を横と見る）
+ *
+ * @param {Array} edges 先の線の edges
+ * @param {Array<[number,number]>} shape 先の線の応答の shape（[lng, lat]）
+ * @param {{node:[number,number], straightHeading:number, side:number}} at 曲がる点
+ */
+function countTurnBeyond(edges, shape, at) {
+  const ends = (edges || []).map((e) => (shape || [])[e.end_shape_index]);
+  let k = -1, best = Infinity;
+  ends.forEach((p, n) => {
+    const d = p ? metersBetween(p, at.node) : Infinity;
+    if (d < best) { best = d; k = n; }
+  });
+  if (k < 0 || best > 10 || k + 1 >= edges.length) return 0;
+  const diff = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
+  if (diff(edges[k + 1].begin_heading, at.straightHeading) > TURN_STRAIGHT_DEGREES) return 0;
+  let walked = 0, count = 0;
+  for (let m = k + 1; m < edges.length; m++) {
+    const e = edges[m];
+    if (m > k + 1 && diff(e.begin_heading, edges[m - 1].end_heading) > TURN_STRAIGHT_DEGREES) break;
+    walked += (e.length || 0) * 1000;
+    if (walked > TURN_BEYOND_METERS) break;
+    count += ((e.end_node || {}).intersecting_edges || [])
+      .filter(isEnterableRoad)
+      .map((x) => ((x.begin_heading - e.end_heading + 540) % 360) - 180)
+      .filter((a) => Math.sign(a) === at.side
+        && Math.abs(a) >= TURN_CHOICE_MIN_DEGREES && Math.abs(a) <= TURN_CHOICE_MAX_DEGREES)
+      .length;
+  }
+  return count;
+}
+
+/** 点から向きと距離で進んだ点（[lng, lat]） */
+function pointToward(p, heading, meters) {
+  const rad = (d) => (d * Math.PI) / 180;
+  const dLat = (meters * Math.cos(rad(heading))) / 111_320;
+  const dLng = (meters * Math.sin(rad(heading))) / (111_320 * Math.cos(rad(p[1])));
+  return [p[0] + dLng, p[1] + dLat];
+}
+
+/**
+ * 曲がる点からまっすぐ進んだ先を Valhalla に問い合わせ、同じ側へ入れる道の数を返す。失敗したら 0
+ *
+ * ⚠️ 線は「曲がる点の25m手前 → 曲がる点 → まっすぐ60m」。`map_snap` で道に合わせる
+ */
+async function fetchTurnBeyond(at, costing, baseUrl) {
+  const pts = [pointToward(at.node, at.inHeading + 180, 25), at.node,
+               ...[15, 30, 45, 60].map((m) => pointToward(at.node, at.straightHeading, m))];
+  try {
+    const res = await fetch(`${baseUrl || BASE}/trace_attributes`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        shape: pts.map(([lon, lat]) => ({ lat, lon })),
+        costing,
+        shape_match: "map_snap",
+        filters: {
+          attributes: ["shape", "edge.length", "edge.begin_heading", "edge.end_heading", "edge.end_shape_index",
+                       "node.intersecting_edge.begin_heading", "node.intersecting_edge.driveability",
+                       "node.intersecting_edge.road_class", "node.intersecting_edge.use"],
+          action: "include",
+        },
+      }),
+      signal: AbortSignal.timeout(TURN_BEYOND_TIMEOUT_MS),
+    });
+    const json = await res.json();
+    if (!json || !Array.isArray(json.edges)) return 0;
+    return countTurnBeyond(json.edges, decode6(json.shape || ""), at);
+  } catch (e) {
+    return 0;
+  }
+}
+
+/**
+ * 曲がる指示に、同じ側に出られる道の数と入る道の順を付ける（`findTurnChoices`＋まっすぐ進んだ先）。
+ * 付けた数を返す。
+ *
+ * ⚠️ まっすぐ進んだ先の道は**曲がる道より奥**にあるので、本数だけ増やし順は変えない
+ * ⚠️ 先の問い合わせは曲がる指示の点だけ（経路の辺ごとに問い合わせると数が多すぎる）
+ */
+async function attachTurnChoices(steps, junctions, costing, baseUrl) {
+  const turns = steps.filter((st) => TURN_TYPES.has(st.valhallaType));
+  const beyondOf = new Map();
+  const straights = junctions.filter((x) => x.kind === "straight");
+  const jobs = turns.map((st) => [st, straights.find((x) => x.begin === st.beginIndex)]).filter(([, at]) => at);
+  for (let n = 0; n < jobs.length; n += TURN_BEYOND_CONCURRENCY) {
+    const part = jobs.slice(n, n + TURN_BEYOND_CONCURRENCY);
+    const counts = await Promise.all(part.map(([, at]) => fetchTurnBeyond(at, costing, baseUrl)));
+    part.forEach(([st], m) => beyondOf.set(st, counts[m]));
+  }
+  let attached = 0;
+  for (const st of turns) {
+    const choice = junctions.find((x) => x.kind === "choice" && x.begin === st.beginIndex);
+    const beyond = beyondOf.get(st) || 0;
+    const count = (choice ? choice.count : 1) + beyond;
+    if (count < 2) continue;
+    st.turnChoice = { count, position: choice ? choice.position : 1 };
+    attached++;
+  }
+  return attached;
+}
+
 /**
  * 道の分かれ目（`findRoadForks`）と曲がる先の選び方（`findTurnChoices`）の材料を取る。
  * 区間1本ぶん。失敗したら空（指示を分けず、選び方も言わないだけ。経路は返す）
@@ -1354,12 +1508,15 @@ async function junctionSpans(encodedShape, costing, baseUrl) {
     let json = await ask("edge_walk");
     if (!json || !Array.isArray(json.edges)) json = await ask("walk_or_snap");
     if (!json || !Array.isArray(json.edges)) return [];
-    const map = routeIndexMap(decode6(json.shape || ""), decode6(encodedShape));
+    const matched = decode6(json.shape || "");
+    const map = routeIndexMap(matched, decode6(encodedShape));
     const last = map.length ? map[map.length - 1] : 0;
-    const edges = json.edges.map((e) => ({ ...e,
-      end_shape_index: map[e.end_shape_index] !== undefined ? map[e.end_shape_index] : last }));
+    const toRoute = (n) => (map[n] !== undefined ? map[n] : last);
+    const edges = json.edges.map((e) => ({ ...e, end_shape_index: toRoute(e.end_shape_index) }));
     return [...findRoadForks(edges).map((x) => ({ ...x, kind: "fork" })),
-            ...findTurnChoices(edges).map((x) => ({ ...x, kind: "choice" }))];
+            ...findTurnChoices(edges).map((x) => ({ ...x, kind: "choice" })),
+            ...findTurnStraights(json.edges, matched)
+              .map((x) => ({ ...x, begin: toRoute(x.begin), end: toRoute(x.end), kind: "straight" }))];
   } catch (e) {
     return [];
   }
@@ -1519,11 +1676,9 @@ async function buildResult(trip, opts, costing, variantOptions, 診断) {
     : await spansOverLegs(trip, legMaps, (sh) => junctionSpans(sh, costing, opts.baseUrl));
   const 道の分かれ目 = splitStepsAtRoadForks(steps, points, 交差点.filter((x) => x.kind === "fork"));
   // ⚠️ **同じ側に道が何本もあるときの選び方**（`findTurnChoices`）。アプリが「3本あるうち
-  //    いちばん手前の道です」と言う。分けた後の指示に付ける（番号が動く）
-  for (const choice of 交差点.filter((x) => x.kind === "choice")) {
-    const st = steps.find((x) => x.beginIndex === choice.begin && TURN_TYPES.has(x.valhallaType));
-    if (st) st.turnChoice = { count: choice.count, position: choice.position };
-  }
+  //    いちばん手前の道です」と言う。分けた後の指示に付ける（番号が動く）。
+  //    ⚠️ まっすぐ進んだ先の同じ側の道も数える（三島 2026-11-25。`attachTurnChoices`）
+  await attachTurnChoices(steps, 交差点, costing, opts.baseUrl);
 
   // ⚠️ **読み上げに要る**（「県道36号線」の「県道」）。切るときは
   //    `withAdmins: false` を渡すこと。実測30msなので既定では取る
@@ -2942,5 +3097,5 @@ module.exports = { routeWithValhalla, costingOptionsFor, displacementSettings, F
   adminSpans,
   FERRY_EXCLUDE_DEGREES, FERRY_EXCLUDE_TRIES, FERRY_MANEUVER,
   SHIMANAMI, shimanamiLocations, chainEntry, bridgePasses, alternatesNoMoreFerry,
-  roadClassSpans, roadClassAndForks, passedForksOf, attachPassForks, speedSpans, SIGNAL_RADIUS_METERS, BASE, mergeFalseExits, findRoadForks, findTurnChoices, splitStepsAtRoadForks, forkSide, forkSides, routeIndexMap,
+  roadClassSpans, roadClassAndForks, passedForksOf, attachPassForks, speedSpans, SIGNAL_RADIUS_METERS, BASE, mergeFalseExits, findRoadForks, findTurnChoices, findTurnStraights, countTurnBeyond, attachTurnChoices, splitStepsAtRoadForks, forkSide, forkSides, routeIndexMap,
   isTwoStageRightTurn, approachHeading };

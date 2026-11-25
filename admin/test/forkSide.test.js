@@ -142,12 +142,14 @@ test("地図に合わせ直して番号がずれても左右を付ける（新�
 test("近道の確かめと、種類17の無い経路では /trace_attributes を増やさない", async (t) => {
   if (await skipIfDown(t)) return;
   // ⚠️ 近道の確かめは経路1本につき何度も呼ぶ。種類17はまれ（下道72経路で1件）
-  const asked = [];
+  const asked = [], beyond = [];
   const original = globalThis.fetch;
   globalThis.fetch = (url, init) => {
     // ⚠️ 道の分かれ目（`junctionSpans`）は別の測り。経路を出すたび1回なので数えない
     const body = (init || {}).body || "";
     // ⚠️ 通り過ぎる側道（`passForks`）は車線数と同じ1回で取る（`edge.toll` を含む呼び出し）。増えた回数ではないので数えない
+    // ⚠️ 曲がる点のまっすぐ先（`fetchTurnBeyond`・点の列 `"shape":[` で送る）は曲がる指示ごと。別に数え、近道の確かめでは0回
+    if (String(url).endsWith("/trace_attributes") && /"shape":\[/.test(body)) { beyond.push(url); return original(url, init); }
     if (String(url).endsWith("/trace_attributes") && /intersecting_edge/.test(body)
         && !/from_edge_name_consistency/.test(body) && !/edge\.toll/.test(body)) asked.push(url);
     return original(url, init);
@@ -159,6 +161,7 @@ test("近道の確かめと、種類17の無い経路では /trace_attributes �
     assert.strictEqual(forks.length, 1, "材料が悪い: 分岐を通っていない");
     assert.strictEqual(forks[0].forkSide, undefined);
     assert.strictEqual(asked.length, 0, "近道の確かめで左右を測っている");
+    assert.strictEqual(beyond.length, 0, "近道の確かめで曲がる点の先を問い合わせている");
 
     const plain = await routeWithValhalla(NIIZA, [139.6000, 35.8000], { displacement: "large" });
     assert.ok(!plain.error, plain.error);
