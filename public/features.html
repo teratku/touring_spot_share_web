@@ -45,6 +45,19 @@
     .fg-toc a:hover { color: var(--ts-teal-ink); }
     .fg-toc a:focus-visible, .fg-item a:focus-visible, .fg-table a:focus-visible { outline: 3px solid var(--ts-teal); outline-offset: 2px; }
 
+    /* 操作ガイド（/guide/）への案内（2026-11-27） */
+    .fg-guide { display: flex; align-items: center; gap: 14px; padding: 14px 18px; margin: 0 0 16px; text-decoration: none; color: var(--ts-text); }
+    .fg-guide img { flex: none; width: 52px; height: auto; border-radius: 10px; box-shadow: 0 0 0 1px var(--ts-line); }
+    .fg-guide b { display: block; font-size: 15.5px; line-height: 1.4; }
+    .fg-guide small { display: block; margin-top: 2px; font-size: 13px; line-height: 1.6; color: var(--ts-text-2); }
+    .fg-guide::after { content: "›"; margin-left: auto; font-size: 22px; color: var(--ts-text-2); }
+    .fg-guide:hover b { color: var(--ts-teal-ink); }
+    .fg-guide:focus-visible { outline: 3px solid var(--ts-teal); outline-offset: 2px; }
+
+    .fg-more { margin: -6px 0 14px; font-size: 13.5px; display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--ts-text-2); }
+    .fg-more a { font-weight: 600; }
+    .fg-more a::after { content: " ›"; }
+
     /* 札の見本 */
     .fg-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: 13px; color: var(--ts-text-2); }
     .fg-legend span.fg-tag { margin-right: 4px; }
@@ -128,6 +141,11 @@
       Web では、おすすめ道路や冬季閉鎖、道の駅をパソコンからも見られます。
     </p>
 
+    <a class="ts-card fg-guide" href="/guide/">
+      <img src="/guide/img/route-04.webp" alt="" width="52" loading="lazy">
+      <span><b>操作ガイド（画像と動画）</b><small>ルートの作り方・ナビ・道の駅・記録などを、アプリの画面と YouTube の動画で手順ごとに説明しています。</small></span>
+    </a>
+
     <nav aria-label="このページの目次">
       <ul class="fg-toc">
         <li><a href="#route">ルートを作る</a></li>
@@ -155,6 +173,7 @@
       <span class="fg-who">見つける・計画する</span>
       <h2 id="h-route">ルートを作る</h2>
       <p class="fg-lead">ふつうのナビは大通りの最短を選びます。行き先を入れると、峠や海沿いの「おすすめ道路」をつないだルートを作ります。</p>
+      <p class="fg-more">画像と動画で見る使い方: <a href="/guide/route.html">ルートを作る</a> <a href="/guide/candidates.html">候補を選ぶ</a> <a href="/guide/fun-mode.html">距離ガバモード</a></p>
       <div class="ts-grid">
         <article class="ts-card fg-item">
           <h3>楽しい道を通るルート</h3>
@@ -212,6 +231,7 @@
       <span class="fg-who">走る</span>
       <h2 id="h-nav">ナビ</h2>
       <p class="fg-lead">作ったルートを、曲がる前に声で案内します。画面を見なくても分かることを大事にしています。</p>
+      <p class="fg-more">画像と動画で見る使い方: <a href="/guide/nav.html">音声ナビ</a> <a href="/guide/nav-settings.html">ナビの設定と声</a></p>
       <div class="ts-grid">
         <article class="ts-card fg-item">
           <h3>曲がる前に声で</h3>
@@ -263,6 +283,7 @@
       <span class="fg-who">見つける</span>
       <h2 id="h-roads">おすすめ道路</h2>
       <p class="fg-lead">峠・ワインディング・海沿いなど、バイクで走って楽しい道。まだ走っていない1本を探せます。</p>
+      <p class="fg-more">画像と動画で見る使い方: <a href="/guide/roads.html">おすすめ道路</a></p>
       <div class="ts-grid">
         <article class="ts-card fg-item">
           <h3>おすすめ道路を探す</h3>
@@ -298,6 +319,7 @@
       <span class="fg-who">125cc・原付のライダーへ</span>
       <h2 id="h-small">125cc・原付は、走れる道だけで</h2>
       <p class="fg-lead">排気量を選ぶと、その排気量で走れる道だけでルートを作ります。</p>
+      <p class="fg-more">画像と動画で見る使い方: <a href="/guide/small-bike.html">125cc・原付で走る</a></p>
       <div class="ts-grid">
         <article class="ts-card fg-item">
           <h3>走れない道を避ける</h3>
@@ -331,6 +353,7 @@
       <span class="fg-who">寄る・集める</span>
       <h2 id="h-michinoeki">道の駅</h2>
       <p class="fg-lead">全国の道の駅を、寄り道にも、集める楽しみにも。</p>
+      <p class="fg-more">画像と動画で見る使い方: <a href="/guide/michinoeki.html">道の駅</a></p>
       <div class="ts-grid">
         <article class="ts-card fg-item">
           <h3>寄った道の駅を自動で記録</h3>
@@ -359,6 +382,7 @@
       <span class="fg-who">残す</span>
       <h2 id="h-record">記録と振り返り</h2>
       <p class="fg-lead">走った道は地図に残ります。あとから見返す楽しみも。</p>
+      <p class="fg-more">画像と動画で見る使い方: <a href="/guide/record.html">走行記録</a></p>
       <div class="ts-grid">
         <article class="ts-card fg-item">
           <h3>走行記録</h3>
@@ -412,6 +436,7 @@
       <span class="fg-who">集める</span>
       <h2 id="h-achievements">実績</h2>
       <p class="fg-lead">走るほど貯まります。Web でもログインすると見られます。</p>
+      <p class="fg-more">画像と動画で見る使い方: <a href="/guide/achievements.html">実績とバッジ</a></p>
       <div class="ts-grid">
         <article class="ts-card fg-item">
           <h3>バッジ</h3>
@@ -449,6 +474,7 @@
       <span class="fg-who">見つける・残す</span>
       <h2 id="h-spots">スポットとプラン</h2>
       <p class="fg-lead">景色のいい場所や、また行きたい食堂を、地図で探して、プランにまとめます。</p>
+      <p class="fg-more">画像と動画で見る使い方: <a href="/guide/spot-post.html">スポット投稿</a> <a href="/guide/discover.html">スポットを探す</a> <a href="/guide/plan.html">ツーリングプラン</a></p>
       <div class="ts-grid">
         <article class="ts-card fg-item">
           <h3>スポットを探す</h3>
@@ -503,6 +529,7 @@
       <span class="fg-who">パソコンから</span>
       <h2 id="h-web">Web でできること</h2>
       <p class="fg-lead">アプリと同じアカウントでログインすると、Plus も Web に反映されます（Plus の登録はアプリから）。</p>
+      <p class="fg-more">画像と動画で見る使い方: <a href="/guide/web-route.html">Web でルートを作る</a></p>
       <div class="fg-tablewrap">
         <table class="fg-table">
           <thead>
@@ -578,6 +605,7 @@
     <nav aria-label="サイトの案内">
       <a href="/about.html">アプリ紹介</a>
       <a href="/features.html">機能ガイド</a>
+      <a href="/guide/">操作ガイド</a>
       <a href="/support.html">サポート</a>
       <a href="/privacypolicy/privacypolicy.html">プライバシーポリシー</a>
       <a href="/termsofservice/termsofservice.html">利用規約</a>

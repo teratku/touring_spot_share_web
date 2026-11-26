@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+  <link rel="icon" href="/favicon.ico">
+  <title>ツーリングプランを作る | 操作ガイド | ツーリングスポットシェア</title>
+  <meta name="description" content="行きたいスポットをまとめたツーリングプランの作り方、おまかせ、プランからルートを作ってナビ。">
+  <meta name="robots" content="index, follow">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="ツーリングプランを作る — ツーリングスポットシェア 操作ガイド">
+  <meta property="og:description" content="行きたいスポットをまとめたツーリングプランの作り方、おまかせ、プランからルートを作ってナビ。">
+  <meta property="og:image" content="https://biketeilen.web.app/guide/img/plan-01.webp">
+  <link rel="canonical" href="https://biketeilen.web.app/guide/plan.html">
+  <!-- ⚠️ assets-src/guide/build.py で書き出したファイル。手で直さない -->
+  <script src="/menu.js?v=9" defer></script>
+  <link rel="stylesheet" href="/site.css?v=6">
+  <link rel="stylesheet" href="/guide/guide.css?v=1">
+  <script defer src="/__/firebase/12.4.0/firebase-app-compat.js"></script>
+  <script defer src="/__/firebase/12.4.0/firebase-analytics-compat.js"></script>
+  <script defer src="/__/firebase/init.js"></script>
+  <script defer src="/analytics.js?v=2"></script>
+  <script defer src="/app-link.js?v=1"></script>
+  <script defer src="/guide/guide.js?v=1"></script>
+</head>
+<body class="ts-page">
+  <header class="ts-header">
+    <a class="ts-header__back" href="/guide/" aria-label="操作ガイドの一覧へ">‹</a>
+    <h1 class="ts-header__title">ツーリングプランを作る</h1>
+  </header>
+
+  <main class="ts-main">
+    <p class="gd-crumb"><a href="/guide/">操作ガイド</a></p>
+    <p class="gd-lead">行きたいスポットをまとめて、ひとつのツーリングプランにできます。当日はそのままルートを作れます。</p>
+    <div class="gd-meta"><span class="gd-tag gd-tag--free">無料</span><span class="gd-tag gd-tag--login">ログイン</span><span class="gd-tag gd-tag--web">Web</span></div>
+    <nav class="ts-card gd-toc" aria-label="このページの中身"><h2>このページの中身</h2><ol><li><a href="#make">プランを作る</a></li><li><a href="#web">Web でも</a></li><li><a href="#h-cta">アプリを入れる</a></li></ol></nav>
+    <section class="gd-sec" data-video-section hidden aria-labelledby="h-videos"><h2 id="h-videos">動画で見る</h2><div class="gd-videos" data-videos="plan"></div><p class="gd-video-note">再生を押すと YouTube の動画を読み込みます。</p></section>
+    <section class="gd-sec" id="make" aria-labelledby="h-make"><h2 id="h-make">プランを作る</h2><ol class="gd-steps"><li class="ts-card gd-step"><div class="gd-step__body"><h3>プランタブ</h3><p><span class="gd-key">1</span> <b>+</b> で新しいプラン、<span class="gd-key">2</span> <b>サイコロ</b> でおまかせ（行き先が決まっていないときに、出てきた案から選べます）、<span class="gd-key">3</span> 地図ですべてのプランを見られます。</p><p>無料は3つ、Plus は10までプランを持てます。</p></div><figure class="gd-shot"><img src="img/plan-01.webp" width="780" height="1695" loading="lazy" decoding="async" alt="ツーリングプランの一覧"><span class="gd-pin" style="--x:6.5%;--y:6.6%" aria-hidden="true">1</span><span class="gd-pin" style="--x:19.5%;--y:6.6%" aria-hidden="true">2</span><span class="gd-pin" style="--x:60.5%;--y:6.6%" aria-hidden="true">3</span><span class="gd-ring" style="--x:10%;--y:8.8%;--w:7%;--h:4.5%" aria-hidden="true"></span><span class="gd-ring" style="--x:23%;--y:8.8%;--w:7%;--h:4.5%" aria-hidden="true"></span><span class="gd-ring" style="--x:64%;--y:8.8%;--w:7%;--h:4.5%" aria-hidden="true"></span></figure></li><li class="ts-card gd-step"><div class="gd-step__body"><h3>スポットを足す・並べる</h3><p>プランを開いて <span class="gd-key">1</span><b>+</b> で、スポット・地図と検索・おすすめ道路から足します。「編集」で順番を入れ替えます。</p><p><span class="gd-key">2</span> のナビのボタンで、このプランを順に回るルートの作成画面に進みます。</p></div><figure class="gd-shot"><img src="img/plan-02.webp" width="780" height="816" loading="lazy" decoding="async" alt="プラン「散歩」。道の駅和紙の里ひがしちちぶなど3スポット"><span class="gd-pin" style="--x:69.5%;--y:10.9%" aria-hidden="true">1</span><span class="gd-pin" style="--x:78.5%;--y:10.9%" aria-hidden="true">2</span><span class="gd-ring" style="--x:73%;--y:13.9%;--w:7%;--h:6%" aria-hidden="true"></span><span class="gd-ring" style="--x:82%;--y:13.9%;--w:7%;--h:6%" aria-hidden="true"></span></figure></li></ol></section><section class="gd-sec" id="web" aria-labelledby="h-web"><h2 id="h-web">Web でも</h2><p>プランは Web の <a href="/touring-plan.html">ツーリングプラン</a> でも作れます。パソコンで作ったプランはアプリにも出ます（<a href="web-route.html">Web でルートを作る</a>）。</p></section>
+    <nav class="gd-pager" aria-label="前後のページ"><a class="ts-card" href="discover.html"><small>前へ</small>スポットを探す</a><a class="ts-card" href="web-route.html"><small>次へ</small>Web でルートを作る</a></nav>
+
+    <section class="ts-card gd-cta" aria-labelledby="h-cta">
+      <h2 id="h-cta">次の週末の1本を、探しに。</h2>
+      <p>ツーリングスポットシェアは無料でダウンロードできます（iOS）。</p>
+      <div class="store-badges" data-placement="guide-plan">
+        <a href="https://apps.apple.com/jp/app/id1466607921" target="_blank" rel="noopener">
+          <img src="https://developer.apple.com/app-store/marketing/guidelines/images/badge-download-on-the-app-store.svg" alt="App Store からダウンロード" width="120" height="40">
+        </a>
+      </div>
+    </section>
+    <p class="gd-foot-note">画面は開発中の版で撮ったもので、ストアの版と少し違うことがあります。「次の版から」の札は、次のアップデートで使えるようになる機能です。ナビは目安です。実際の交通規制・標識に従って走行してください。動画は YouTube（youtube-nocookie.com）から、再生を押したときだけ読み込みます。</p>
+  </main>
+
+  <footer class="ts-footer">
+    <nav aria-label="サイトの案内">
+      <a href="/about.html">アプリ紹介</a>
+      <a href="/features.html">機能ガイド</a>
+      <a href="/guide/">操作ガイド</a>
+      <a href="/support.html">サポート</a>
+      <a href="/privacypolicy/privacypolicy.html">プライバシーポリシー</a>
+      <a href="/termsofservice/termsofservice.html">利用規約</a>
+    </nav>
+    <div>© ツーリングスポットシェア（biketeilen）</div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+  <link rel="icon" href="/favicon.ico">
+  <title>Web でルートを作って、アプリでナビ | 操作ガイド | ツーリングスポットシェア</title>
+  <meta name="description" content="パソコンのブラウザでツーリングプランからルートを作り、アプリに送ってナビを始めるまで。">
+  <meta name="robots" content="index, follow">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Web でルートを作って、アプリでナビ — ツーリングスポットシェア 操作ガイド">
+  <meta property="og:description" content="パソコンのブラウザでツーリングプランからルートを作り、アプリに送ってナビを始めるまで。">
+  <meta property="og:image" content="https://biketeilen.web.app/guide/img/web-02.webp">
+  <link rel="canonical" href="https://biketeilen.web.app/guide/web-route.html">
+  <!-- ⚠️ assets-src/guide/build.py で書き出したファイル。手で直さない -->
+  <script src="/menu.js?v=9" defer></script>
+  <link rel="stylesheet" href="/site.css?v=6">
+  <link rel="stylesheet" href="/guide/guide.css?v=1">
+  <script defer src="/__/firebase/12.4.0/firebase-app-compat.js"></script>
+  <script defer src="/__/firebase/12.4.0/firebase-analytics-compat.js"></script>
+  <script defer src="/__/firebase/init.js"></script>
+  <script defer src="/analytics.js?v=2"></script>
+  <script defer src="/app-link.js?v=1"></script>
+  <script defer src="/guide/guide.js?v=1"></script>
+</head>
+<body class="ts-page">
+  <header class="ts-header">
+    <a class="ts-header__back" href="/guide/" aria-label="操作ガイドの一覧へ">‹</a>
+    <h1 class="ts-header__title">Web でルートを作って、アプリでナビ</h1>
+  </header>
+
+  <main class="ts-main">
+    <p class="gd-crumb"><a href="/guide/">操作ガイド</a></p>
+    <p class="gd-lead">大きな画面でじっくりルートを作って、当日はアプリで走る。Web でプランからルートを作り、アプリに送れます。</p>
+    <div class="gd-meta"><span class="gd-tag gd-tag--plus">Plus</span><span class="gd-tag gd-tag--web">Web</span><span class="gd-tag gd-tag--login">ログイン</span></div>
+    <nav class="ts-card gd-toc" aria-label="このページの中身"><h2>このページの中身</h2><ol><li><a href="#make">Web でルートを作る</a></li><li><a href="#faq">よくある質問</a></li><li><a href="#h-cta">アプリを入れる</a></li></ol></nav>
+    <section class="gd-sec" data-video-section hidden aria-labelledby="h-videos"><h2 id="h-videos">動画で見る</h2><div class="gd-videos" data-videos="web-route"></div><p class="gd-video-note">再生を押すと YouTube の動画を読み込みます。</p></section>
+    <section class="gd-sec" id="make" aria-labelledby="h-make"><h2 id="h-make">Web でルートを作る</h2><ol class="gd-steps"><li class="ts-card gd-step gd-step--wide"><div class="gd-step__body"><h3>プランを開いて条件を決める</h3><p>Web のメニューの「<a href="/route-maker.html">ルートを作る</a>」で、<a href="/touring-plan.html">ツーリングプラン</a> を選んでルートを作ります。出発地（走るときの現在地か、プランの最初の場所）・バイク・避ける道・<span class="gd-key">1</span>楽しい道（つまみ）・走る日時を決めて <span class="gd-key">2</span>「ルートを作る」。</p></div><figure class="gd-shot"><img src="img/web-01.webp" width="1200" height="750" loading="lazy" decoding="async" alt="Web のルート作成。バイク・避ける道・楽しい道のつまみ・走る日時と、右に地図"><span class="gd-pin" style="--x:3%;--y:45.0%" aria-hidden="true">1</span><span class="gd-pin" style="--x:3%;--y:81.5%" aria-hidden="true">2</span><span class="gd-ring" style="--x:18%;--y:50%;--w:31%;--h:10%" aria-hidden="true"></span><span class="gd-ring" style="--x:18%;--y:84%;--w:31%;--h:5%" aria-hidden="true"></span></figure></li><li class="ts-card gd-step gd-step--wide"><div class="gd-step__body"><h3>候補を選んでアプリに送る</h3><p>候補の距離・時間・有料の区間を見比べて選び、<span class="gd-key">1</span>「このルートをアプリに送る」。足りないときは <span class="gd-key">2</span>「距離ガバでもっと広く探す」。</p><p>アプリでは、目的地を決める画面の「Web で作ったルート」に届きます。開くとそのままナビを始められます。</p></div><figure class="gd-shot"><img src="img/web-02.webp" width="1200" height="750" loading="lazy" decoding="async" alt="候補3本（235.9km・260.5km・217.7km）と「このルートをアプリに送る」"><span class="gd-pin" style="--x:3%;--y:70.5%" aria-hidden="true">1</span><span class="gd-pin" style="--x:3%;--y:63.5%" aria-hidden="true">2</span><span class="gd-ring" style="--x:18%;--y:73%;--w:30%;--h:5%" aria-hidden="true"></span><span class="gd-ring" style="--x:18%;--y:65.8%;--w:30%;--h:4.5%" aria-hidden="true"></span></figure></li></ol></section><section class="gd-sec" id="faq" aria-labelledby="h-faq"><h2 id="h-faq">よくある質問</h2><div class="ts-card gd-faq"><details><summary>Web でルートを作れません</summary><p>Web のルート作成は Plus の機能です。アプリと同じアカウントでログインしてください。</p></details></div></section>
+    <nav class="gd-pager" aria-label="前後のページ"><a class="ts-card" href="plan.html"><small>前へ</small>ツーリングプラン</a><span></span></nav>
+
+    <section class="ts-card gd-cta" aria-labelledby="h-cta">
+      <h2 id="h-cta">次の週末の1本を、探しに。</h2>
+      <p>ツーリングスポットシェアは無料でダウンロードできます（iOS）。</p>
+      <div class="store-badges" data-placement="guide-web-route">
+        <a href="https://apps.apple.com/jp/app/id1466607921" target="_blank" rel="noopener">
+          <img src="https://developer.apple.com/app-store/marketing/guidelines/images/badge-download-on-the-app-store.svg" alt="App Store からダウンロード" width="120" height="40">
+        </a>
+      </div>
+    </section>
+    <p class="gd-foot-note">画面は開発中の版で撮ったもので、ストアの版と少し違うことがあります。「次の版から」の札は、次のアップデートで使えるようになる機能です。ナビは目安です。実際の交通規制・標識に従って走行してください。動画は YouTube（youtube-nocookie.com）から、再生を押したときだけ読み込みます。</p>
+  </main>
+
+  <footer class="ts-footer">
+    <nav aria-label="サイトの案内">
+      <a href="/about.html">アプリ紹介</a>
+      <a href="/features.html">機能ガイド</a>
+      <a href="/guide/">操作ガイド</a>
+      <a href="/support.html">サポート</a>
+      <a href="/privacypolicy/privacypolicy.html">プライバシーポリシー</a>
+      <a href="/termsofservice/termsofservice.html">利用規約</a>
+    </nav>
+    <div>© ツーリングスポットシェア（biketeilen）</div>
+  </footer>
+</body>
+</html>

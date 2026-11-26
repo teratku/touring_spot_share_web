@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+  <link rel="icon" href="/favicon.ico">
+  <title>ルートの候補を選ぶ | 操作ガイド | ツーリングスポットシェア</title>
+  <meta name="description" content="ルートの候補のカードと地図の色の見かた、別の道筋を探す、高速・有料の切り替え、区間ごとの設定、走った道の割合。">
+  <meta name="robots" content="index, follow">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="ルートの候補を選ぶ — ツーリングスポットシェア 操作ガイド">
+  <meta property="og:description" content="ルートの候補のカードと地図の色の見かた、別の道筋を探す、高速・有料の切り替え、区間ごとの設定、走った道の割合。">
+  <meta property="og:image" content="https://biketeilen.web.app/guide/img/route-07.webp">
+  <link rel="canonical" href="https://biketeilen.web.app/guide/candidates.html">
+  <!-- ⚠️ assets-src/guide/build.py で書き出したファイル。手で直さない -->
+  <script src="/menu.js?v=9" defer></script>
+  <link rel="stylesheet" href="/site.css?v=6">
+  <link rel="stylesheet" href="/guide/guide.css?v=1">
+  <script defer src="/__/firebase/12.4.0/firebase-app-compat.js"></script>
+  <script defer src="/__/firebase/12.4.0/firebase-analytics-compat.js"></script>
+  <script defer src="/__/firebase/init.js"></script>
+  <script defer src="/analytics.js?v=2"></script>
+  <script defer src="/app-link.js?v=1"></script>
+  <script defer src="/guide/guide.js?v=1"></script>
+</head>
+<body class="ts-page">
+  <header class="ts-header">
+    <a class="ts-header__back" href="/guide/" aria-label="操作ガイドの一覧へ">‹</a>
+    <h1 class="ts-header__title">ルートの候補を選ぶ</h1>
+  </header>
+
+  <main class="ts-main">
+    <p class="gd-crumb"><a href="/guide/">操作ガイド</a></p>
+    <p class="gd-lead">ルートを生成すると、候補がカードで並びます。カードを左右にずらして見比べ、気に入った1本でナビを始めます。</p>
+    <div class="gd-meta"><span class="gd-tag gd-tag--free">無料</span><span class="gd-tag gd-tag--login">ログイン</span></div>
+    <nav class="ts-card gd-toc" aria-label="このページの中身"><h2>このページの中身</h2><ol><li><a href="#read">候補の見かた</a></li><li><a href="#more">ほかの候補を足す</a></li><li><a href="#roads">通るおすすめ道路を選び直す</a></li><li><a href="#legs">区間ごとの設定</a></li><li><a href="#ridden">走った道を避ける</a></li><li><a href="#h-cta">アプリを入れる</a></li></ol></nav>
+    <section class="gd-sec" data-video-section hidden aria-labelledby="h-videos"><h2 id="h-videos">動画で見る</h2><div class="gd-videos" data-videos="candidates"></div><p class="gd-video-note">再生を押すと YouTube の動画を読み込みます。</p></section>
+    <section class="gd-sec" id="read" aria-labelledby="h-read"><h2 id="h-read">候補の見かた</h2><ol class="gd-steps"><li class="ts-card gd-step"><div class="gd-step__body"><h3>地図の色</h3><dl class="gd-legend"><dt><span class="gd-swatch" style="background:#1E6FE8"></span>青</dt><dd>下道（一般道）</dd><dt><span class="gd-swatch" style="background:#F5B400"></span>金色</dt><dd>おすすめ道路を走る区間</dd><dt><span class="gd-swatch" style="background:repeating-linear-gradient(90deg,#1E6FE8 0 5px,transparent 5px 8px)"></span>青の点線</dt><dd>前に走った道（走行記録とナビで走った形から）<span class="gd-tag gd-tag--next">次の版から</span></dd><dt><span class="gd-swatch" style="background:#999"></span>縁取り</dt><dd>ほかの候補。カードの左下の線と同じ色</dd></dl><p>右上の札は、いま選んでいるバイクの排気量です。</p></div><figure class="gd-shot"><img src="img/route-07.webp" width="780" height="1695" loading="lazy" decoding="async" alt="芦ノ湖までの候補。地図の下に凡例（下道・おすすめ道路・走った道）"></figure></li><li class="ts-card gd-step"><div class="gd-step__body"><h3>カードの見かた</h3><ul><li>距離と時間、着く時刻と着く頃の天気</li><li>どう作った案か（「規制を避けた経路」「距離ガバモード」「距離ガバブースト 1/3」「国道17号経由」など）<span class="gd-tag gd-tag--next">次の版から</span></li><li>行き先の左右どちら側に着くか</li><li>前に走った道の割合（「走った道 2%」）<span class="gd-tag gd-tag--next">次の版から</span></li></ul><p>カードを押すとその候補を選び、地図がその道に変わります。</p></div><figure class="gd-shot"><img src="img/fun-04.webp" width="780" height="1695" loading="lazy" decoding="async" alt="候補のカード3枚。距離ガバモード・距離ガバブーストの札が付いている"><span class="gd-ring" style="--x:20%;--y:78.8%;--w:34%;--h:13%" aria-hidden="true"></span></figure></li></ol></section><section class="gd-sec" id="more" aria-labelledby="h-more"><h2 id="h-more">ほかの候補を足す</h2><p>候補の下のボタンで、条件を変えた候補を足せます。いまの候補は消えません。</p><ol class="gd-steps"><li class="ts-card gd-step"><div class="gd-step__body"><h3>高速・有料・別の道筋</h3><ul><li><span class="gd-key">2</span> <b>高速・有料を使う</b>／<b>有料を避ける</b>／<b>高速を避ける</b> … その条件で引いた候補を足します（右へずらすと続きが出ます）</li><li><span class="gd-key">1</span> <b>別の道筋を探す</b> <span class="gd-tag gd-tag--next">次の版から</span> … 本命とは違う道を通る候補を足します。Google マップの「別のルート」のような使い方です。押すたびに遠くの道を探します（残りの回数はボタンの横）。1回目は誰でも、2回目からは Plus</li><li><b>道の駅で休憩</b> … 60・90・120分ごとに、寄り道の少ない道の駅を立ち寄り先に入れます（<a href="michinoeki.html#rest">道の駅</a>）</li></ul><p class="gd-note">別の道筋を探すは、立ち寄り先があるとき・距離ガバモードのときは出ません。</p></div><figure class="gd-shot"><img src="img/route-08.webp" width="780" height="1695" loading="lazy" decoding="async" alt="候補の下のボタン（別の道筋を探す あと3/3・高速・有料を使う）、通る道、距離ガバモード、区間ごとの設定"><span class="gd-pin" style="--x:3%;--y:70.8%" aria-hidden="true">1</span><span class="gd-pin" style="--x:54.0%;--y:70.8%" aria-hidden="true">2</span><span class="gd-ring" style="--x:23%;--y:73.3%;--w:41%;--h:5%" aria-hidden="true"></span><span class="gd-ring" style="--x:77%;--y:73.3%;--w:46%;--h:5%" aria-hidden="true"></span></figure></li></ol></section><section class="gd-sec" id="roads" aria-labelledby="h-roads"><h2 id="h-roads">通るおすすめ道路を選び直す</h2><ol class="gd-steps"><li class="ts-card gd-step"><div class="gd-step__body"><h3>外す・戻す</h3><p>おすすめ道路を通る候補では、地図の下に通る道の名前が<span class="gd-key">1</span>札で並びます。気に入らない道は × で外すと、残りの道のまま組み直します。外した道はあとから戻せます。</p><p><span class="gd-key">2</span>「詳細」では、通るおすすめ道路の本数と、そのうち走る距離が分かります。</p></div><figure class="gd-shot"><img src="img/fun-02.webp" width="780" height="1695" loading="lazy" decoding="async" alt="「おすすめ道路を1本通ります」の帯と、熱海箱根峠線 9km の札"><span class="gd-pin" style="--x:3.5%;--y:60.3%" aria-hidden="true">1</span><span class="gd-pin" style="--x:88.5%;--y:58.0%" aria-hidden="true">2</span><span class="gd-ring" style="--x:17%;--y:61.8%;--w:27%;--h:3%" aria-hidden="true"></span><span class="gd-ring" style="--x:93%;--y:59.5%;--w:9%;--h:3%" aria-hidden="true"></span></figure></li></ol></section><section class="gd-sec" id="legs" aria-labelledby="h-legs"><h2 id="h-legs">区間ごとの設定</h2><p>行き先が何か所かあるとき、区間ごとに有料・高速・おすすめ道路を「使う／避ける」で決められます。行きは高速、帰りは下道、もできます。</p><ol class="gd-steps"><li class="ts-card gd-step"><div class="gd-step__body"><h3>「区間ごとの設定」を開く</h3><p>作成画面か候補の下の「区間ごとの設定」を押します。区間ごとに <span class="gd-key">1</span>有料 <span class="gd-key">2</span>高速 <span class="gd-key">3</span>おすすめ道路 を切り替えて「この設定にする」。</p><p><span class="gd-key">4</span>「ルートの途中で切り替える」で、1つの区間の途中から条件を変えることもできます。</p><p class="gd-note">有料・高速を使う区間では、おすすめ道路は選べません。</p></div><figure class="gd-shot"><img src="img/cand-legs.webp" width="780" height="692" loading="lazy" decoding="async" alt="区間ごとの設定。現在地→芦ノ湖の区間に有料・高速・おすすめ道路の切り替え"><span class="gd-pin" style="--x:9.0%;--y:48.5%" aria-hidden="true">1</span><span class="gd-pin" style="--x:24.5%;--y:48.5%" aria-hidden="true">2</span><span class="gd-pin" style="--x:41.0%;--y:48.5%" aria-hidden="true">3</span><span class="gd-pin" style="--x:4.5%;--y:82.0%" aria-hidden="true">4</span><span class="gd-ring" style="--x:16%;--y:51.5%;--w:14%;--h:6%" aria-hidden="true"></span><span class="gd-ring" style="--x:32%;--y:51.5%;--w:15%;--h:6%" aria-hidden="true"></span><span class="gd-ring" style="--x:53%;--y:51.5%;--w:24%;--h:6%" aria-hidden="true"></span><span class="gd-ring" style="--x:50%;--y:88%;--w:91%;--h:12%" aria-hidden="true"></span></figure></li></ol></section><section class="gd-sec" id="ridden" aria-labelledby="h-ridden"><h2 id="h-ridden">走った道を避ける<span class="gd-tag gd-tag--next">次の版から</span></h2><p>まだ走っていないおすすめ道路同士をつなぐルートにします。</p><ol class="gd-steps"><li class="ts-card gd-step"><div class="gd-step__body"><h3>「避ける」の「走った道」</h3><p>「避ける」の並びの <b>走った道</b> を押すと、走ったことのあるおすすめ道路を外し、つなぐ一般道も走った区間の少ない候補を選びます。</p><p class="gd-note">Plus で、走行記録をバックアップしている人だけが使えます。走った形は端末の中だけで判定します。</p></div><figure class="gd-shot"><img src="img/route-08.webp" width="780" height="1695" loading="lazy" decoding="async" alt="「避ける」の並びにある「走った道」のボタン"><span class="gd-ring" style="--x:59%;--y:51%;--w:16%;--h:4%" aria-hidden="true"></span></figure></li></ol></section>
+    <nav class="gd-pager" aria-label="前後のページ"><a class="ts-card" href="route.html"><small>前へ</small>ルートを作る</a><a class="ts-card" href="fun-mode.html"><small>次へ</small>距離ガバモード</a></nav>
+
+    <section class="ts-card gd-cta" aria-labelledby="h-cta">
+      <h2 id="h-cta">次の週末の1本を、探しに。</h2>
+      <p>ツーリングスポットシェアは無料でダウンロードできます（iOS）。</p>
+      <div class="store-badges" data-placement="guide-candidates">
+        <a href="https://apps.apple.com/jp/app/id1466607921" target="_blank" rel="noopener">
+          <img src="https://developer.apple.com/app-store/marketing/guidelines/images/badge-download-on-the-app-store.svg" alt="App Store からダウンロード" width="120" height="40">
+        </a>
+      </div>
+    </section>
+    <p class="gd-foot-note">画面は開発中の版で撮ったもので、ストアの版と少し違うことがあります。「次の版から」の札は、次のアップデートで使えるようになる機能です。ナビは目安です。実際の交通規制・標識に従って走行してください。動画は YouTube（youtube-nocookie.com）から、再生を押したときだけ読み込みます。</p>
+  </main>
+
+  <footer class="ts-footer">
+    <nav aria-label="サイトの案内">
+      <a href="/about.html">アプリ紹介</a>
+      <a href="/features.html">機能ガイド</a>
+      <a href="/guide/">操作ガイド</a>
+      <a href="/support.html">サポート</a>
+      <a href="/privacypolicy/privacypolicy.html">プライバシーポリシー</a>
+      <a href="/termsofservice/termsofservice.html">利用規約</a>
+    </nav>
+    <div>© ツーリングスポットシェア（biketeilen）</div>
+  </footer>
+</body>
+</html>

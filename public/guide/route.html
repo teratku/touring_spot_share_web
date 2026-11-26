@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+  <link rel="icon" href="/favicon.ico">
+  <title>ルートを作る | 操作ガイド | ツーリングスポットシェア</title>
+  <meta name="description" content="行き先を決めて、峠や海沿いの「おすすめ道路」を通るルートを作るまで。立ち寄り先・避ける道・バイクの設定も。">
+  <meta name="robots" content="index, follow">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="ルートを作る — ツーリングスポットシェア 操作ガイド">
+  <meta property="og:description" content="行き先を決めて、峠や海沿いの「おすすめ道路」を通るルートを作るまで。立ち寄り先・避ける道・バイクの設定も。">
+  <meta property="og:image" content="https://biketeilen.web.app/guide/img/route-04.webp">
+  <link rel="canonical" href="https://biketeilen.web.app/guide/route.html">
+  <!-- ⚠️ assets-src/guide/build.py で書き出したファイル。手で直さない -->
+  <script src="/menu.js?v=9" defer></script>
+  <link rel="stylesheet" href="/site.css?v=6">
+  <link rel="stylesheet" href="/guide/guide.css?v=1">
+  <script defer src="/__/firebase/12.4.0/firebase-app-compat.js"></script>
+  <script defer src="/__/firebase/12.4.0/firebase-analytics-compat.js"></script>
+  <script defer src="/__/firebase/init.js"></script>
+  <script defer src="/analytics.js?v=2"></script>
+  <script defer src="/app-link.js?v=1"></script>
+  <script defer src="/guide/guide.js?v=1"></script>
+</head>
+<body class="ts-page">
+  <header class="ts-header">
+    <a class="ts-header__back" href="/guide/" aria-label="操作ガイドの一覧へ">‹</a>
+    <h1 class="ts-header__title">ルートを作る</h1>
+  </header>
+
+  <main class="ts-main">
+    <p class="gd-crumb"><a href="/guide/">操作ガイド</a></p>
+    <p class="gd-lead">行き先を入れると、峠や海沿いの<b>おすすめ道路</b>をつないだルートを作ります。ふつうのナビのような大通りの最短ではなく、遠回りを抑えたまま走って楽しい道を選びます。</p>
+    <div class="gd-meta"><span class="gd-tag gd-tag--free">無料</span><span class="gd-tag gd-tag--login">ログイン</span></div>
+    <nav class="ts-card gd-toc" aria-label="このページの中身"><h2>このページの中身</h2><ol><li><a href="#start">行き先を決める</a></li><li><a href="#setup">条件を決めて「ルートを生成」</a></li><li><a href="#bike">バイクの排気量を合わせる</a></li><li><a href="#next">ルートができたら</a></li><li><a href="#faq">よくある質問</a></li><li><a href="#h-cta">アプリを入れる</a></li></ol></nav>
+    <section class="gd-sec" data-video-section hidden aria-labelledby="h-videos"><h2 id="h-videos">動画で見る</h2><div class="gd-videos" data-videos="route"></div><p class="gd-video-note">再生を押すと YouTube の動画を読み込みます。</p></section>
+    <section class="gd-sec" id="start" aria-labelledby="h-start"><h2 id="h-start">行き先を決める</h2><ol class="gd-steps"><li class="ts-card gd-step"><div class="gd-step__body"><h3>「目的地を検索」を押す</h3><p>発見タブのいちばん上にある <span class="gd-key">1</span><b>目的地を検索</b> を押します。</p><p>となりの「おすすめ道路」から道を選んで、その道を走るルートを作ることもできます（<a href="roads.html">おすすめ道路</a>）。</p></div><figure class="gd-shot"><img src="img/route-01.webp" width="780" height="1695" loading="lazy" decoding="async" alt="発見タブ。上に「目的地を検索」「おすすめ道路」「人気ランキング」のボタン"><span class="gd-pin" style="--x:3%;--y:7.0%" aria-hidden="true">1</span><span class="gd-ring" style="--x:17.6%;--y:9%;--w:31%;--h:4%" aria-hidden="true"></span></figure></li><li class="ts-card gd-step"><div class="gd-step__body"><h3>場所を探す</h3><p>上の欄に場所の名前を入れると候補が出ます。自宅・お気に入り・保存したルート・最近の検索からも選べます。</p><p>右上の「地図」で、地図を長押しして場所を決めることもできます。</p></div><div class="gd-pair"><figure class="gd-shot"><img src="img/route-02.webp" width="780" height="1695" loading="lazy" decoding="async" alt="目的地を決める画面。自宅・お気に入り・保存したルート・最近の検索が並ぶ（住所はぼかしています）"></figure><figure class="gd-shot"><img src="img/route-03a.webp" width="780" height="1695" loading="lazy" decoding="async" alt="「あし」と入れると芦ノ湖などの候補が出る"></figure></div></li><li class="ts-card gd-step"><div class="gd-step__body"><h3>「ここへナビ」で作成画面へ</h3><p>選んだ場所が地図に出ます。<span class="gd-key">1</span><b>ここへナビ</b> を押すと、ルートの作成画面に進みます。</p></div><figure class="gd-shot"><img src="img/route-03.webp" width="780" height="1695" loading="lazy" decoding="async" alt="芦ノ湖のピンと「ここへナビ」のボタン"><span class="gd-pin" style="--x:3%;--y:88.5%" aria-hidden="true">1</span><span class="gd-ring" style="--x:50%;--y:92%;--w:94%;--h:7%" aria-hidden="true"></span></figure></li></ol></section><section class="gd-sec" id="setup" aria-labelledby="h-setup"><h2 id="h-setup">条件を決めて「ルートを生成」</h2><p>作成画面では、出発地と行き先のほかに、通り方の条件を決められます。決めたら下の「ルートを生成」を押します。</p><ol class="gd-steps"><li class="ts-card gd-step"><div class="gd-step__body"><h3>作成画面の見かた</h3><ul><li><span class="gd-key">1</span> <b>立ち寄り先を追加</b> … 途中で寄りたい場所を足します（次の段）</li><li><span class="gd-key">2</span> <b>避ける</b> … 有料・高速・フェリーを避けます。オレンジが「避ける」</li><li><span class="gd-key">3</span> <b>距離ガバモード</b>・<b>区間ごとの設定</b> … 遠回りしてでも走りたい日に（<a href="fun-mode.html">距離ガバモード</a>）、行き先ごとに条件を変えるとき（<a href="candidates.html#legs">区間ごとの設定</a>）</li><li><span class="gd-key">4</span> <b>ルートを生成</b> … この条件でルートを探します</li></ul><p>右上の「251cc以上」のような札は、いま選んでいるバイクの排気量です。</p></div><figure class="gd-shot"><img src="img/route-04.webp" width="780" height="1695" loading="lazy" decoding="async" alt="ルートの作成画面。出発地・行き先・立ち寄り先を追加・避ける・距離ガバモード・ルートを生成"><span class="gd-pin" style="--x:3%;--y:64.4%" aria-hidden="true">1</span><span class="gd-pin" style="--x:9.0%;--y:69.5%" aria-hidden="true">2</span><span class="gd-pin" style="--x:3%;--y:79.2%" aria-hidden="true">3</span><span class="gd-pin" style="--x:3%;--y:89.3%" aria-hidden="true">4</span><span class="gd-ring" style="--x:20%;--y:66.9%;--w:36%;--h:5%" aria-hidden="true"></span><span class="gd-ring" style="--x:38%;--y:71.8%;--w:58%;--h:4.5%" aria-hidden="true"></span><span class="gd-ring" style="--x:35%;--y:81.4%;--w:65%;--h:4.5%" aria-hidden="true"></span><span class="gd-ring" style="--x:50%;--y:92.8%;--w:94%;--h:7%" aria-hidden="true"></span></figure></li><li class="ts-card gd-step"><div class="gd-step__body"><h3>立ち寄り先を足す</h3><p>「立ち寄り先を追加」から、よく使う場所・おすすめ道路・道の駅などを足せます。<b>道</b> のタブでは、近くのおすすめ道路を範囲（30・50・100km・全国）と札で絞って選べます。</p><p>足した順に通ります。並べ替えは右の ≡ をつかんで動かします。</p></div><div class="gd-pair"><figure class="gd-shot"><img src="img/route-05.webp" width="780" height="1695" loading="lazy" decoding="async" alt="立ち寄り先を追加の「よく使う」タブ（住所はぼかしています）"></figure><figure class="gd-shot"><img src="img/route-06.webp" width="780" height="1695" loading="lazy" decoding="async" alt="立ち寄り先を追加の「道」タブ。探索範囲と札で絞り込み"></figure></div></li><li class="ts-card gd-step"><div class="gd-step__body"><h3>困ったときは「?」</h3><p>「避ける」の右の <b>?</b> から、ルート生成の使い方や、距離ガバモード・別の道筋を探す・走った道の説明をいつでも開けます。</p></div><figure class="gd-shot"><img src="img/route-help.webp" width="780" height="1695" loading="lazy" decoding="async" alt="「?」のメニュー。ルート生成の使い方・距離ガバモードについて・別の道筋を探すについて・走った道について"></figure></li></ol></section><section class="gd-sec" id="bike" aria-labelledby="h-bike"><h2 id="h-bike">バイクの排気量を合わせる</h2><p>125cc 以下を選ぶと、自動車専用道や原付が通れない道を避けたルートになります。最初に一度、乗っているバイクに合わせてください。</p><ol class="gd-steps"><li class="ts-card gd-step"><div class="gd-step__body"><h3>設定 →「バイクの設定」</h3><p>マイページ右上の「設定」→「<b>バイクの設定</b>」で、50cc・125cc・普通・大型（251cc 以上）から選びます。ETC 車載器の有無もここで決めます（無いときは ETC 専用のスマート IC を通りません）。</p><p>125cc・原付の詳しい使い方は <a href="small-bike.html">125cc・原付で走る</a> へ。</p></div><figure class="gd-shot"><img src="img/route-bike.webp" width="780" height="1695" loading="lazy" decoding="async" alt="バイクの設定。普通・大型にチェック"></figure></li></ol></section><section class="gd-sec" id="next" aria-labelledby="h-next"><h2 id="h-next">ルートができたら</h2><ol class="gd-steps"><li class="ts-card gd-step"><div class="gd-step__body"><h3>候補を見比べてナビへ</h3><p>ルートの候補がカードで並びます。地図の色の意味、候補の選び方、通る道の選び直しは <a href="candidates.html">ルートの候補を選ぶ</a> にまとめました。</p><p>決めたら「このルートでナビ開始」で案内が始まります（<a href="nav.html">音声ナビ</a>）。</p></div><figure class="gd-shot"><img src="img/route-07.webp" width="780" height="1695" loading="lazy" decoding="async" alt="芦ノ湖までの候補。23.4km 31分"></figure></li></ol></section><section class="gd-sec" id="faq" aria-labelledby="h-faq"><h2 id="h-faq">よくある質問</h2><div class="ts-card gd-faq"><details><summary>おすすめ道路を通らないルートになりました</summary><p>近くにおすすめ道路が無いときや、遠回りが大きくなりすぎるときは、通らないことがあります。遠回りしてでも通りたい日は <a href="fun-mode.html">距離ガバモード</a> を使ってください。</p></details><details><summary>有料道路を避けたのに有料の区間を通ります</summary><p>有料を避けると行けない場所（橋や島など）では、有料の区間を通ります。候補のカードに「避けきれない有料」と出ます。</p></details><details><summary>ナビは信じてよいですか</summary><p>ナビは目安です。実際の交通規制・標識に従って走行してください。</p></details></div></section>
+    <nav class="gd-pager" aria-label="前後のページ"><span></span><a class="ts-card" href="candidates.html"><small>次へ</small>ルートの候補を選ぶ</a></nav>
+
+    <section class="ts-card gd-cta" aria-labelledby="h-cta">
+      <h2 id="h-cta">次の週末の1本を、探しに。</h2>
+      <p>ツーリングスポットシェアは無料でダウンロードできます（iOS）。</p>
+      <div class="store-badges" data-placement="guide-route">
+        <a href="https://apps.apple.com/jp/app/id1466607921" target="_blank" rel="noopener">
+          <img src="https://developer.apple.com/app-store/marketing/guidelines/images/badge-download-on-the-app-store.svg" alt="App Store からダウンロード" width="120" height="40">
+        </a>
+      </div>
+    </section>
+    <p class="gd-foot-note">画面は開発中の版で撮ったもので、ストアの版と少し違うことがあります。「次の版から」の札は、次のアップデートで使えるようになる機能です。ナビは目安です。実際の交通規制・標識に従って走行してください。動画は YouTube（youtube-nocookie.com）から、再生を押したときだけ読み込みます。</p>
+  </main>
+
+  <footer class="ts-footer">
+    <nav aria-label="サイトの案内">
+      <a href="/about.html">アプリ紹介</a>
+      <a href="/features.html">機能ガイド</a>
+      <a href="/guide/">操作ガイド</a>
+      <a href="/support.html">サポート</a>
+      <a href="/privacypolicy/privacypolicy.html">プライバシーポリシー</a>
+      <a href="/termsofservice/termsofservice.html">利用規約</a>
+    </nav>
+    <div>© ツーリングスポットシェア（biketeilen）</div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+  <link rel="icon" href="/favicon.ico">
+  <title>走った道を記録する | 操作ガイド | ツーリングスポットシェア</title>
+  <meta name="description" content="走行記録の始め方、走行履歴・地図・統計、バックアップ、ルートの共有、1年の振り返り。">
+  <meta name="robots" content="index, follow">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="走った道を記録する — ツーリングスポットシェア 操作ガイド">
+  <meta property="og:description" content="走行記録の始め方、走行履歴・地図・統計、バックアップ、ルートの共有、1年の振り返り。">
+  <meta property="og:image" content="https://biketeilen.web.app/guide/img/record-02.webp">
+  <link rel="canonical" href="https://biketeilen.web.app/guide/record.html">
+  <!-- ⚠️ assets-src/guide/build.py で書き出したファイル。手で直さない -->
+  <script src="/menu.js?v=9" defer></script>
+  <link rel="stylesheet" href="/site.css?v=6">
+  <link rel="stylesheet" href="/guide/guide.css?v=1">
+  <script defer src="/__/firebase/12.4.0/firebase-app-compat.js"></script>
+  <script defer src="/__/firebase/12.4.0/firebase-analytics-compat.js"></script>
+  <script defer src="/__/firebase/init.js"></script>
+  <script defer src="/analytics.js?v=2"></script>
+  <script defer src="/app-link.js?v=1"></script>
+  <script defer src="/guide/guide.js?v=1"></script>
+</head>
+<body class="ts-page">
+  <header class="ts-header">
+    <a class="ts-header__back" href="/guide/" aria-label="操作ガイドの一覧へ">‹</a>
+    <h1 class="ts-header__title">走った道を記録する</h1>
+  </header>
+
+  <main class="ts-main">
+    <p class="gd-crumb"><a href="/guide/">操作ガイド</a></p>
+    <p class="gd-lead">走った道を GPS で記録します。距離・時間・通った道路名・標高を自動で残し、あとから地図で見返せます。無料で回数の制限はありません。</p>
+    <div class="gd-meta"><span class="gd-tag gd-tag--free">無料</span></div>
+    <nav class="ts-card gd-toc" aria-label="このページの中身"><h2>このページの中身</h2><ol><li><a href="#start">記録を始める</a></li><li><a href="#history">走行履歴</a></li><li><a href="#backup">バックアップと共有</a></li><li><a href="#lookback">振り返る</a></li><li><a href="#h-cta">アプリを入れる</a></li></ol></nav>
+    <section class="gd-sec" data-video-section hidden aria-labelledby="h-videos"><h2 id="h-videos">動画で見る</h2><div class="gd-videos" data-videos="record"></div><p class="gd-video-note">再生を押すと YouTube の動画を読み込みます。</p></section>
+    <section class="gd-sec" id="start" aria-labelledby="h-start"><h2 id="h-start">記録を始める</h2><ol class="gd-steps"><li class="ts-card gd-step gd-step--wide"><div class="gd-step__body"><h3>記録タブの「+」、またはナビ中の「記録」</h3><ul><li>位置情報は「常に許可」にしてください（画面を消しても記録を続けるため）</li><li>初めてのときは、道路名を取るためのデータをダウンロードします</li><li>食事や休憩のあいだは一時停止できます</li><li>記録中はカメラボタンで写真を撮れます。撮った場所は走行ルートの地図にも残ります</li></ul><p>ナビと一緒に使えます。ナビを終えても記録は続きます。</p></div></li></ol></section><section class="gd-sec" id="history" aria-labelledby="h-history"><h2 id="h-history">走行履歴</h2><ol class="gd-steps"><li class="ts-card gd-step"><div class="gd-step__body"><h3>リスト・マップ・統計</h3><p>記録タブの上で、リスト・マップ・統計を切り替えます。リストはタイトルを付け直せます。</p></div><div class="gd-pair"><figure class="gd-shot"><img src="img/record-01.webp" width="780" height="568" loading="lazy" decoding="async" alt="走行履歴のリスト。10月19日の走行 40.89km 39分"></figure><figure class="gd-shot"><img src="img/record-02.webp" width="780" height="1695" loading="lazy" decoding="async" alt="統計。総走行距離・総走行時間・記録日数・平均距離/日・今月の統計"></figure></div></li><li class="ts-card gd-step gd-step--wide"><div class="gd-step__body"><h3>記録を止めたとき</h3><p>初めて走った県や、いちばん長く走った日などの節目には「おつかれさま」の1枚が出ます。</p></div></li></ol></section><section class="gd-sec" id="backup" aria-labelledby="h-backup"><h2 id="h-backup">バックアップと共有</h2><ol class="gd-steps"><li class="ts-card gd-step gd-step--wide"><div class="gd-step__body"><h3>クラウドに預ける・共有する</h3><p>左上の雲のボタンで、記録をクラウドに預けます（Plus）。機種を変えたときに戻せます。</p><p>記録したルートは共有できます。出発地のまわりは自動で切り取るので、家の場所は出ません。</p></div></li></ol></section><section class="gd-sec" id="lookback" aria-labelledby="h-lookback"><h2 id="h-lookback">振り返る</h2><ol class="gd-steps"><li class="ts-card gd-step gd-step--wide"><div class="gd-step__body"><h3>○年前の今日・ツーリングの1年</h3><p>前の年の同じ日に旅（投稿）があれば、記録タブでお知らせします。12月から1月までは、1年に走った距離や行った県をカードで振り返れます。</p></div></li></ol></section>
+    <nav class="gd-pager" aria-label="前後のページ"><a class="ts-card" href="michinoeki.html"><small>前へ</small>道の駅</a><a class="ts-card" href="achievements.html"><small>次へ</small>実績とバッジ</a></nav>
+
+    <section class="ts-card gd-cta" aria-labelledby="h-cta">
+      <h2 id="h-cta">次の週末の1本を、探しに。</h2>
+      <p>ツーリングスポットシェアは無料でダウンロードできます（iOS）。</p>
+      <div class="store-badges" data-placement="guide-record">
+        <a href="https://apps.apple.com/jp/app/id1466607921" target="_blank" rel="noopener">
+          <img src="https://developer.apple.com/app-store/marketing/guidelines/images/badge-download-on-the-app-store.svg" alt="App Store からダウンロード" width="120" height="40">
+        </a>
+      </div>
+    </section>
+    <p class="gd-foot-note">画面は開発中の版で撮ったもので、ストアの版と少し違うことがあります。「次の版から」の札は、次のアップデートで使えるようになる機能です。ナビは目安です。実際の交通規制・標識に従って走行してください。動画は YouTube（youtube-nocookie.com）から、再生を押したときだけ読み込みます。</p>
+  </main>
+
+  <footer class="ts-footer">
+    <nav aria-label="サイトの案内">
+      <a href="/about.html">アプリ紹介</a>
+      <a href="/features.html">機能ガイド</a>
+      <a href="/guide/">操作ガイド</a>
+      <a href="/support.html">サポート</a>
+      <a href="/privacypolicy/privacypolicy.html">プライバシーポリシー</a>
+      <a href="/termsofservice/termsofservice.html">利用規約</a>
+    </nav>
+    <div>© ツーリングスポットシェア（biketeilen）</div>
+  </footer>
+</body>
+</html>

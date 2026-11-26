@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+  <link rel="icon" href="/favicon.ico">
+  <title>ナビの設定とナビの声 | 操作ガイド | ツーリングスポットシェア</title>
+  <meta name="description" content="案内する距離、信号の数え方、画面の表示（3D・2D・矢印だけ）、電池・渋滞のお知らせ、ずんだもんなどのナビの声。">
+  <meta name="robots" content="index, follow">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="ナビの設定とナビの声 — ツーリングスポットシェア 操作ガイド">
+  <meta property="og:description" content="案内する距離、信号の数え方、画面の表示（3D・2D・矢印だけ）、電池・渋滞のお知らせ、ずんだもんなどのナビの声。">
+  <meta property="og:image" content="https://biketeilen.web.app/guide/img/navset-01.webp">
+  <link rel="canonical" href="https://biketeilen.web.app/guide/nav-settings.html">
+  <!-- ⚠️ assets-src/guide/build.py で書き出したファイル。手で直さない -->
+  <script src="/menu.js?v=9" defer></script>
+  <link rel="stylesheet" href="/site.css?v=6">
+  <link rel="stylesheet" href="/guide/guide.css?v=1">
+  <script defer src="/__/firebase/12.4.0/firebase-app-compat.js"></script>
+  <script defer src="/__/firebase/12.4.0/firebase-analytics-compat.js"></script>
+  <script defer src="/__/firebase/init.js"></script>
+  <script defer src="/analytics.js?v=2"></script>
+  <script defer src="/app-link.js?v=1"></script>
+  <script defer src="/guide/guide.js?v=1"></script>
+</head>
+<body class="ts-page">
+  <header class="ts-header">
+    <a class="ts-header__back" href="/guide/" aria-label="操作ガイドの一覧へ">‹</a>
+    <h1 class="ts-header__title">ナビの設定とナビの声</h1>
+  </header>
+
+  <main class="ts-main">
+    <p class="gd-crumb"><a href="/guide/">操作ガイド</a></p>
+    <p class="gd-lead">案内のタイミングや言い方、ナビの声は「ナビの設定」で変えられます。設定 →「ナビの設定」で開き、右上の「保存」で決まります。</p>
+    <div class="gd-meta"><span class="gd-tag gd-tag--free">無料</span></div>
+    <nav class="ts-card gd-toc" aria-label="このページの中身"><h2>このページの中身</h2><ol><li><a href="#screen">画面の表示とかんたん設定</a></li><li><a href="#distance">曲がる前の案内と数え方</a></li><li><a href="#alerts">お知らせ</a></li><li><a href="#voices">ナビの声</a></li><li><a href="#faq">よくある質問</a></li><li><a href="#h-cta">アプリを入れる</a></li></ol></nav>
+    <section class="gd-sec" data-video-section hidden aria-labelledby="h-videos"><h2 id="h-videos">動画で見る</h2><div class="gd-videos" data-videos="nav-settings"></div><p class="gd-video-note">再生を押すと YouTube の動画を読み込みます。</p></section>
+    <section class="gd-sec" id="screen" aria-labelledby="h-screen"><h2 id="h-screen">画面の表示とかんたん設定</h2><ol class="gd-steps"><li class="ts-card gd-step"><div class="gd-step__body"><h3>3D・2D・矢印だけ<span class="gd-tag gd-tag--next">次の版から</span></h3><p><span class="gd-key">1</span> ナビ画面を、傾けた地図（3D）・真上から（2D）・矢印だけ から選べます。選んだ画面は次のナビでも使います。ナビ画面の左上のボタンでも切り替えられます。</p><p><span class="gd-key">2</span> <b>かんたん設定</b> は案内のタイミングをまとめて決めます。早め（1000m / 300m / 100m）・標準・遅め。</p></div><figure class="gd-shot"><img src="img/navset-01.webp" width="780" height="1695" loading="lazy" decoding="async" alt="ナビの設定。画面の表示（3D・2D・矢印だけ）と、かんたん設定（早め・標準・遅め）"><span class="gd-pin" style="--x:9.0%;--y:21.1%" aria-hidden="true">1</span><span class="gd-pin" style="--x:4.5%;--y:40.3%" aria-hidden="true">2</span><span class="gd-ring" style="--x:50%;--y:22.8%;--w:82%;--h:3.5%" aria-hidden="true"></span><span class="gd-ring" style="--x:50%;--y:52.8%;--w:91%;--h:25%" aria-hidden="true"></span></figure></li></ol></section><section class="gd-sec" id="distance" aria-labelledby="h-distance"><h2 id="h-distance">曲がる前の案内と数え方</h2><ol class="gd-steps"><li class="ts-card gd-step"><div class="gd-step__body"><h3>距離と、信号の数え方</h3><p>遠めの予告・近めの予告・直前の案内の距離を、ひとつずつ変えられます（「なし」でその案内をやめます）。高速は 2.0km・1.0km・500m・200m で固定です。</p><p><span class="gd-key">1</span> <b>曲がり角の手前で数える</b> をオンにすると、直前の案内で「2つ目の信号を右です」のように数えます。<span class="gd-key">2</span> <b>距離の言い方</b> で 300・200・100・50m と刻んで言うこともできます。</p><p>まっすぐ長いときは、1km ごとなどに「あと○キロ」と知らせます。</p></div><figure class="gd-shot"><img src="img/navset-02.webp" width="780" height="1695" loading="lazy" decoding="async" alt="曲がり角の手前で案内する距離・直前の案内で数える・まっすぐ長いときの案内"><span class="gd-pin" style="--x:4.5%;--y:56.3%" aria-hidden="true">1</span><span class="gd-pin" style="--x:4.5%;--y:62.5%" aria-hidden="true">2</span><span class="gd-ring" style="--x:50%;--y:58.8%;--w:91%;--h:5%" aria-hidden="true"></span><span class="gd-ring" style="--x:50%;--y:66.3%;--w:91%;--h:7.5%" aria-hidden="true"></span></figure></li></ol></section><section class="gd-sec" id="alerts" aria-labelledby="h-alerts"><h2 id="h-alerts">お知らせ</h2><ol class="gd-steps"><li class="ts-card gd-step"><div class="gd-step__body"><h3>通信・電池と温度・渋滞</h3><ul><li><b>通信の断・復帰を知らせる</b> … 山の中で通信が切れた・戻ったとき（既定はオフ）</li><li><b>電池の残りと端末の温度を知らせる</b> <span class="gd-tag gd-tag--next">次の版から</span> … 充電していないときの 20%・10%・5%、端末が熱くなったとき</li><li><b>渋滞を見つけて知らせる</b> <span class="gd-tag gd-tag--next">次の版から</span> … 遅い進み方が5分ほど続いたら。「渋滞を避ける」で引き直すか、Google マップで続けるかを選べます</li></ul></div><figure class="gd-shot"><img src="img/navset-03.webp" width="780" height="1695" loading="lazy" decoding="async" alt="お知らせのスイッチ3つと、ナビの声の一覧"><span class="gd-pin" style="--x:4.5%;--y:47.5%" aria-hidden="true">1</span><span class="gd-pin" style="--x:4.5%;--y:62.9%" aria-hidden="true">2</span><span class="gd-ring" style="--x:50%;--y:50.2%;--w:91%;--h:5.4%" aria-hidden="true"></span><span class="gd-ring" style="--x:50%;--y:65.6%;--w:91%;--h:5.4%" aria-hidden="true"></span></figure></li></ol></section><section class="gd-sec" id="voices" aria-labelledby="h-voices"><h2 id="h-voices">ナビの声<span class="gd-tag gd-tag--plus">Plus</span></h2><ol class="gd-steps"><li class="ts-card gd-step"><div class="gd-step__body"><h3>ずんだもん・四国めたん など</h3><p>「ナビの声」で、iOS の声のほかに VOICEVOX の9人から選べます。▶ で試聴は誰でもできます。</p><p>選んだ声のデータを一度ダウンロードすると、声は端末の中で作るので、通信が無い山の中でも話します。消すときは左へずらします。</p><p class="gd-tip">キャラクターの声は Plus の機能です。</p></div><figure class="gd-shot"><img src="img/navset-03.webp" width="780" height="1695" loading="lazy" decoding="async" alt="ナビの声の一覧。iOS の声（標準）・ずんだもん（ダウンロード済み）・四国めたん"><span class="gd-ring" style="--x:50%;--y:90%;--w:91%;--h:19%" aria-hidden="true"></span></figure></li></ol></section><section class="gd-sec" id="faq" aria-labelledby="h-faq"><h2 id="h-faq">よくある質問</h2><div class="ts-card gd-faq"><details><summary>変えた設定が効きません</summary><p>右上の「保存」を押すと決まります。「キャンセル」で閉じると元のままです。</p></details></div></section>
+    <nav class="gd-pager" aria-label="前後のページ"><a class="ts-card" href="nav.html"><small>前へ</small>音声ナビ</a><a class="ts-card" href="roads.html"><small>次へ</small>おすすめ道路</a></nav>
+
+    <section class="ts-card gd-cta" aria-labelledby="h-cta">
+      <h2 id="h-cta">次の週末の1本を、探しに。</h2>
+      <p>ツーリングスポットシェアは無料でダウンロードできます（iOS）。</p>
+      <div class="store-badges" data-placement="guide-nav-settings">
+        <a href="https://apps.apple.com/jp/app/id1466607921" target="_blank" rel="noopener">
+          <img src="https://developer.apple.com/app-store/marketing/guidelines/images/badge-download-on-the-app-store.svg" alt="App Store からダウンロード" width="120" height="40">
+        </a>
+      </div>
+    </section>
+    <p class="gd-foot-note">画面は開発中の版で撮ったもので、ストアの版と少し違うことがあります。「次の版から」の札は、次のアップデートで使えるようになる機能です。ナビは目安です。実際の交通規制・標識に従って走行してください。動画は YouTube（youtube-nocookie.com）から、再生を押したときだけ読み込みます。</p>
+  </main>
+
+  <footer class="ts-footer">
+    <nav aria-label="サイトの案内">
+      <a href="/about.html">アプリ紹介</a>
+      <a href="/features.html">機能ガイド</a>
+      <a href="/guide/">操作ガイド</a>
+      <a href="/support.html">サポート</a>
+      <a href="/privacypolicy/privacypolicy.html">プライバシーポリシー</a>
+      <a href="/termsofservice/termsofservice.html">利用規約</a>
+    </nav>
+    <div>© ツーリングスポットシェア（biketeilen）</div>
+  </footer>
+</body>
+</html>

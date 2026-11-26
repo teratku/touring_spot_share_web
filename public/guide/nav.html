@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+  <link rel="icon" href="/favicon.ico">
+  <title>音声ナビで走る | 操作ガイド | ツーリングスポットシェア</title>
+  <meta name="description" content="ナビ画面の見かた、曲がる前の音声案内、外れたときの引き直し、ナビ中の道の駅・スポット・記録のボタン。">
+  <meta name="robots" content="index, follow">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="音声ナビで走る — ツーリングスポットシェア 操作ガイド">
+  <meta property="og:description" content="ナビ画面の見かた、曲がる前の音声案内、外れたときの引き直し、ナビ中の道の駅・スポット・記録のボタン。">
+  <meta property="og:image" content="https://biketeilen.web.app/guide/img/nav-01.webp">
+  <link rel="canonical" href="https://biketeilen.web.app/guide/nav.html">
+  <!-- ⚠️ assets-src/guide/build.py で書き出したファイル。手で直さない -->
+  <script src="/menu.js?v=9" defer></script>
+  <link rel="stylesheet" href="/site.css?v=6">
+  <link rel="stylesheet" href="/guide/guide.css?v=1">
+  <script defer src="/__/firebase/12.4.0/firebase-app-compat.js"></script>
+  <script defer src="/__/firebase/12.4.0/firebase-analytics-compat.js"></script>
+  <script defer src="/__/firebase/init.js"></script>
+  <script defer src="/analytics.js?v=2"></script>
+  <script defer src="/app-link.js?v=1"></script>
+  <script defer src="/guide/guide.js?v=1"></script>
+</head>
+<body class="ts-page">
+  <header class="ts-header">
+    <a class="ts-header__back" href="/guide/" aria-label="操作ガイドの一覧へ">‹</a>
+    <h1 class="ts-header__title">音声ナビで走る</h1>
+  </header>
+
+  <main class="ts-main">
+    <p class="gd-crumb"><a href="/guide/">操作ガイド</a></p>
+    <p class="gd-lead">ルートの候補で「このルートでナビ開始」を押すと、案内が始まります。曲がる前に声で知らせ、外れたらその場から引き直します。</p>
+    <div class="gd-meta"><span class="gd-tag gd-tag--free">無料</span><span class="gd-tag gd-tag--login">ログイン</span></div>
+    <nav class="ts-card gd-toc" aria-label="このページの中身"><h2>このページの中身</h2><ol><li><a href="#screen">ナビ画面の見かた</a></li><li><a href="#voice">声の案内</a></li><li><a href="#ride">走りながら</a></li><li><a href="#faq">よくある質問</a></li><li><a href="#h-cta">アプリを入れる</a></li></ol></nav>
+    <section class="gd-sec" data-video-section hidden aria-labelledby="h-videos"><h2 id="h-videos">動画で見る</h2><div class="gd-videos" data-videos="nav"></div><p class="gd-video-note">再生を押すと YouTube の動画を読み込みます。</p></section>
+    <section class="gd-sec" id="screen" aria-labelledby="h-screen"><h2 id="h-screen">ナビ画面の見かた</h2><ol class="gd-steps"><li class="ts-card gd-step"><div class="gd-step__body"><h3>画面の各部</h3><ul><li><span class="gd-key">1</span> 次に曲がる方向と、そこまでの距離・道の名前</li><li><span class="gd-key">2</span> その先の曲がり角</li><li><span class="gd-key">3</span> 走りながら使うボタン（道の駅・スポット・記録）</li><li><span class="gd-key">4</span> 着く時刻・残りの距離・かかる時間</li><li><span class="gd-key">5</span> 音・ナビの設定・ナビを終える</li></ul></div><figure class="gd-shot"><img src="img/nav-01.webp" width="780" height="1695" loading="lazy" decoding="async" alt="ナビ画面。49m先 119号線 日光街道を右折"><span class="gd-pin" style="--x:3%;--y:8.3%" aria-hidden="true">1</span><span class="gd-pin" style="--x:3%;--y:15.8%" aria-hidden="true">2</span><span class="gd-pin" style="--x:67.0%;--y:66.5%" aria-hidden="true">3</span><span class="gd-pin" style="--x:3%;--y:86.0%" aria-hidden="true">4</span><span class="gd-pin" style="--x:68.0%;--y:91.5%" aria-hidden="true">5</span><span class="gd-ring" style="--x:50%;--y:11.8%;--w:96%;--h:7%" aria-hidden="true"></span><span class="gd-ring" style="--x:22%;--y:17.3%;--w:40%;--h:3%" aria-hidden="true"></span><span class="gd-ring" style="--x:82%;--y:75.5%;--w:30%;--h:18%" aria-hidden="true"></span><span class="gd-ring" style="--x:27%;--y:88.5%;--w:48%;--h:5%" aria-hidden="true"></span><span class="gd-ring" style="--x:83%;--y:94%;--w:30%;--h:5%" aria-hidden="true"></span></figure></li><li class="ts-card gd-step"><div class="gd-step__body"><h3>地図の向きと表示</h3><p>交差点の手前では、地図を傾けて先を見やすくします。左上のボタンで <b>3D・2D・矢印だけ</b> を切り替えられます<span class="gd-tag gd-tag--next">次の版から</span>（<a href="nav-settings.html#screen">ナビの設定</a>）。</p></div><figure class="gd-shot"><img src="img/nav-02.webp" width="780" height="1695" loading="lazy" decoding="async" alt="ナビ画面。1.4km先 120号線を左折"></figure></li></ol></section><section class="gd-sec" id="voice" aria-labelledby="h-voice"><h2 id="h-voice">声の案内</h2><p>曲がる前に、遠めの予告・近めの予告・直前の3回知らせます。</p><ol class="gd-steps"><li class="ts-card gd-step gd-step--wide"><div class="gd-step__body"><h3>こんなふうに言います</h3><ul><li>「700メートル先、右折です」</li><li>「300メートル先、右折です」</li><li>「100メートル先、信号を右です」「2つ目の信号を右です」</li></ul><p>高速では JCT・IC の分岐や出口を 2km・1km・500m・200m 手前で。通るおすすめ道路に入るとき・終わるときにも知らせます。</p><p>距離や数え方、ナビの声（ずんだもん など）は <a href="nav-settings.html">ナビの設定</a> で変えられます。</p></div></li></ol></section><section class="gd-sec" id="ride" aria-labelledby="h-ride"><h2 id="h-ride">走りながら</h2><ol class="gd-steps"><li class="ts-card gd-step gd-step--wide"><div class="gd-step__body"><h3>外れたら自動で引き直し</h3><p>ルートを外れると、その場から新しいルートを引き直し「新しいルートで案内します」と知らせます。ロック画面と Dynamic Island にも次の曲がり角を出します。</p></div></li><li class="ts-card gd-step gd-step--wide"><div class="gd-step__body"><h3>道の駅・スポット・記録</h3><ul><li><b>道の駅</b> … 走っている道の先にある道の駅を出し、選ぶとその場で立ち寄り先に入れます</li><li><b>スポット</b> … 撮った写真をその場でスポットにします（<a href="spot-post.html">スポット投稿</a>）</li><li><b>記録</b> … 走った道を残します。ナビを終えても記録は続きます（<a href="record.html">走行記録</a>）</li></ul><p>高速では次の SA/PA までの距離を出し、寄れる SA/PA を立ち寄り先に入れられます。</p></div></li><li class="ts-card gd-step gd-step--wide"><div class="gd-step__body"><h3>電池・温度・渋滞のお知らせ<span class="gd-tag gd-tag--next">次の版から</span></h3><p>電池が 20%・10%・5% になったとき、端末が熱くなったときに声と画面で知らせます。予定よりずっと遅い進み方が続くと渋滞として知らせ、「渋滞を避ける」で引き直せます。どれも <a href="nav-settings.html#alerts">ナビの設定</a> で止められます。</p></div></li></ol></section><section class="gd-sec" id="faq" aria-labelledby="h-faq"><h2 id="h-faq">よくある質問</h2><div class="ts-card gd-faq"><details><summary>画面を消しても案内しますか</summary><p>はい。画面を消しても、ほかのアプリを開いても声で案内します。位置情報は「常に許可」にしてください。</p></details><details><summary>ナビを終えるには</summary><p>右下の × を押します。記録をしているときは、記録は続きます。</p></details></div></section>
+    <nav class="gd-pager" aria-label="前後のページ"><a class="ts-card" href="fun-mode.html"><small>前へ</small>距離ガバモード</a><a class="ts-card" href="nav-settings.html"><small>次へ</small>ナビの設定と声</a></nav>
+
+    <section class="ts-card gd-cta" aria-labelledby="h-cta">
+      <h2 id="h-cta">次の週末の1本を、探しに。</h2>
+      <p>ツーリングスポットシェアは無料でダウンロードできます（iOS）。</p>
+      <div class="store-badges" data-placement="guide-nav">
+        <a href="https://apps.apple.com/jp/app/id1466607921" target="_blank" rel="noopener">
+          <img src="https://developer.apple.com/app-store/marketing/guidelines/images/badge-download-on-the-app-store.svg" alt="App Store からダウンロード" width="120" height="40">
+        </a>
+      </div>
+    </section>
+    <p class="gd-foot-note">画面は開発中の版で撮ったもので、ストアの版と少し違うことがあります。「次の版から」の札は、次のアップデートで使えるようになる機能です。ナビは目安です。実際の交通規制・標識に従って走行してください。動画は YouTube（youtube-nocookie.com）から、再生を押したときだけ読み込みます。</p>
+  </main>
+
+  <footer class="ts-footer">
+    <nav aria-label="サイトの案内">
+      <a href="/about.html">アプリ紹介</a>
+      <a href="/features.html">機能ガイド</a>
+      <a href="/guide/">操作ガイド</a>
+      <a href="/support.html">サポート</a>
+      <a href="/privacypolicy/privacypolicy.html">プライバシーポリシー</a>
+      <a href="/termsofservice/termsofservice.html">利用規約</a>
+    </nav>
+    <div>© ツーリングスポットシェア（biketeilen）</div>
+  </footer>
+</body>
+</html>

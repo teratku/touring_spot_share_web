@@ -1,0 +1,147 @@
+/*
+ * guide.css — 操作ガイド（/guide/）だけの見た目。色は site.css の --ts-* を使う。
+ *
+ * 利用者の要望（2026-11-27）「各機能を web で画像付きで詳しく操作方法などのページを作成して、
+ * youtube と連携、またアプリでも表示できるようにしたい」。
+ * ⚠️ 1年キャッシュ（firebase.json）。変えたら /guide/ の全ページの guide.css?v= を上げる
+ */
+
+.gd-crumb { margin: 0 0 12px; font-size: 13px; }
+.gd-crumb a { text-decoration: none; }
+.gd-crumb a::before { content: "‹ "; }
+
+.gd-lead { margin: 4px 0 18px; font-size: 15px; line-height: 1.8; max-width: 40em; color: var(--ts-text); text-wrap: pretty; }
+.gd-meta { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 18px; }
+
+/* 札（features.html と同じ見た目。そちらの .fg-tag を写した） */
+.gd-tag { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700; line-height: 1.5; white-space: nowrap; }
+.gd-tag--free { background: rgba(0, 168, 198, .12); color: var(--ts-teal-ink); }
+.gd-tag--plus { background: var(--ts-gradient); color: #fff; }
+.gd-tag--login { box-shadow: inset 0 0 0 1px var(--ts-line); color: var(--ts-text-2); }
+.gd-tag--web { box-shadow: inset 0 0 0 1px var(--ts-teal); color: var(--ts-teal-ink); }
+.gd-tag--next { background: var(--ts-text); color: var(--ts-surface); }
+/* 次の版が出たら guide.js の NEXT_RELEASED を true にする → 札が消える */
+html.gd-next-released .gd-tag--next { display: none; }
+
+/* このページの中身（目次） */
+.gd-toc { margin: 0 0 24px; padding: 14px 18px; }
+.gd-toc h2 { margin: 0 0 6px; font-size: 13px; letter-spacing: .04em; color: var(--ts-text-2); }
+.gd-toc ol { margin: 0; padding-left: 1.4em; display: grid; gap: 4px; font-size: 14.5px; }
+.gd-toc a { text-decoration: none; }
+
+/* 段 */
+.gd-sec { margin-top: 36px; scroll-margin-top: 16px; }
+.gd-sec > h2 { margin: 0 0 6px; font-size: 21px; line-height: 1.4; text-wrap: balance; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.gd-sec > p { margin: 0 0 14px; font-size: 14.5px; line-height: 1.8; max-width: 42em; }
+
+/* 手順: 画面の写真と文を横に（狭い画面では文→写真の縦） */
+.gd-steps { list-style: none; margin: 0; padding: 0; counter-reset: gd-step; display: grid; gap: 16px; }
+.gd-step { counter-increment: gd-step; display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 20px; align-items: start; padding: 18px; }
+.gd-step__body h3 { margin: 0 0 8px; font-size: 16.5px; line-height: 1.45; display: flex; gap: 10px; align-items: baseline; text-wrap: balance; }
+.gd-step__body h3::before {
+  content: counter(gd-step); flex: none; display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%;
+  background: var(--ts-gradient); color: #fff; font-size: 13.5px; font-weight: 700; transform: translateY(-1px);
+}
+.gd-step__body p, .gd-step__body li { font-size: 14.5px; line-height: 1.8; }
+.gd-step__body p { margin: 0 0 8px; }
+.gd-step__body ul { margin: 0 0 8px; padding-left: 1.2em; }
+.gd-step__body b { font-weight: 700; }
+.gd-step--wide { grid-template-columns: 1fr; }
+
+/* 画面の写真。番号の印（.gd-pin）は写真の上に % で置く（撮り直しても印の位置だけ直せばよい） */
+.gd-shot { position: relative; margin: 0; justify-self: center; width: 100%; max-width: 260px; }
+.gd-shot img { display: block; width: 100%; height: auto; border-radius: 22px; box-shadow: 0 0 0 1px var(--ts-line), var(--ts-shadow); background: var(--ts-surface-2); }
+.gd-shot figcaption { margin-top: 6px; font-size: 12px; color: var(--ts-text-2); text-align: center; }
+.gd-pin {
+  position: absolute; left: var(--x); top: var(--y); transform: translate(-50%, -50%);
+  display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%;
+  background: #FF7A00; color: #fff; font-size: 12.5px; font-weight: 800; line-height: 1;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, .9), 0 2px 6px rgba(0, 0, 0, .35);
+}
+.gd-ring {
+  position: absolute; left: var(--x); top: var(--y); width: var(--w); height: var(--h); transform: translate(-50%, -50%);
+  border: 3px solid #FF7A00; border-radius: 12px; box-shadow: 0 0 0 2px rgba(255, 255, 255, .8); pointer-events: none;
+}
+.gd-key { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 4px; border-radius: 50%; box-sizing: border-box;
+  background: #FF7A00; color: #fff; font-size: 11.5px; font-weight: 800; vertical-align: 1px; }
+
+/* 2枚並べ */
+.gd-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; justify-self: center; width: 100%; max-width: 420px; }
+.gd-step:has(.gd-pair) { grid-template-columns: minmax(0, 1fr) 420px; }
+
+/* ひとこと・注意 */
+.gd-tip, .gd-note { margin: 10px 0 0; padding: 10px 14px; border-radius: var(--ts-radius-s); font-size: 13.5px; line-height: 1.7; }
+.gd-tip { background: rgba(0, 168, 198, .09); }
+.gd-tip::before { content: "ヒント"; display: block; font-size: 11.5px; font-weight: 700; letter-spacing: .06em; color: var(--ts-teal-ink); }
+.gd-note { background: rgba(255, 122, 0, .1); }
+.gd-note::before { content: "注意"; display: block; font-size: 11.5px; font-weight: 700; letter-spacing: .06em; color: #B85400; }
+
+/* 用語の表（札・色の意味など） */
+.gd-legend { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; font-size: 14px; line-height: 1.6; }
+.gd-legend dt { font-weight: 700; }
+.gd-legend dd { margin: 0; }
+.gd-swatch { display: inline-block; width: 22px; height: 6px; border-radius: 3px; vertical-align: middle; margin-right: 6px; }
+
+/* よくある質問 */
+.gd-faq details { padding: 12px 16px; border-bottom: 1px solid var(--ts-line); }
+.gd-faq details:last-child { border-bottom: none; }
+.gd-faq summary { cursor: pointer; font-weight: 600; font-size: 14.5px; line-height: 1.6; }
+.gd-faq details p { margin: 8px 0 0; font-size: 14px; line-height: 1.8; }
+.gd-faq { padding: 4px 0; }
+
+/* 動画（YouTube）。押すまで YouTube を読み込まない */
+.gd-videos { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-start; }
+.gd-video { margin: 0; flex: 1 1 320px; max-width: 560px; }
+.gd-video--short { flex: 0 1 200px; max-width: 220px; }
+.gd-video__frame { position: relative; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; background: #000; }
+.gd-video--short .gd-video__frame { aspect-ratio: 9 / 16; }
+.gd-video__frame iframe, .gd-video__play { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.gd-video__play { padding: 0; cursor: pointer; background: #000; }
+.gd-video__play img { width: 100%; height: 100%; object-fit: cover; opacity: .92; }
+.gd-video__play::after {
+  content: ""; position: absolute; left: 50%; top: 50%; width: 64px; height: 44px; transform: translate(-50%, -50%);
+  border-radius: 12px; background: rgba(0, 0, 0, .72) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23fff' d='M8 5v14l11-7z'/%3E%3C/svg%3E") center / 26px no-repeat;
+}
+.gd-video__play:hover::after, .gd-video__play:focus-visible::after { background-color: #E62117; }
+.gd-video__play:focus-visible { outline: 3px solid var(--ts-teal); outline-offset: 2px; }
+.gd-video figcaption { margin-top: 6px; font-size: 13px; line-height: 1.5; }
+.gd-video figcaption a { text-decoration: none; }
+.gd-video-note { margin: 8px 0 0; font-size: 12px; color: var(--ts-text-2); }
+
+/* 一覧（index.html） */
+.gd-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.gd-card { display: flex; gap: 14px; align-items: flex-start; padding: 16px; text-decoration: none; color: var(--ts-text); }
+.gd-card:hover h3 { color: var(--ts-teal-ink); }
+.gd-card:focus-visible { outline: 3px solid var(--ts-teal); outline-offset: 2px; }
+.gd-card img { flex: none; width: 64px; height: auto; border-radius: 10px; box-shadow: 0 0 0 1px var(--ts-line); }
+.gd-card h3 { margin: 0 0 4px; font-size: 15.5px; line-height: 1.4; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.gd-card p { margin: 0; font-size: 13px; line-height: 1.6; color: var(--ts-text-2); }
+.gd-group { margin-top: 28px; }
+.gd-group > h2 { margin: 0 0 10px; font-size: 18px; }
+/* 次の版の機能だけのページは、出るまで一覧に出さない */
+html:not(.gd-next-released) [data-next-only] { display: none !important; }
+
+/* 前後のページ・関連 */
+.gd-pager { display: flex; justify-content: space-between; gap: 12px; margin-top: 36px; flex-wrap: wrap; }
+.gd-pager a { flex: 1 1 200px; padding: 14px 16px; text-decoration: none; }
+.gd-pager small { display: block; color: var(--ts-text-2); font-size: 12px; }
+.gd-pager a:last-child { text-align: right; }
+
+.gd-cta { margin-top: 36px; text-align: center; padding: 24px 16px; }
+.gd-cta h2 { margin: 0 0 6px; font-size: 18px; }
+.gd-cta p { margin: 0 0 14px; color: var(--ts-text-2); font-size: 14px; }
+.gd-cta img { height: 46px; width: auto; }
+/* アプリの中（?from=app）では App Store の案内を出さない */
+html.gd-in-app .gd-cta, html.gd-in-app .gd-store { display: none !important; }
+
+.gd-foot-note { margin-top: 18px; font-size: 12.5px; color: var(--ts-text-2); }
+
+@media (max-width: 720px) {
+  .gd-step, .gd-step:has(.gd-pair) { grid-template-columns: 1fr; padding: 16px; }
+  .gd-shot { max-width: 240px; }
+  .gd-pair { max-width: 100%; }
+  .gd-video--short { flex-basis: 160px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .gd-card, .gd-pager a { transition: box-shadow .15s ease; }
+}

@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+  <link rel="icon" href="/favicon.ico">
+  <title>おすすめ道路を探す | 操作ガイド | ツーリングスポットシェア</title>
+  <meta name="description" content="峠・ワインディング・海沿いのおすすめ道路を範囲と札で探す、道の詳細、冬季閉鎖、走行済み、お気に入り、あなた向け。">
+  <meta name="robots" content="index, follow">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="おすすめ道路を探す — ツーリングスポットシェア 操作ガイド">
+  <meta property="og:description" content="峠・ワインディング・海沿いのおすすめ道路を範囲と札で探す、道の詳細、冬季閉鎖、走行済み、お気に入り、あなた向け。">
+  <meta property="og:image" content="https://biketeilen.web.app/guide/img/roads-01.webp">
+  <link rel="canonical" href="https://biketeilen.web.app/guide/roads.html">
+  <!-- ⚠️ assets-src/guide/build.py で書き出したファイル。手で直さない -->
+  <script src="/menu.js?v=9" defer></script>
+  <link rel="stylesheet" href="/site.css?v=6">
+  <link rel="stylesheet" href="/guide/guide.css?v=1">
+  <script defer src="/__/firebase/12.4.0/firebase-app-compat.js"></script>
+  <script defer src="/__/firebase/12.4.0/firebase-analytics-compat.js"></script>
+  <script defer src="/__/firebase/init.js"></script>
+  <script defer src="/analytics.js?v=2"></script>
+  <script defer src="/app-link.js?v=1"></script>
+  <script defer src="/guide/guide.js?v=1"></script>
+</head>
+<body class="ts-page">
+  <header class="ts-header">
+    <a class="ts-header__back" href="/guide/" aria-label="操作ガイドの一覧へ">‹</a>
+    <h1 class="ts-header__title">おすすめ道路を探す</h1>
+  </header>
+
+  <main class="ts-main">
+    <p class="gd-crumb"><a href="/guide/">操作ガイド</a></p>
+    <p class="gd-lead">走って気持ちのよい道を、曲がり具合や長さから選んで並べています。見つけたら、そのままその道を走るルートを作れます。</p>
+    <div class="gd-meta"><span class="gd-tag gd-tag--free">無料</span><span class="gd-tag gd-tag--login">ログイン</span><span class="gd-tag gd-tag--web">Web</span></div>
+    <nav class="ts-card gd-toc" aria-label="このページの中身"><h2>このページの中身</h2><ol><li><a href="#list">一覧で探す</a></li><li><a href="#detail">道の詳細</a></li><li><a href="#winter">冬季閉鎖</a></li><li><a href="#web">Web でも見られます</a></li><li><a href="#h-cta">アプリを入れる</a></li></ol></nav>
+    <section class="gd-sec" data-video-section hidden aria-labelledby="h-videos"><h2 id="h-videos">動画で見る</h2><div class="gd-videos" data-videos="roads"></div><p class="gd-video-note">再生を押すと YouTube の動画を読み込みます。</p></section>
+    <section class="gd-sec" id="list" aria-labelledby="h-list"><h2 id="h-list">一覧で探す</h2><ol class="gd-steps"><li class="ts-card gd-step"><div class="gd-step__body"><h3>発見タブ →「おすすめ道路」</h3><ul><li><span class="gd-key">1</span> <b>探索範囲</b> … 現在地から 30・50・100km、または全国</li><li><span class="gd-key">2</span> <b>札で絞る</b> … 絶景・ワインディング・快走・林道ぎみ、国道・県道 など</li><li><span class="gd-key">3</span> <b>冬季閉鎖</b>　<span class="gd-key">4</span> <b>地図で見る</b></li></ul><p>◆ の数は曲がり具合（ワインディング度）、「全長」は道の長さです。</p><p class="gd-tip">無料は範囲の上位3本、Plus は範囲の道をすべて出します。</p></div><figure class="gd-shot"><img src="img/roads-01.webp" width="780" height="1695" loading="lazy" decoding="async" alt="おすすめ道路の一覧。探索範囲 50km、札の絞り込み、仁科峠宇久須線など"><span class="gd-pin" style="--x:19.0%;--y:19.4%" aria-hidden="true">1</span><span class="gd-pin" style="--x:3%;--y:23.2%" aria-hidden="true">2</span><span class="gd-pin" style="--x:74.0%;--y:9.2%" aria-hidden="true">3</span><span class="gd-pin" style="--x:87.0%;--y:9.2%" aria-hidden="true">4</span><span class="gd-ring" style="--x:54%;--y:21.2%;--w:70%;--h:3.5%" aria-hidden="true"></span><span class="gd-ring" style="--x:50%;--y:25%;--w:97%;--h:3.5%" aria-hidden="true"></span><span class="gd-ring" style="--x:77%;--y:10.9%;--w:6%;--h:3.5%" aria-hidden="true"></span><span class="gd-ring" style="--x:90%;--y:10.9%;--w:6%;--h:3.5%" aria-hidden="true"></span></figure></li><li class="ts-card gd-step"><div class="gd-step__body"><h3>あなた向け</h3><p>上の「あなた向け」では、これまでに選んだ道と似た道を先に並べます（「選んだ道と同じ『ワインディング』」）。</p></div><figure class="gd-shot"><img src="img/roads-04.webp" width="780" height="993" loading="lazy" decoding="async" alt="あなた向けの一覧。各道に「選んだ道と同じ『ワインディング』」の理由"></figure></li></ol></section><section class="gd-sec" id="detail" aria-labelledby="h-detail"><h2 id="h-detail">道の詳細</h2><ol class="gd-steps"><li class="ts-card gd-step"><div class="gd-step__body"><h3>詳細で分かること</h3><ul><li>曲がり具合・全長・札</li><li><span class="gd-key">1</span> 走ったかどうか（走行記録とナビで走った形から自動で判定。<span class="gd-key">2</span>「走ったことにする」で手でも付けられます）</li><li><span class="gd-key">3</span> いまのバイクで走れるか</li><li>近くの投稿の数</li></ul><p><span class="gd-key">4</span><b>この道を走るルートを作る</b> で、その道を通るルートの作成画面に進みます。右上の <span class="gd-key">5</span>☆ でお気に入りにすると、ルートを作るときにその道を優先します。</p></div><figure class="gd-shot"><img src="img/roads-02.webp" width="780" height="1695" loading="lazy" decoding="async" alt="沼津土肥線の詳細。曲がり540/km、30km、絶景・ワインディング、まだ走っていません、251cc以上で走れます"><span class="gd-pin" style="--x:3%;--y:71.6%" aria-hidden="true">1</span><span class="gd-pin" style="--x:70.0%;--y:71.8%" aria-hidden="true">2</span><span class="gd-pin" style="--x:3%;--y:76.0%" aria-hidden="true">3</span><span class="gd-pin" style="--x:4.0%;--y:84.9%" aria-hidden="true">4</span><span class="gd-pin" style="--x:85.5%;--y:8.7%" aria-hidden="true">5</span><span class="gd-ring" style="--x:22%;--y:73.6%;--w:38%;--h:4%" aria-hidden="true"></span><span class="gd-ring" style="--x:83%;--y:73.4%;--w:26%;--h:3.2%" aria-hidden="true"></span><span class="gd-ring" style="--x:19%;--y:77.2%;--w:32%;--h:2.5%" aria-hidden="true"></span><span class="gd-ring" style="--x:50%;--y:87.4%;--w:92%;--h:5%" aria-hidden="true"></span><span class="gd-ring" style="--x:90.5%;--y:10.9%;--w:10%;--h:4.5%" aria-hidden="true"></span></figure></li></ol></section><section class="gd-sec" id="winter" aria-labelledby="h-winter"><h2 id="h-winter">冬季閉鎖</h2><p>スカイラインや峠道の冬季閉鎖を、県ごとに「閉鎖中」「まもなく閉鎖」で出します。行ってから閉まっていた、を減らせます。</p><ol class="gd-steps"><li class="ts-card gd-step"><div class="gd-step__body"><h3>一覧の右上の雪のボタン</h3><p>都道府県を選ぶと、閉鎖の期間と「あと○日で開通」「あと○日で閉鎖」が分かります。</p><p class="gd-note">登録済みの冬季閉鎖だけです（すべてではありません）。開通日・閉鎖日は年や雪で変わるので、道路管理者の発表で確かめてください。</p></div><figure class="gd-shot"><img src="img/roads-03.webp" width="780" height="1695" loading="lazy" decoding="async" alt="長野県の冬季閉鎖。鹿教湯別所上田線など閉鎖中4本と、まもなく閉鎖の田沢中挾線"></figure></li></ol></section><section class="gd-sec" id="web" aria-labelledby="h-web"><h2 id="h-web">Web でも見られます</h2><p>おすすめ道路と冬季閉鎖は、パソコンのブラウザからも見られます。</p><p><a href="/roads.html">おすすめ道路（Web）</a>・<a href="/winter-closures.html">冬季閉鎖（Web）</a></p></section>
+    <nav class="gd-pager" aria-label="前後のページ"><a class="ts-card" href="nav-settings.html"><small>前へ</small>ナビの設定と声</a><a class="ts-card" href="small-bike.html"><small>次へ</small>125cc・原付で走る</a></nav>
+
+    <section class="ts-card gd-cta" aria-labelledby="h-cta">
+      <h2 id="h-cta">次の週末の1本を、探しに。</h2>
+      <p>ツーリングスポットシェアは無料でダウンロードできます（iOS）。</p>
+      <div class="store-badges" data-placement="guide-roads">
+        <a href="https://apps.apple.com/jp/app/id1466607921" target="_blank" rel="noopener">
+          <img src="https://developer.apple.com/app-store/marketing/guidelines/images/badge-download-on-the-app-store.svg" alt="App Store からダウンロード" width="120" height="40">
+        </a>
+      </div>
+    </section>
+    <p class="gd-foot-note">画面は開発中の版で撮ったもので、ストアの版と少し違うことがあります。「次の版から」の札は、次のアップデートで使えるようになる機能です。ナビは目安です。実際の交通規制・標識に従って走行してください。動画は YouTube（youtube-nocookie.com）から、再生を押したときだけ読み込みます。</p>
+  </main>
+
+  <footer class="ts-footer">
+    <nav aria-label="サイトの案内">
+      <a href="/about.html">アプリ紹介</a>
+      <a href="/features.html">機能ガイド</a>
+      <a href="/guide/">操作ガイド</a>
+      <a href="/support.html">サポート</a>
+      <a href="/privacypolicy/privacypolicy.html">プライバシーポリシー</a>
+      <a href="/termsofservice/termsofservice.html">利用規約</a>
+    </nav>
+    <div>© ツーリングスポットシェア（biketeilen）</div>
+  </footer>
+</body>
+</html>
