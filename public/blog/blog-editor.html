@@ -458,6 +458,34 @@
         background: #999999;
       }
 
+      /* 予約投稿（2026-11-28） */
+      .status-btn.scheduled.active {
+        border-color: #F08C00;
+        background: #F08C00;
+      }
+
+      .schedule-row {
+        margin-top: 12pt;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8pt 12pt;
+      }
+
+      .schedule-row input[type="datetime-local"] {
+        padding: 10pt 12pt;
+        border: 2px solid #E0E0E0;
+        border-radius: 12pt;
+        font-size: 15pt;
+        background: white;
+        color: inherit;
+      }
+
+      .schedule-hint {
+        font-size: 13pt;
+        color: #666666;
+      }
+
       /* ========== Markdownツールバー ========== */
       .toolbar {
         display: flex;
@@ -1353,6 +1381,22 @@
           background: #8E8E93;
         }
 
+        .status-btn.scheduled.active {
+          border-color: #FF9F0A;
+          background: #FF9F0A;
+          color: #1C1C1E;
+        }
+
+        .schedule-row input[type="datetime-local"] {
+          background: #1C1C1E;
+          border-color: #48484A;
+          color: #F2F2F7;
+        }
+
+        .schedule-hint {
+          color: #AEAEB2;
+        }
+
         .menu-content {
           background: #2C2C2E;
         }
@@ -1557,8 +1601,8 @@
               <span class="header-btn-text">下書き保存</span>
             </button>
             <button class="header-btn primary" @click="publishBlog" :disabled="isSaving">
-              <span>🚀</span>
-              <span class="header-btn-text">{{ isEditMode && blogPost.status === 'published' ? '更新' : '公開' }}</span>
+              <span>{{ blogPost.status === 'scheduled' ? '⏰' : '🚀' }}</span>
+              <span class="header-btn-text">{{ blogPost.status === 'scheduled' ? '予約' : (isEditMode && blogPost.status === 'published' ? '更新' : '公開') }}</span>
             </button>
             <button v-if="isEditMode" class="header-btn danger" @click="deleteBlogPost" :disabled="isSaving">
               <span>🗑️</span>
@@ -1701,6 +1745,18 @@
               >
                 🌐 公開
               </button>
+              <button 
+                class="status-btn scheduled"
+                :class="{ active: blogPost.status === 'scheduled' }"
+                @click="startSchedule"
+              >
+                ⏰ 予約
+              </button>
+            </div>
+            <!-- 予約投稿: この日時（日本時間）になったら関数 publishScheduledBlogs が公開にする（10分ごと） -->
+            <div v-if="blogPost.status === 'scheduled'" class="schedule-row">
+              <input type="datetime-local" v-model="publishAtLocal" :min="minPublishAtLocal" step="300">
+              <span class="schedule-hint">この日時から10分以内に公開されます。上の「⏰ 予約」で保存</span>
             </div>
           </div>
         </div>
@@ -2024,6 +2080,7 @@
                   thumbnailUrl: '',
                   status: 'draft'
                 },
+                publishAtLocal: '',   // 予約投稿の公開日時（datetime-local の文字列・端末の時刻）
                 thumbnailPreview: '',
                 tagInput: '',
                 showSpotModal: false,
@@ -2055,6 +2112,10 @@
               };
             },
             computed: {
+              // 予約の日時は今より後だけ選べる
+              minPublishAtLocal() {
+                return this.toLocalInput(new Date());
+              },
               filteredSpots() {
                 if (!this.spotSearchQuery) return this.spots;
                 const query = this.spotSearchQuery.toLowerCase();
@@ -2275,6 +2336,8 @@
                             thumbnailUrl: data.thumbnailUrl || '',
                             status: data.status || 'draft'
                         };
+                        this.publishAtLocal = data.publishAt && data.publishAt.toDate
+                            ? this.toLocalInput(data.publishAt.toDate()) : '';
                         
                         console.log('ブログ読み込み成功:', this.blogId);
                         console.log('読み込んだデータ:', this.blogPost);
@@ -2808,12 +2871,51 @@
                 await this.saveBlogPost('draft');
               },
               async publishBlog() {
+                if (this.blogPost.status === 'scheduled') {
+                  await this.scheduleBlog();
+                  return;
+                }
                 if (!confirm(this.isEditMode && this.blogPost.status === 'published' 
                   ? 'ブログを更新して公開しますか？' 
                   : 'ブログを公開しますか？')) {
                   return;
                 }
                 await this.saveBlogPost('published');
+              },
+              // ===== 予約投稿（2026-11-28 利用者「ブログの予約投稿できる機能を追加したい」）=====
+              // status: 'scheduled' と publishAt を書いておくと、関数 publishScheduledBlogs が
+              // 10分ごとに見て、時刻が来たものを published にする（createdAt は publishAt にそろえる）
+              toLocalInput(d) {
+                const z = (n) => String(n).padStart(2, '0');
+                return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`;
+              },
+              startSchedule() {
+                this.blogPost.status = 'scheduled';
+                if (!this.publishAtLocal) {
+                  // 既定は明日の 20:00
+                  const d = new Date();
+                  d.setDate(d.getDate() + 1);
+                  d.setHours(20, 0, 0, 0);
+                  this.publishAtLocal = this.toLocalInput(d);
+                }
+              },
+              formatPublishAt(d) {
+                return d.toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit' });
+              },
+              async scheduleBlog() {
+                const at = this.publishAtLocal ? new Date(this.publishAtLocal) : null;
+                if (!at || isNaN(at.getTime())) {
+                  this.showToast('公開する日時を入れてください', 'error');
+                  return;
+                }
+                if (at.getTime() < Date.now() + 60 * 1000) {
+                  this.showToast('公開する日時は今より後にしてください', 'error');
+                  return;
+                }
+                if (!confirm(`${this.formatPublishAt(at)} に公開を予約しますか？`)) {
+                  return;
+                }
+                await this.saveBlogPost('scheduled');
               },
               // ブログ保存（共通処理）
               async saveBlogPost(status) {
@@ -2852,6 +2954,12 @@
                       status: status, // 引数で受け取ったステータスを設定
                       updatedAt: firebase.firestore.FieldValue.serverTimestamp()
                     };
+                    if (status === 'scheduled') {
+                      blogData.publishAt = firebase.firestore.Timestamp.fromDate(new Date(this.publishAtLocal));
+                    } else if (this.isEditMode && this.blogId) {
+                      // 予約をやめて下書き・公開にしたときは予約の日時を消す
+                      blogData.publishAt = firebase.firestore.FieldValue.delete();
+                    }
 
                     if (this.isEditMode && this.blogId) {
                       // 更新
@@ -2859,7 +2967,9 @@
                       console.log('ブログ更新成功:', this.blogId);
                       this.blogPost.status = status; // ローカルのステータスも更新
                       this.showToast(
-                        status === 'published' ? 'ブログを公開しました' : '下書きを保存しました', 
+                        status === 'published' ? 'ブログを公開しました'
+                          : status === 'scheduled' ? `${this.formatPublishAt(new Date(this.publishAtLocal))} に公開を予約しました`
+                          : '下書きを保存しました', 
                         'success'
                       );
                     } else {
@@ -2878,7 +2988,9 @@
                       
                       console.log('ブログ作成成功:', docRef.id);
                       this.showToast(
-                        status === 'published' ? 'ブログを公開しました' : '下書きを保存しました', 
+                        status === 'published' ? 'ブログを公開しました'
+                          : status === 'scheduled' ? `${this.formatPublishAt(new Date(this.publishAtLocal))} に公開を予約しました`
+                          : '下書きを保存しました', 
                         'success'
                       );
                     }
@@ -2900,7 +3012,7 @@
               // ブログ削除（下書き/公開済み問わず、編集中の記事を完全に削除）
               async deleteBlogPost() {
                 if (!this.blogId) return;
-                const label = this.blogPost.status === 'published' ? '公開済みの記事' : '下書き';
+                const label = this.blogPost.status === 'published' ? '公開済みの記事' : this.blogPost.status === 'scheduled' ? '予約中の記事' : '下書き';
                 if (!confirm(`この${label}を削除します。この操作は取り消せません。よろしいですか？`)) {
                   return;
                 }

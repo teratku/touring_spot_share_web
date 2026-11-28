@@ -1050,6 +1050,10 @@
               <div v-if="blog.status === 'draft'" class="status-badge draft" style="position: absolute; top: 12px; left: 12px; z-index: 10;">
                 📝 下書き
               </div>
+              <!-- 予約投稿（開発の手元の一覧だけに出る。本番の一覧は公開済みだけ） -->
+              <div v-if="blog.status === 'scheduled'" class="status-badge draft" style="position: absolute; top: 12px; left: 12px; z-index: 10;">
+                ⏰ 予約{{ blog.publishAt && blog.publishAt.toDate ? ' ' + blog.publishAt.toDate().toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '' }}
+              </div>
               <!-- 編集ボタン（開発環境のみ） -->
               <button 
                 v-if="isDevelopment" 
@@ -1058,6 +1062,7 @@
               >
                 ✏️ 編集
                 <span v-if="blog.status === 'draft'" class="status-badge draft">下書き</span>
+                <span v-if="blog.status === 'scheduled'" class="status-badge draft">予約</span>
               </button>
 
               <!-- サムネイル画像 -->
@@ -1806,7 +1811,7 @@
               // ブログ詳細表示
               showBlogDetail(blog) {
                 // 下書きの場合は編集画面へ、公開済みの場合は詳細画面へ
-                if (blog.status === 'draft' && this.isLocalhost) {
+                if ((blog.status === 'draft' || blog.status === 'scheduled') && this.isLocalhost) {
                   window.location.href = `/blog/blog-editor.html?id=${blog.id}`;
                 } else {
                   if (window.TSSAnalytics) window.TSSAnalytics.logEvent('select_content', { content_type: 'blog', item_id: blog.id });

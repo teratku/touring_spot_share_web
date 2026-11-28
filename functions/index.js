@@ -507,6 +507,22 @@ exports.popularityRanking = onSchedule(
 );
 
 // =====================================================
+// ブログの予約投稿を、時刻が来たら公開にする（blogSchedule.js・2026-11-28）
+// =====================================================
+const { publishDueBlogs } = require("./blogSchedule");
+
+exports.publishScheduledBlogs = onSchedule(
+  { schedule: "every 10 minutes", timeZone: "Asia/Tokyo" },
+  async () => {
+    const result = await publishDueBlogs(db, admin.firestore.FieldValue);
+    if (result.published.length) {
+      console.log(`publishScheduledBlogs: 予約${result.scheduled}件のうち ${result.published.join(", ")} を公開`);
+    }
+    return null;
+  }
+);
+
+// =====================================================
 // おすすめ道路ごとの走りの速さを1日1回集計する（roadPace.js）
 // =====================================================
 // アプリで「走りの速さの解析に協力する」をオンにした人の道ごとの要約（road_pace）から、
