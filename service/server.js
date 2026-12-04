@@ -35,6 +35,7 @@ const { buildRouteResponse, buildCorridorResponse } = require("./lib/buildRoute"
 const { buildSnapResponse } = require("./lib/snapRoads");
 const { buildSapaResponse } = require("./lib/sapa");
 const { buildMichiNoEkiResponse, buildMichiNoEkiAheadResponse } = require("./lib/michiNoEki");
+const { GuestLimiter, isGuestToken } = require("./lib/guestLimit");
 
 const PORT = process.env.PORT || 8080;
 /** ⚠️ Cloud Run は 0.0.0.0 で待つこと。127.0.0.1 だと外から繋がらない */
@@ -49,6 +50,8 @@ const locator = new PrefectureLocator();
 
 const app = express();
 app.use(express.json({ limit: "1mb" }));
+/** ログインしていない人（匿名ログイン）の回数（`lib/guestLimit.js`）。サーバ1台の中だけで数える */
+const guestLimiter = new GuestLimiter();
 
 // MARK: 認証
 
@@ -66,10 +69,21 @@ async function requireAuth(req, res, next) {
   if (!token) return res.status(401).json({ error: "Authorization: Bearer <IDトークン> が要ります" });
   try {
     req.user = await admin.auth().verifyIdToken(token);
-    next();
   } catch (e) {
-    res.status(401).json({ error: "トークンを確かめられません" });
+    return res.status(401).json({ error: "トークンを確かめられません" });
   }
+  // ⚠️ **ログインしていない人（匿名ログイン）だけ回数を絞る**（`lib/guestLimit.js`・利用者の判断 2026-12-04）。
+  //    ログインしている人は今までどおり通す
+  if (isGuestToken(req.user)) {
+    const pass = guestLimiter.acquire(req.user.uid);
+    if (!pass.ok) {
+      res.set("Retry-After", String(pass.retryAfterSec));
+      return res.status(429).json({ error: "混み合っています。少し待ってからもう一度お試しください", reason: pass.reason });
+    }
+    res.on("finish", pass.release);
+    res.on("close", pass.release);
+  }
+  next();
 }
 
 // MARK: 規制
