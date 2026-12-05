@@ -17,9 +17,9 @@
   <!-- プランのおすすめ道路（通り道・説明・地図の線。利用者の要望 2026-10-11） -->
   <script src="/plan-road-lib.js?v=2"></script>
   <!-- プランに追加（スポット一覧・地図・おすすめ道路。アプリのプランの「スポットを追加」と同じ。2026-10-16） -->
-  <script src="/roads-lib.js?v=2"></script>
+  <script src="/roads-lib.js?v=3"></script>
   <script src="/spot-points.js?v=1"></script>
-  <script src="/plan-add-lib.js?v=3"></script>
+  <script src="/plan-add-lib.js?v=4"></script>
   <script src="/place-search-lib.js?v=1"></script>
   <!-- 地図・検索のスポットの印をまとめて出す（利用者の要望 2026-10-16: 動作が重たい）。⚠️ 版を決めて読む（@latest にしない） -->
   <script defer src="https://unpkg.com/@googlemaps/markerclusterer@2.5.3/dist/index.min.js"></script>
@@ -537,6 +537,7 @@
   .add-road-detail select { font: inherit; font-size: 13px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--ts-line, #ddd);
                             background: var(--ts-surface-2, #fff); color: inherit; }
   .add-tier { font-size: 12px; color: var(--ts-text-2, #777); }
+  .add-tier--plus { color: var(--ts-teal-ink, #007a91); font-weight: 600; margin-top: 4px; }
   .add-row.is-selected { background: color-mix(in srgb, #E0A100 14%, transparent); }
   @media (max-width: 600px) {
     .add-panel { height: 92vh; border-radius: 16px; }
@@ -871,15 +872,16 @@
         <div class="add-maphint" v-else>地図・お店・スポットを押すか、検索して選びます（灰色は追加済み）</div>
       </div>
 
-      <!-- おすすめ道路（無料は上位3本。走る向きを決めて足す） -->
+      <!-- おすすめ道路（無料は 50km までを全部・100km と全国は Plus。走る向きを決めて足す） -->
       <div class="add-body" v-show="addTab === 'roads'">
         <div id="add-road-map" class="add-map add-map--roads"></div>
         <div class="add-tools">
           <div class="add-chips" role="group" aria-label="探す範囲">
             <button v-for="km in roadRadiusPresets" :key="km" type="button" class="add-chip" :aria-pressed="roadRadius === km"
-                    @click="setRoadRadius(km)">{{ radiusLabel(km) }}</button>
+                    @click="setRoadRadius(km)">{{ roadRadiusLocked(km) ? '🔒 ' : '' }}{{ radiusLabel(km) }}</button>
           </div>
-          <div class="add-tier">{{ isSubscribed ? '範囲のおすすめ道路を表示しています' : '無料：上位3本を表示しています（Plus ですべて表示・アプリから登録できます）' }}</div>
+          <div class="add-tier">{{ isSubscribed ? '範囲のおすすめ道路を表示しています' : '無料：50km までのおすすめ道路をすべて表示しています（100km・全国は Plus）' }}</div>
+          <div v-if="roadPlusAsked && !isSubscribed" class="add-tier add-tier--plus" role="status">🔒 100km・全国まで広げて探すのは Plus です。Plus はアプリから登録でき、同じアカウントでログインすると Web にも反映されます</div>
         </div>
         <div class="add-empty" v-if="roadsLoading">おすすめ道路を探しています…</div>
         <div class="add-empty" v-else-if="!roadChoices.visible.length">この範囲のおすすめ道路が見つかりません。範囲を広げてください</div>
@@ -900,7 +902,7 @@
                       @click="addRoad(r)">{{ roadInPlan(r) ? '追加済み' : 'プランに追加' }}</button>
             </div>
           </li>
-          <li v-if="roadChoices.locked > 0" class="add-tier" style="padding:8px 12px">ほか {{ roadChoices.locked }} 本は Plus で表示できます</li>
+          <li v-if="!isSubscribed" class="add-tier" style="padding:8px 12px">🔒 Plusなら100km・全国まで探せます（50km までのおすすめ道路は、無料ですべて見られます）</li>
         </ul>
       </div>
 
@@ -1446,7 +1448,7 @@ createApp({
     let spotClusterer = null, spotMarkerById = {};
     // 道
     const roadRadiusPresets = RL.RADIUS_PRESETS, roadRadius = ref(50), roadsLoading = ref(false);
-    const roadChoices = shallowRef({ all: [], visible: [], locked: 0, onMap: [] });
+    const roadChoices = shallowRef({ all: [], visible: [], onMap: [] }), roadPlusAsked = ref(false);
     const roadSelectedId = ref(null), roadGoalAtEnd = ref(true);
     let roadMap = null, roadLines = [], roadIndex = null, roadFiles = {}, roadGen = 0;
     const travCache = {};
@@ -1815,15 +1817,21 @@ createApp({
         const names = RL.prefecturesWithin(c, roadRadius.value, typeof PREFECTURES === 'undefined' ? [] : PREFECTURES);
         const segments = await roadSegments(names);
         if (gen !== roadGen) return;
-        roadChoices.value = PA.roadChoices(segments, c, roadRadius.value, isSubscribed.value, RL);
+        roadChoices.value = PA.roadChoices(segments, c, roadRadius.value, RL);
       } catch (e) {
         console.error('おすすめ道路の読み込みエラー:', e);
-        roadChoices.value = { all: [], visible: [], locked: 0, onMap: [] };
+        roadChoices.value = { all: [], visible: [], onMap: [] };
       } finally {
         if (gen === roadGen) { roadsLoading.value = false; drawRoadLines(); }
       }
     }
-    function setRoadRadius(km) { roadRadius.value = km; roadSelectedId.value = null; loadRoads(); }
+    /** ⚠️ 無料の人の 100km・全国は Plus（RL.needsSubscription）。範囲は変えずに案内を出す */
+    function roadRadiusLocked(km) { return RL.needsSubscription(km, isSubscribed.value); }
+    function setRoadRadius(km) {
+      if (roadRadiusLocked(km)) { roadPlusAsked.value = true; return; }
+      roadPlusAsked.value = false;
+      roadRadius.value = km; roadSelectedId.value = null; loadRoads();
+    }
     function radiusLabel(km) { return RL.radiusLabel(km); }
     function roadTagText(r) { return (r.tags || []).slice(0, 2).map(t => RL.tagLabel(t)).join('・') || RL.highwayLabel(r.highway); }
     function roadEnds(r) {
@@ -1879,7 +1887,7 @@ createApp({
       addTabs, addOpen, addPlan, addTab, addMsg, addMsgOk, addBusy, isFull, isSubscribed,
       spotsLoading, spotQuery, spotPoints, spotPage, spotPointOptions, pagedSpots, filteredSpotCount,
       mapPicked, pickedCard, placeQuery, placeResults, placeStatus,
-      roadRadiusPresets, roadRadius, roadsLoading, roadChoices, roadSelectedId, roadGoalAtEnd,
+      roadRadiusPresets, roadRadius, roadsLoading, roadChoices, roadSelectedId, roadGoalAtEnd, roadPlusAsked, roadRadiusLocked,
       openAdd, closeAdd, switchAddTab, clearPicked, isAdded, distanceFromCenter, toggleSpotPoint, addSpot,
       schedulePlaceSearch, pickPlaceResult, setRoadRadius, radiusLabel, roadTagText, roadEnds, roadInPlan, selectRoad, addRoad,
       loading, currentUser, plans, planLimit, spotLimit,

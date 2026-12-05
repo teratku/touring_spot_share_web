@@ -19,7 +19,7 @@
 <script defer src="/__/firebase/init.js"></script>
 <script defer src="/subscription.js?v=2"></script>
 <!-- 計算はアプリの発見タブの「道」と同じ決まり（roads-lib.js） -->
-<script src="/roads-lib.js?v=2"></script>
+<script src="/roads-lib.js?v=3"></script>
 <!-- 都道府県の範囲（どの県の配信を読むかを決める） -->
 <script src="/conquest/prefecture-data.js"></script>
 <script defer src="/analytics.js?v=2"></script>
@@ -28,7 +28,7 @@
 <style>
   /*
    * おすすめ道路（利用者の要望 2026-10-12:「web にもアプリと同じようにおすすめ道路のリストを表示するようにしたい。
-   * サブスクの内容も含む」）。無料の人は上位3本・残りは「Plusで残り○件を見る」、Plus の人は全部（アプリと同じ）
+   * サブスクの内容も含む」）。無料の人も 50km までの道は全部・100km と全国は Plus（アプリの 2.6.0 と同じ。前は上位3本だけ）
    */
   .rd-controls { display: flex; flex-direction: column; gap: 10px; }
   .rd-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
@@ -69,6 +69,7 @@
   .rd-detail a { font-weight: 600; }
   .rd-plus { display: flex; gap: 12px; align-items: center; padding: 14px; border-radius: var(--ts-radius); margin-top: 8px;
              background: rgba(0, 168, 198, .08); border: 1px solid rgba(0, 168, 198, .25); }
+  .rd-plus--asked { border: 2px solid var(--ts-teal); background: rgba(0, 168, 198, .14); }
   .rd-plus__title { font-weight: 700; }
   .rd-plus__sub { font-size: 13px; color: var(--ts-text-2); margin-top: 2px; }
   .rd-empty { text-align: center; padding: 28px 12px; color: var(--ts-text-2); }
@@ -143,7 +144,7 @@
 
   var state = {
     center: null, centerLabel: "", isHere: false,
-    radiusKm: 50, filter: { tags: [], kinds: [] }, sort: "score",
+    radiusKm: 50, plusAsked: false, filter: { tags: [], kinds: [] }, sort: "score",
     roads: [], all: [], popularity: {}, unlimited: false, loggedIn: false,
     // 走った人の速さ（road_pace_stats/roads。3人以上走った道だけ。利用者の判断 2026-10-26）
     pace: {},
@@ -211,9 +212,9 @@
     return R.sortRoads(R.listRoads(state.roads, state.all, state.filter, R.fetchLimit(state.radiusKm, 30)),
                        state.sort, state.center, state.popularity);
   }
-  function visible() { return R.visibleForTier(listed(), state.unlimited); }
-  function lockedCount() { return Math.max(0, listed().length - visible().length); }
-  function onMap() { return R.mapRoads(state.all, visible(), state.filter, state.unlimited); }
+  /** ⚠️ 無料の人にも全部出す（無料は探す範囲を 50km までにした。R.FREE_MAX_RADIUS_KM） */
+  function visible() { return listed(); }
+  function onMap() { return R.mapRoads(state.all, visible(), state.filter); }
 
   // ---- 描く ----
   function render() {
@@ -226,7 +227,7 @@
   function renderTier() {
     el("tier").textContent = state.unlimited
       ? "Plus：範囲のおすすめ道路をすべて表示しています"
-      : "無料：上位" + R.FREE_VISIBLE_COUNT + "本を表示しています（Plus ですべて表示）";
+      : "無料：" + R.FREE_MAX_RADIUS_KM + "km までのおすすめ道路をすべて表示しています（100km・全国は Plus）";
   }
 
   function stars(n) {
@@ -262,9 +263,10 @@
       list.innerHTML = '<li class="rd-empty">' + (R.isFilterActive(state.filter) && state.roads.length
         ? "条件に合うおすすめ道路がありません。絞り込みを外すと出ます"
         : "この範囲のおすすめ道路が見つかりません" + (wider ? '<br><button class="ts-btn ts-btn--ghost" type="button" id="wider" style="margin-top:12px">' +
+            (R.needsSubscription(wider, state.unlimited) ? "🔒 " : "") +
             (R.isNationwide(wider) ? "全国" : wider + "km") + "に広げて探す</button>" : "")) + "</li>";
       var w = el("wider");
-      if (w) w.onclick = function () { state.radiusKm = wider; renderRadius(); load(); };
+      if (w) w.onclick = function () { setRadius(wider); };
       return;
     }
     // ⚠️ **選んだ道は一覧の先頭に出す**（利用者の要望 2026-10-12: 地図で選んでも一覧の下の方だと見えない）。順位の数字は元のまま
@@ -385,13 +387,17 @@
     }
   }
 
+  /**
+   * 無料の人には、Plus で広がるのは探す範囲（100km・全国）だと見せる（アプリの RoadRadiusPlusCard と同じ言葉）。
+   * 100km・全国を押したときは範囲を変えずに、この札を目立たせて見せる（state.plusAsked）
+   */
   function renderPlus() {
-    var n = lockedCount(), box = el("plus");
-    if (state.unlimited || n <= 0) { box.innerHTML = ""; return; }
+    var box = el("plus");
+    if (state.unlimited) { box.innerHTML = ""; return; }
     // ⚠️ Plus の登録はアプリだけ（App Store の課金）。同じアカウントでログインすると Web にも反映される
-    box.innerHTML = '<div class="rd-plus"><span aria-hidden="true">🔒</span><div style="flex:1">' +
-      '<div class="rd-plus__title">Plusで残り' + n + "件を見る</div>" +
-      '<div class="rd-plus__sub">周辺のおすすめ道路をすべて表示。Plus はアプリから登録でき、同じアカウントでログインすると Web にも反映されます。</div></div>' +
+    box.innerHTML = '<div class="rd-plus' + (state.plusAsked ? " rd-plus--asked" : "") + '"><span aria-hidden="true">🔒</span><div style="flex:1">' +
+      '<div class="rd-plus__title">Plusなら100km・全国まで探せます</div>' +
+      '<div class="rd-plus__sub">' + R.FREE_MAX_RADIUS_KM + "km までのおすすめ道路は、無料ですべて見られます。Plus はアプリから登録でき、同じアカウントでログインすると Web にも反映されます。</div></div>" +
       (state.loggedIn
         ? '<a class="ts-btn" href="' + APP_STORE + '" target="_blank" rel="noopener">アプリで登録</a>'
         : '<a class="ts-btn" href="/login.html">ログイン</a>') + "</div>";
@@ -480,11 +486,24 @@
     box.querySelectorAll("button").forEach(function (b) { b.remove(); });
     R.RADIUS_PRESETS.forEach(function (km) {
       var b = document.createElement("button");
-      b.type = "button"; b.className = "rd-chip"; b.textContent = R.radiusLabel(km);
+      b.type = "button"; b.className = "rd-chip";
+      b.textContent = (R.needsSubscription(km, state.unlimited) ? "🔒 " : "") + R.radiusLabel(km);
       b.setAttribute("aria-pressed", String(km === state.radiusKm));
-      b.onclick = function () { state.radiusKm = km; renderRadius(); moveMap(); load(); };
+      b.onclick = function () { setRadius(km); };
       box.appendChild(b);
     });
+  }
+
+  /** 範囲を変える。⚠️ **無料の人の 100km・全国は Plus。** 範囲は変えずに Plus の札を見せる（アプリは範囲を戻して案内を出す） */
+  function setRadius(km) {
+    if (R.needsSubscription(km, state.unlimited)) {
+      state.plusAsked = true; renderPlus();
+      var card = el("plus").firstChild;
+      if (card && card.scrollIntoView) card.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
+    state.plusAsked = false;
+    state.radiusKm = km; renderRadius(); moveMap(); load();
   }
 
   function renderFilters() {
@@ -536,6 +555,9 @@
     // ⚠️ サブスクの状態はログインが決まってから（subscription.js）。決まるまでは無料として出す
     TSSSubscription.onReady(function (s) {
       state.unlimited = !!s.isSubscribed; state.loggedIn = !!s.loggedIn;
+      renderRadius();
+      // Plus でなくなった（ログアウトなど）のに 100km・全国のままなら 50km に戻す
+      if (R.needsSubscription(state.radiusKm, state.unlimited)) { state.radiusKm = R.FREE_MAX_RADIUS_KM; renderRadius(); moveMap(); load(); }
       loadPlans().then(render);
     });
     useHere();

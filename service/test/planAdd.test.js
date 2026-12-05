@@ -67,18 +67,15 @@ test("探す基準はプランの最後の場所、無ければ渡された場�
   assert.strictEqual(PA.distanceLabel({ lat: 35, lng: 139 }, { lat: 35.5, lng: 139 }), "56km");
 });
 
-test("道タブはおすすめ道路のページと同じ（範囲の道・点数順・無料は上位3本・地図も同じ）", () => {
+test("道タブはおすすめ道路のページと同じ（範囲の道・点数順・無料でも全部・地図は範囲の道を全部）", () => {
   const { encode } = require("../../admin/lib/polyline");
   const seg = (id, lat, score) => ({ id: "神奈川県:" + id, name: "道" + id, ref: "", highway: "secondary", lengthKm: 5, curviness: 300, flow: 30,
     turnCount: 10, score, polyline: encode([[139.0, lat], [139.02, lat]]), start: [lat, 139.0], end: [lat, 139.02] });
   const segments = [1, 2, 3, 4, 5].map((i) => seg(i, 35.0 + i * 0.01, 50 + i));
-  const free = PA.roadChoices(segments, { lat: 35.0, lng: 139.0 }, 50, false, R);
-  assert.deepStrictEqual(free.visible.map((r) => r.name), ["道5", "道4", "道3"], "無料の上位3本・点数順でない");
-  assert.strictEqual(free.locked, 2);
-  assert.deepStrictEqual(free.onMap.map((r) => r.name), ["道5", "道4", "道3"], "無料の地図に上位より多く描いた");
-  const plus = PA.roadChoices(segments, { lat: 35.0, lng: 139.0 }, 50, true, R);
-  assert.strictEqual(plus.visible.length, 5); assert.strictEqual(plus.locked, 0);
-  assert.strictEqual(PA.roadChoices(segments, { lat: 40.0, lng: 140.0 }, 30, true, R).visible.length, 0, "範囲の外の道を出した");
+  const got = PA.roadChoices(segments, { lat: 35.0, lng: 139.0 }, 50, R);
+  assert.deepStrictEqual(got.visible.map((r) => r.name), ["道5", "道4", "道3", "道2", "道1"], "範囲の道を全部・点数順に出していない");
+  assert.strictEqual(got.onMap.length, 5, "地図に範囲の道を全部描いていない");
+  assert.strictEqual(PA.roadChoices(segments, { lat: 40.0, lng: 140.0 }, 30, R).visible.length, 0, "範囲の外の道を出した");
 });
 
 test("プラン画面は「＋ 追加」から3つのタブで足し、サブスクの上限で止め、地図・検索で場所をカスタムピンにする", () => {
@@ -96,7 +93,9 @@ test("プラン画面は「＋ 追加」から3つのタブで足し、サブス
   assert.match(html, /getPlacePredictions\(req\)/, "場所の候補を探していない");
   assert.match(html, /const spot = RL\.planRoadSpot\(r, roadGoalAtEnd\.value, addPlan\.value\.spots\.length\);/, "道を選んだ向きで入れていない");
   assert.match(html, /if \(roadInPlan\(r\)\) return setAddMsg/, "同じ道を二重に入れる");
-  assert.match(html, /roadChoices\.value = PA\.roadChoices\(segments, c, roadRadius\.value, isSubscribed\.value, RL\);/, "無料の上限を見ていない");
+  assert.match(html, /roadChoices\.value = PA\.roadChoices\(segments, c, roadRadius\.value, RL\);/, "道タブの道を作っていない");
+  assert.match(html, /function setRoadRadius\(km\) \{\n\s+if \(roadRadiusLocked\(km\)\) \{ roadPlusAsked\.value = true; return; \}/, "無料で 100km・全国を選べる");
+  assert.match(html, /function roadRadiusLocked\(km\) \{ return RL\.needsSubscription\(km, isSubscribed\.value\); \}/);
   assert.match(html, /if \(allSpots\.value\.length \|\| spotsLoading\.value\) return;/, "開くたびにスポットを全件読む");
 });
 

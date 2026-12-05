@@ -152,15 +152,14 @@
 
   /**
    * 道タブに出すおすすめ道路（アプリのプランの「道」・Web のおすすめ道路のページと同じ: 範囲の道をまとめ、上位を点数順。
-   * 無料の人は上位3本・地図も同じ。課金している人は一覧は上位・地図は範囲の道を全部）。
+   * 一覧は上位・地図は範囲の道を全部。⚠️ 無料の人も同じ（2.6.0 から。無料は探す範囲を 50km までにした。
+   * 100km・全国を選ばせない門は画面の側で R.needsSubscription を見る）。前は無料だと上位3本だけ。
    * @param R roads-lib.js（TSSRoads）
    */
-  function roadChoices(segments, center, radiusKm, unlimited, R) {
+  function roadChoices(segments, center, radiusKm, R) {
     var all = R.grouped(R.withinRadius(segments || [], center, radiusKm));
-    var listed = R.sortRoads(R.limited(all, R.fetchLimit(radiusKm, 30)), "score", center, {});
-    var visible = R.visibleForTier(listed, unlimited);
-    return { all: all, visible: visible, locked: Math.max(0, listed.length - visible.length),
-             onMap: R.mapRoads(all, visible, { tags: [], kinds: [] }, unlimited) };
+    var visible = R.sortRoads(R.limited(all, R.fetchLimit(radiusKm, 30)), "score", center, {});
+    return { all: all, visible: visible, onMap: R.mapRoads(all, visible, { tags: [], kinds: [] }) };
   }
 
   /**

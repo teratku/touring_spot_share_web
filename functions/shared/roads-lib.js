@@ -2,7 +2,7 @@
  * roads-lib.js — Web のおすすめ道路の一覧（roads.html）の計算。アプリの発見タブの「道」と同じ決まり。
  *
  * 利用者の要望（2026-10-12）:「web にもアプリと同じようにおすすめ道路のリストを表示するようにしたい。サブスクの内容も含む」。
- * 写した元（アプリ）: EnjoyableRoadsService（grouped・limited・listRoads・mapRoads・visibleForTier・fetchLimit・
+ * 写した元（アプリ）: EnjoyableRoadsService（grouped・limited・listRoads・mapRoads・needsSubscription・fetchLimit・
  *   prefecturesWithin）、RoadFilter・RoadKindGroup、RoadSort、RoadTag、RoadToll、ScoredRoad.windingStars、EnjoyableRoadRow.highwayLabel。
  * ⚠️ **アプリの決まりを変えたら、ここも直すこと。** service/test/roadsLib.test.js がアプリと同じ例で見ている
  * ⚠️ 走行済み（RoadDex）・あなた向け（好み）は Web に無いので入れていない
@@ -14,8 +14,11 @@
   /** 範囲のつまみ（km）。最後は全国（EnjoyableRoadsService.nationwideRadiusKm） */
   var NATIONWIDE_KM = 4000;
   var RADIUS_PRESETS = [30, 50, 100, NATIONWIDE_KM];
-  /** 無料の人に一覧で見せる本数（残りは「Plusで残り○件を見る」） */
-  var FREE_VISIBLE_COUNT = 3;
+  /**
+   * 無料で探せる範囲の上限（km。EnjoyableRoadsService.freeMaxRadiusKm）。この範囲の道は無料の人にも一覧・地図とも全部出す。
+   * 100km・全国は Plus。⚠️ 2.6.0（2026-12-05 の利用者の判断「ログインなしで近く全部で進めてください」）から。前は上位3本だけ
+   */
+  var FREE_MAX_RADIUS_KM = 50;
   /** 全国のときに地図へ一度に描く上限（見えている範囲の点数の高い順） */
   var NATIONWIDE_MAP_CAP = 400;
   /** 人気に載せる下限（PopularityBoard.minUsers） */
@@ -200,12 +203,12 @@
     return limited(applyFilter(all, filter), limit);
   }
 
-  /** 無料の人に見せる道（上位3本）。課金している人は全部 */
-  function visibleForTier(roads, unlimited) { return unlimited ? roads : roads.slice(0, FREE_VISIBLE_COUNT); }
+  /** その探索範囲に Plus が要るか（無料の人が 100km・全国を選んだ。EnjoyableRoadsService.needsSubscription） */
+  function needsSubscription(radiusKm, unlimited) { return !unlimited && radiusKm > FREE_MAX_RADIUS_KM; }
 
-  /** 地図に描く道。課金している人は範囲の道を全部（絞り込みは掛ける）、無料の人は一覧と同じ */
-  function mapRoads(all, visible, filter, unlimited) {
-    if (!unlimited || !all.length) return visible;
+  /** 地図に描く道。範囲の道を全部（絞り込みは掛ける）。範囲の道がまだ無い（読み込みの途中）ときは一覧と同じ */
+  function mapRoads(all, visible, filter) {
+    if (!all.length) return visible;
     return applyFilter(all, filter);
   }
 
@@ -366,12 +369,12 @@
   var api = {
     decodePolyline: decodePolyline, traversal: traversal, waypointsAlong: waypointsAlong, endLabel: endLabel,
     planRoadSpot: planRoadSpot, isSameRoadInPlan: isSameRoadInPlan, spotsPerPlan: spotsPerPlan, lengthOf: lengthOf,
-    NATIONWIDE_KM: NATIONWIDE_KM, RADIUS_PRESETS: RADIUS_PRESETS, FREE_VISIBLE_COUNT: FREE_VISIBLE_COUNT,
+    NATIONWIDE_KM: NATIONWIDE_KM, RADIUS_PRESETS: RADIUS_PRESETS, FREE_MAX_RADIUS_KM: FREE_MAX_RADIUS_KM, needsSubscription: needsSubscription,
     NATIONWIDE_MAP_CAP: NATIONWIDE_MAP_CAP, FILTERABLE_TAGS: FILTERABLE_TAGS, KINDS: KINDS, SORTS: SORTS,
     tagKey: tagKey, tagLabel: tagLabel, kindGroup: kindGroup, highwayLabel: highwayLabel, tollKind: tollKind, mergedToll: mergedToll,
     windingStars: windingStars, isNationwide: isNationwide, radiusLabel: radiusLabel, fetchLimit: fetchLimit, distance: distance,
     prefecturesWithin: prefecturesWithin, withinRadius: withinRadius, groupKey: groupKey, grouped: grouped, limited: limited,
-    isFilterActive: isFilterActive, applyFilter: applyFilter, listRoads: listRoads, visibleForTier: visibleForTier,
+    isFilterActive: isFilterActive, applyFilter: applyFilter, listRoads: listRoads,
     mapRoads: mapRoads, sortRoads: sortRoads, popularRoadUsers: popularRoadUsers,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

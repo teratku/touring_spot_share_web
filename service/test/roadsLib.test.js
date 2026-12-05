@@ -7,7 +7,7 @@ const R = require("../../public/roads-lib.js");
 
 /**
  * Web のおすすめ道路の一覧（public/roads-lib.js）。アプリの発見タブの「道」と同じ決まり
- * （EnjoyableRoadsGroupingTests・RoadFilter・RoadSort・visibleForTier と同じ例）。
+ * （EnjoyableRoadsGroupingTests・RoadFilter・RoadSort・needsSubscription と同じ例）。
  * 利用者の要望（2026-10-12）:「web にもアプリと同じようにおすすめ道路のリストを表示。サブスクの内容も含む」
  */
 const seg = (o) => ({ ref: "", highway: "trunk", lengthKm: 5, curviness: 100, score: 50, polyline: "_p~iF~ps|U_ulLnnqC",
@@ -66,14 +66,17 @@ test("札と有料をまとめた道に引き継ぐ（全部有料なら有料�
   assert.strictEqual(R.tagKey("快走"), "flowing", "古い日本語の札を鍵にしていない");
 });
 
-test("無料の人は上位3本、Plus は全部。地図も同じ本数（無料）／範囲の全部（Plus）", () => {
+test("無料は 50km まで（道は全部）・100km と全国は Plus。地図は範囲の道を全部（アプリの 2.6.0 と同じ）", () => {
+  assert.strictEqual(R.FREE_MAX_RADIUS_KM, 50);
+  assert.strictEqual(R.needsSubscription(30, false), false);
+  assert.strictEqual(R.needsSubscription(50, false), false, "無料の 50km に Plus を求めた");
+  assert.strictEqual(R.needsSubscription(100, false), true, "無料で 100km を選べた");
+  assert.strictEqual(R.needsSubscription(R.NATIONWIDE_KM, false), true, "無料で全国を選べた");
+  assert.strictEqual(R.needsSubscription(R.NATIONWIDE_KM, true), false);
+  assert.strictEqual(R.visibleForTier, undefined, "上位3本の決まりが残っている");
   const roads = Array.from({ length: 8 }, (_, i) => ({ id: "r" + i, score: 100 - i, tags: [], highway: "trunk" }));
-  assert.deepStrictEqual(R.visibleForTier(roads, false).map((r) => r.id), ["r0", "r1", "r2"]);
-  assert.strictEqual(R.visibleForTier(roads, true).length, 8);
-  assert.strictEqual(R.FREE_VISIBLE_COUNT, 3);
-  assert.deepStrictEqual(R.mapRoads(roads, roads.slice(0, 3), { tags: [], kinds: [] }, false).length, 3,
-                         "無料の人の地図に一覧より多く描いた");
-  assert.strictEqual(R.mapRoads(roads, roads.slice(0, 3), { tags: [], kinds: [] }, true).length, 8);
+  assert.strictEqual(R.mapRoads(roads, roads.slice(0, 3), { tags: [], kinds: [] }).length, 8, "地図に範囲の道を全部描いていない");
+  assert.strictEqual(R.mapRoads([], roads.slice(0, 3), { tags: [], kinds: [] }).length, 3, "読み込みの途中に一覧の道を描いていない");
 });
 
 test("絞り込みは範囲の道全部から絞ってから上位を取る（同じ種類はどれか・種類どうしはかつ）", () => {
@@ -121,13 +124,17 @@ test("範囲・本数・曲がりの星はアプリと同じ", () => {
      { name: "大阪府", bounds: { latMin: 34.2, latMax: 35.1, lngMin: 135.1, lngMax: 135.7 } }]), ["東京都"]);
 });
 
-test("画面は無料の人に上位3本と「Plusで残り○件」、Plus の人に全部を出し、メニューから開ける", () => {
+test("画面は無料の人にも 50km までの道を全部出し、100km・全国は Plus の札で止め、メニューから開ける", () => {
   const html = fs.readFileSync(path.join(__dirname, "..", "..", "public", "roads.html"), "utf8");
-  assert.match(html, /function visible\(\) \{ return R\.visibleForTier\(listed\(\), state\.unlimited\); \}/, "無料の人の本数を絞っていない");
-  assert.match(html, /function onMap\(\) \{ return R\.mapRoads\(state\.all, visible\(\), state\.filter, state\.unlimited\); \}/);
+  assert.match(html, /function visible\(\) \{ return listed\(\); \}/, "無料の人の本数を絞っている");
+  assert.match(html, /function onMap\(\) \{ return R\.mapRoads\(state\.all, visible\(\), state\.filter\); \}/);
   assert.match(html, /TSSSubscription\.onReady\(function \(s\) \{\n      state\.unlimited = !!s\.isSubscribed;/, "サブスクの状態を見ていない");
-  assert.match(html, /if \(state\.unlimited \|\| n <= 0\) \{ box\.innerHTML = ""; return; \}/, "Plus の人に案内を出している");
-  assert.match(html, /Plusで残り' \+ n \+ "件を見る/);
+  assert.match(html, /function setRadius\(km\) \{\n    if \(R\.needsSubscription\(km, state\.unlimited\)\) \{/, "無料で 100km・全国を選べる");
+  assert.match(html, /b\.onclick = function \(\) \{ setRadius\(km\); \};/, "範囲のつまみが門を通っていない");
+  assert.match(html, /if \(w\) w\.onclick = function \(\) \{ setRadius\(wider\); \};/, "「広げて探す」が門を通っていない");
+  assert.match(html, /if \(state\.unlimited\) \{ box\.innerHTML = ""; return; \}/, "Plus の人に案内を出している");
+  assert.match(html, /Plusなら100km・全国まで探せます/);
+  assert.doesNotMatch(html, /Plusで残り/, "古い「Plusで残り○件」が残っている");
   const menu = fs.readFileSync(path.join(__dirname, "..", "..", "public", "menu.js"), "utf8");
   assert.match(menu, /label: 'おすすめ道路', href: '\/roads\.html'/, "メニューから開けない");
   for (const f of fs.readdirSync(path.join(__dirname, "..", "..", "public")).filter((f) => f.endsWith(".html"))) {
@@ -203,5 +210,6 @@ test("画面: 選んだ道を先頭に出し、場所からの距離と分かる
   assert.match(html, /R\.isSameRoadInPlan\(sp, road, \[t\.path\[0\], t\.path\[t\.path\.length - 1\]\]\)/, "同じ道を二重に入れる");
   assert.match(html, /\.update\(\{ spots: spots, updatedAt: firebase\.firestore\.FieldValue\.serverTimestamp\(\) \}\);/);
   assert.match(html, /loadPlans\(\)\.then\(render\);/, "ログインしたときにプランを読んでいない");
-  assert.match(html, /\/roads-lib\.js\?v=2/, "部品を変えたのに読み込みの版を上げていない");
+  // ⚠️ 2.6.0（12/6）の無料枠の変更で v=3 に上げた。3 以上であればよい
+  assert.match(html, /\/roads-lib\.js\?v=([3-9]|\d{2,})"/, "部品を変えたのに読み込みの版を上げていない");
 });
