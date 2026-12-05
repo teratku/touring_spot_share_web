@@ -23,7 +23,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 OUT = os.path.join(ROOT, "public", "guide")
 IMG = os.path.join(OUT, "img")
 CSS_V = 1
-JS_V = 2
+JS_V = 3
 SITE = "https://biketeilen.web.app"
 STORE = "https://apps.apple.com/jp/app/id1466607921"
 

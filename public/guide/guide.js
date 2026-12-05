@@ -27,6 +27,7 @@
     { id: "82G-BNeEQnw", at: "2026-12-12T20:00", title: "125cc で海まで｜高速を通らないルートと音声ナビ", guides: ["small-bike"] },
     { id: "OlV8na8oTSw", at: "2026-12-19T20:00", title: "道の駅に寄りながら草津温泉へ｜休憩の道の駅を自動で入れるルート", guides: ["michinoeki", "route"] },
     { id: "d-8IgtEqcBo", at: "2026-12-26T20:00", title: "あえて遠回り｜距離ガバモードで楽しい道を5本つなぐ", guides: ["fun-mode"] },
+    { id: "0zkwQHJU6BY", at: "2026-12-09T20:00", title: "実際の走りで見る ナビの声と画面｜右折・左折の案内", guides: ["nav"] },
     { id: "MCP9ghTuXLs", at: "2027-01-09T20:00", title: "バイク乗りの日曜日｜前の晩のルート作りから帰宅まで", guides: ["index", "record"] },
 
     { id: "rhnj9Aacvqw", at: "2026-11-14T20:00", short: true, title: "大通りばかりのナビに飽きたら", guides: ["route"] },
