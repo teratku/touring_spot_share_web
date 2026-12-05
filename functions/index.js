@@ -627,3 +627,23 @@ exports.moderateUploadedImage = onObjectFinalized({ region: "us-central1", memor
   if (result.flagged) console.log(`moderateUploadedImage: 印を付けた ${event.data.name} ${result.reasons.join(",")}`);
   return null;
 });
+
+// =====================================================
+// 経路サーバのためだけの匿名のアカウントを週1回片付ける（guestCleanup.js・2026-12-05）
+// =====================================================
+// ログインしていない人がルートを作るときだけ匿名ログインする（アプリ RouteAPIAuth.swift）。
+// 最後に使ってから90日たった匿名を消す。⚠️ 最初は数えるだけ（guestCleanup.js の DELETE_ENABLED）
+const { sweepGuestAccounts } = require("./guestCleanup");
+
+exports.cleanupGuestAccounts = onSchedule(
+  { schedule: "every monday 05:00", timeZone: "Asia/Tokyo", timeoutSeconds: 300 },
+  async () => {
+    const r = await sweepGuestAccounts(admin.auth());
+    const b = r.buckets;
+    console.log(`cleanupGuestAccounts: アカウント${r.users}件のうち匿名${r.guests}件` +
+                `（最後に使ってから 30日未満${b.under30}・90日未満${b.under90}・90日以上${b.over90}）。` +
+                (r.dryRun ? `消す候補${r.stale}件（数えるだけ・消していない）`
+                          : `消した${r.deleted}件・消せなかった${r.failed}件（候補${r.stale}件）`));
+    return null;
+  }
+);
