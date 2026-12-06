@@ -14,6 +14,8 @@ admin/buildTollFees.py
   - `N` NEXCO の対距離（名前に「自動車道」「高速道路」、または `toll-sections.json` の nexcoRoutes）
   - `S` 首都高・`H` 阪神高速・`F` 福岡高速・`K` 北九州高速（料金は `toll-rates.json`）
   - `G` 名古屋高速・`R` 広島高速・`U` そのほか（料金不明として数だけ出す）
+  - `L` 一般有料道路・観光道路で `toll-local-*.json` に表のある道（道の5つめの値が道の id）。
+    表に無い道は `U` のまま（料金不明）
 - NEXCO の区分（`flags`）は `toll-sections.json`: 1=単価1.2倍（大都市近郊の水準）・
   2=休日割引なし・4=北海道（二輪車定率割引の期間が短い）・8=二輪車定率割引なし・
   16=別の走行（名二環。前後の NEXCO とつながっても固定額を別に払う）・
@@ -48,6 +50,9 @@ import unicodedata
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "data", "toll-fee-ways.json")
 SECTIONS = os.path.join(HERE, "data", "toll-sections.json")
+#: 一般有料道路・観光道路の料金の表（道の名前 `routes` で道に付ける。料金は lib/tollFee.js が読む）
+#: 観光道路は手で書く（scenic）・ドラぷらの IC の組は料金検索で引いて書く（driveplaza。手順は app repo docs/toll-route-plan.md 14章）
+LOCAL = [os.path.join(HERE, "data", "toll-local-scenic.json"), os.path.join(HERE, "data", "toll-local-driveplaza.json")]
 
 FLAG_URBAN, FLAG_NO_HOLIDAY, FLAG_HOKKAIDO, FLAG_NO_MOTO = 1, 2, 4, 8
 FLAG_OWN_TRIP, FLAG_SPLIT_ETC, FLAG_SPLIT_CASH, FLAG_CASH_UNKNOWN = 16, 32, 64, 128
@@ -314,6 +319,56 @@ def inherit_fragments(ways, table, names, name_idx, rounds=6):
 
 
 
+def squash(s):
+    """全角半角と空白の違いをなくす（OSM は「アネスト岩田　ターンパイク箱根」と全角の空白がまちまち）"""
+    return re.sub(r"\s+", "", unicodedata.normalize("NFKC", s or ""))
+
+
+def local_road_of(name, roads):
+    """道の名前 → toll-local-*.json の道の id（いちばん長い路線名で合うもの）"""
+    parts = [squash(p) for p in (name or "").split(";") if p.strip()]
+    best, best_len = None, -1
+    for r in roads:
+        for route in r.get("routes", []):
+            q = squash(route)
+            if any(p == q or p.startswith(q) for p in parts) and len(q) > best_len:
+                best, best_len = r["id"], len(q)
+    return best
+
+
+def inherit_local(ways, table, rounds=6):
+    """L の道の途中の橋・トンネルのかけら（「○○橋」だけの名前）に、つながった L の道を移す
+
+    ⚠️ 移さないと走行がかけらで切れ、定額を二重に数える（観光道路は motorway でないので
+       inherit_fragments では移らない）
+    """
+    by_node = collections.defaultdict(list)
+    frag = []
+    for wid, w in ways.items():
+        if w["hw"].endswith("_link"):
+            continue
+        by_node[w["nodes"][0]].append(wid)
+        by_node[w["nodes"][-1]].append(wid)
+        if wid in table and table[wid][0] == "U" and is_fragment(w["name"]):
+            frag.append(wid)
+    done = 0
+    for _ in range(rounds):
+        moved = 0
+        for wid in frag:
+            if table[wid][0] == "L":
+                continue
+            w = ways[wid]
+            near = [table[o] for n in (w["nodes"][0], w["nodes"][-1]) for o in by_node[n]
+                    if o != wid and o in table and table[o][0] == "L"]
+            if near:
+                table[wid] = list(near[0])
+                moved += 1
+        done += moved
+        if not moved:
+            break
+    return done
+
+
 def fill_flag_gaps(ways, table, rounds=4):
     """区間の途中で印の抜けた NEXCO の道に、両端でつながった道の区分を移す
 
@@ -361,7 +416,6 @@ def build(pbf):
     ways, junctions, jpos, booths = read_osm(pbf)
     names, name_idx = [], {}
     table = {}
-    kinds = collections.Counter()
     for wid, w in ways.items():
         if w["hw"].endswith("_link") or not w["name"]:
             continue
@@ -376,7 +430,6 @@ def build(pbf):
             name_idx[w["name"]] = len(names)
             names.append(w["name"])
         table[wid] = [sysc, flags, name_idx[w["name"]]]
-        kinds[sysc] += sum(haversine(a, b) for a, b in zip(w["pts"], w["pts"][1:]))
     print("  橋・トンネルのかけらに仕組みを移した:", inherit_fragments(ways, table, names, name_idx), "本")
     problems = []
     for sec in sections["sections"]:
@@ -407,6 +460,25 @@ def build(pbf):
             print(f"    海峡部の倍率 {factor}（片道 {one:.1f}km）")
         print(f"  {sec['route']} {sec.get('from', sec.get('label', '全線'))}→{sec.get('to', '')}: 道 {len(hit)} 本・{km:.1f}km（上下線）")
     print("  区間の途中の印の抜けを埋めた:", fill_flag_gaps(ways, table), "本")
+    # 一般有料道路・観光道路（L）: toll-local-*.json の路線名で付ける（料金不明 U の道だけ）
+    local = {"roads": [r for f in LOCAL if os.path.exists(f) for r in json.load(open(f, encoding="utf-8"))["roads"]]}
+    local_hit = collections.Counter()
+    local_by_id = {r["id"]: r for r in local["roads"]}
+    for wid, v in table.items():
+        rid = local_road_of(names[v[2]], local["roads"])
+        # ⚠️ override の道（仙台松島道路）は名前に「三陸沿岸道路」も持ち、NEXCO の対距離 N に分けられる
+        #    → 表のある道として上書きする。ほかは料金不明 U の道だけ
+        if not rid or (v[0] != "U" and not local_by_id[rid].get("override")):
+            continue
+        table[wid] = ["L", 0, v[2], 0, rid]
+        local_hit[rid] += 1
+    print("  一般有料道路のかけらに道を移した:", inherit_local(ways, table), "本")
+    for r in local["roads"]:
+        km = sum(sum(haversine(a, b) for a, b in zip(ways[w]["pts"], ways[w]["pts"][1:]))
+                 for w, v in table.items() if v[0] == "L" and v[4] == r["id"])
+        print(f"  一般有料道路 {r['id']}: 道 {local_hit[r['id']]} 本・{km:.1f}km")
+        if not local_hit[r["id"]]:
+            problems.append(f"一般有料道路の道が無い: {r['id']} {r.get('routes')}")
     # 本線料金所（名前で選ぶ・料金所の点から 150m 以内を通る本線の道に印）
     # ⚠️ 料金所の点が片側の車線にしか無いことがある（札幌本線料金所。2026-12-06）→ 点を含む道だけでなく近くの道も
     split = sections.get("boothSplits", {})
@@ -441,7 +513,7 @@ def build(pbf):
         if not found[n]:
             problems.append(f"本線料金所が無い: {n}")
     doc = {
-        "note": "有料の道の料金の区分。ways: { OSMの道ID: [仕組み, 区分, 名前の番号, 単価の倍率(特別な道だけ)] }。仕組み N=NEXCO S=首都高 H=阪神高速 F=福岡高速 K=北九州高速 G=名古屋高速 R=広島高速 U=不明。区分 1=単価1.2倍 2=休日割引なし 4=北海道 8=二輪車定率割引なし 16=別の走行 32=本線料金所で切れる 64=本線料金所で現金だけ切れる 128=現金の料金が不明。作り方は admin/buildTollFees.py",
+        "note": "有料の道の料金の区分。ways: { OSMの道ID: [仕組み, 区分, 名前の番号, 単価の倍率(特別な道だけ), 一般有料道路の id(Lだけ)] }。仕組み N=NEXCO S=首都高 H=阪神高速 F=福岡高速 K=北九州高速 G=名古屋高速 R=広島高速 L=一般有料道路(toll-local-*.json) U=不明。区分 1=単価1.2倍 2=休日割引なし 4=北海道 8=二輪車定率割引なし 16=別の走行 32=本線料金所で切れる 64=本線料金所で現金だけ切れる 128=現金の料金が不明。作り方は admin/buildTollFees.py",
         "osm": os.path.basename(pbf),
         "names": names,
         "ways": {str(k): v for k, v in sorted(table.items())},
@@ -449,7 +521,11 @@ def build(pbf):
     with open(OUT, "w", encoding="utf-8") as fp:
         json.dump(doc, fp, ensure_ascii=False, separators=(",", ":"))
     print(f"{OUT}: 道 {len(table)} 本・名前 {len(names)}")
-    print("  仕組みごとの長さ（上下線）:", {k: round(v) for k, v in kinds.items()})
+    # 仕組みは途中で変わる（かけら・L）→ 書き出す表で数え直す
+    kinds = collections.Counter()
+    for wid, v in table.items():
+        kinds[v[0]] += sum(haversine(a, b) for a, b in zip(ways[wid]["pts"], ways[wid]["pts"][1:]))
+    print("  仕組みごとの長さ（上下線）:", {k: round(v) for k, v in kinds.most_common()})
     for p in problems:
         print("  ⚠️", p)
     return doc, problems

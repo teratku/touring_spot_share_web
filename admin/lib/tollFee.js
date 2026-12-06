@@ -28,6 +28,16 @@
  *     `cash` 現金 / `etc` ETC / `etcHoliday` ETC＋休日割引 / `etcMoto` ETC＋二輪車定率割引（80km 以下は null）
  *   - 表に無い有料の道（県の道路公社・広島高速など）は `unknown` に名前と距離だけ（合計に入れない）
  *   - 名古屋高速（G）は対距離（290〜1,110円）。本四は NEXCO と同じ式に海峡部の倍率（ETC だけ合う・現金は `cashKnown: false`）
+ *   - **一般有料道路・観光道路（L）**は `toll-local-*.json` の道ごとの表（利用者の要望 2026-12-06「料金不明の部分を
+ *     深掘りし修正できるようにする・定額の有料道路も」）。決め方は道ごとに3つ:
+ *       `pairs` 入口と出口の IC の組の料金（ドラぷらで全部の組を引いた表。料金所ごとの定額の足し算や
+ *               ETC 特別料金が組で違うので、式ではなく組の表）。入口・出口は走行の最初と最後の辺の端に
+ *               いちばん近い IC（`points`）
+ *       `sections` 料金所の間ごとの料金の足し算（伊豆スカイライン）。`points` を結んだ線に走行の両端を
+ *               寄せ、通った区間（半分以上か 1km 以上）を足す
+ *       `flat` 1回いくら（箱根スカイライン・芦ノ湖スカイライン…）
+ *     料金は [現金, ETC, ETC＋休日割引] か数（3つとも同じ）。`etc: false` は ETC が使えない道（ETC でも現金と同じ額）。
+ *     `motorcycle: "no"` は二輪が通れない道（料金を出さず `unknown` に理由つきで入れる）
  *
  * ⚠️ **目安**。距離は走った道の長さで、NEXCO の営業キロ（IC の間）や首都高の最短距離とは少し違う。
  *    公式の料金表との突き合わせは `admin/test/tollFee.test.js`。
@@ -42,6 +52,8 @@ const FILES = {
   ways: path.join(DATA, "toll-fee-ways.json"),
   rates: path.join(DATA, "toll-rates.json"),
   calendar: path.join(DATA, "toll-calendar.json"),
+  // 一般有料道路・観光道路の表（観光道路は手で書く・ドラぷらの IC の組は料金検索で引く。手順は app repo docs/toll-route-plan.md 14章）
+  local: [path.join(DATA, "toll-local-scenic.json"), path.join(DATA, "toll-local-driveplaza.json")],
 };
 
 const FLAG = { urban: 1, noHoliday: 2, hokkaido: 4, noMoto: 8, ownTrip: 16, splitEtc: 32, splitCash: 64, cashUnknown: 128 };
@@ -49,6 +61,8 @@ const FLAG = { urban: 1, noHoliday: 2, hokkaido: 4, noMoto: 8, ownTrip: 16, spli
 const PRICED = new Set(["N", "S", "H", "G", "F", "K"]);
 //: 走行を切らない「有料でない高速の辺」の長さ（km）
 const MAX_FREE_MOTORWAY_GAP_KM = 5;
+//: 同じ一般有料道路の走行が割れたとき1回にまとめる切れ目の長さ（km・前の出口から次の入口まで一直線）
+const LOCAL_JOIN_GAP_KM = 1;
 
 let cached = null;
 
@@ -62,7 +76,17 @@ function load(files = FILES) {
     const calendar = JSON.parse(fs.readFileSync(files.calendar, "utf8"));
     const ways = new Map();
     for (const [id, v] of Object.entries(w.ways || {})) ways.set(String(id), v);
-    data = { ways, names: w.names || [], rates, calendar };
+    // 一般有料道路の表は無くてもよい（無ければ料金不明のまま）
+    const local = new Map();
+    for (const f of [].concat(files.local || [])) {
+      try {
+        const doc = JSON.parse(fs.readFileSync(f, "utf8"));
+        for (const r of doc.roads || []) local.set(r.id, r);
+      } catch (e) {
+        // 無い表は飛ばす（その道は料金不明のまま）
+      }
+    }
+    data = { ways, names: w.names || [], rates, calendar, local };
   } catch (e) {
     data = null;
   }
@@ -80,7 +104,12 @@ function compactEdges(edges) {
   for (const e of edges || []) {
     const km = Number(e.length) || 0;
     if (e.toll === true) {
-      out.push({ w: e.way_id != null ? String(e.way_id) : null, km, b: e.begin_shape_index, e: e.end_shape_index });
+      const x = { w: e.way_id != null ? String(e.way_id) : null, km, b: e.begin_shape_index, e: e.end_shape_index };
+      // 辺の端の座標（[経度, 緯度] → [緯度, 経度]）。一般有料道路の入口・出口を決めるのに使う
+      const ll = (pt) => (Array.isArray(pt) ? [Math.round(pt[1] * 1e5) / 1e5, Math.round(pt[0] * 1e5) / 1e5] : null);
+      if (e.begin_point) x.p = ll(e.begin_point);
+      if (e.end_point) x.q = ll(e.end_point);
+      out.push(x);
     } else if (e.road_class === "motorway") {
       out.push({ free: km, b: e.begin_shape_index, e: e.end_shape_index });
     } else if (!out.length || !out[out.length - 1].brk) {
@@ -114,6 +143,127 @@ function taperedKm(km, taper) {
     if (rest <= 0) break;
   }
   return sum;
+}
+
+/** 料金の書き方（数か [現金, ETC, ETC＋休日割引]）→ 3つの値 */
+function feeTriple(v) {
+  if (Array.isArray(v)) {
+    const cash = v[0];
+    const etc = v[1] != null ? v[1] : cash;
+    return { cash, etc, etcHoliday: v[2] != null ? v[2] : etc };
+  }
+  return { cash: v, etc: v, etcHoliday: v };
+}
+
+/** 2点の距離（km）。点は [緯度, 経度] */
+function kmBetween(a, b) {
+  const rad = (d) => (d * Math.PI) / 180;
+  const h = Math.sin(rad(b[0] - a[0]) / 2) ** 2
+    + Math.cos(rad(a[0])) * Math.cos(rad(b[0])) * Math.sin(rad(b[1] - a[1]) / 2) ** 2;
+  return 2 * 6371.0088 * Math.asin(Math.sqrt(h));
+}
+
+/** いちばん近い点の番号（`skip` は除く） */
+function nearestPoint(points, at, skip = -1) {
+  let best = -1, bestD = Infinity;
+  points.forEach((pt, i) => {
+    if (i === skip) return;
+    const d = kmBetween(at, [pt[1], pt[2]]);
+    if (d < bestD) { bestD = d; best = i; }
+  });
+  return best;
+}
+
+/** 点を結んだ線の上の位置（km・始めの点から）。線のいちばん近い所に寄せる */
+function positionOn(points, at) {
+  const lat0 = points[0][1];
+  const kx = 111.32 * Math.cos((lat0 * Math.PI) / 180), ky = 110.57;
+  const xy = (la, lo) => [(lo - points[0][2]) * kx, (la - lat0) * ky];
+  const [px, py] = xy(at[0], at[1]);
+  let best = { d: Infinity, pos: 0 }, acc = 0;
+  for (let i = 0; i + 1 < points.length; i++) {
+    const [ax, ay] = xy(points[i][1], points[i][2]);
+    const [bx, by] = xy(points[i + 1][1], points[i + 1][2]);
+    const len = Math.hypot(bx - ax, by - ay);
+    const t = len > 0 ? Math.max(0, Math.min(1, ((px - ax) * (bx - ax) + (py - ay) * (by - ay)) / (len * len))) : 0;
+    const d = Math.hypot(ax + (bx - ax) * t - px, ay + (by - ay) * t - py);
+    if (d < best.d) best = { d, pos: acc + t * len };
+    acc += len;
+  }
+  return best.pos;
+}
+
+/** IC の組の表から料金（組が無ければ、乗り直しでつないだいちばん安い道のり） */
+function pairFee(pairs, a, b) {
+  const direct = pairs[`${a}|${b}`] != null ? pairs[`${a}|${b}`] : pairs[`${b}|${a}`];
+  if (direct != null) return feeTriple(direct);
+  // ⚠️ 表に無い組（ドラぷらが別の道を通る組など）: 途中の IC で降りて乗り直した料金の合計で代える
+  const edges = new Map();
+  for (const [k, v] of Object.entries(pairs)) {
+    const [x, y] = k.split("|");
+    const f = feeTriple(v);
+    for (const [u, w] of [[x, y], [y, x]]) {
+      if (!edges.has(u)) edges.set(u, []);
+      edges.get(u).push([w, f]);
+    }
+  }
+  const dist = new Map([[a, { cash: 0, etc: 0, etcHoliday: 0 }]]);
+  const todo = [a];
+  const done = new Set();
+  while (todo.length) {
+    todo.sort((x, y) => dist.get(x).cash - dist.get(y).cash);
+    const u = todo.shift();
+    if (done.has(u)) continue;
+    done.add(u);
+    if (u === b) return dist.get(u);
+    for (const [w, f] of edges.get(u) || []) {
+      const cur = dist.get(u);
+      const next = { cash: cur.cash + f.cash, etc: cur.etc + f.etc, etcHoliday: cur.etcHoliday + f.etcHoliday };
+      if (!dist.has(w) || dist.get(w).cash > next.cash) { dist.set(w, next); todo.push(w); }
+    }
+  }
+  return null;
+}
+
+/**
+ * 一般有料道路・観光道路の1回の走行の料金（`toll-local-*.json` の道）。決められなければ null（料金不明に回す）
+ * @returns {{cash, etc, etcHoliday, from, to}|null}
+ */
+function priceLocal(trip, road) {
+  if (!road) return null;
+  if (road.flat != null) return { ...feeTriple(road.flat), from: null, to: null };
+  const pts = road.points || [];
+  if (pts.length < 2 || !trip.p || !trip.q) return null;
+  if (road.pairs) {
+    const a = nearestPoint(pts, trip.p);
+    let b = nearestPoint(pts, trip.q);
+    // 両端が同じ IC に寄ったとき（短い走行）は、出口を次に近い IC にする
+    if (a === b) b = nearestPoint(pts, trip.q, a);
+    const f = pairFee(road.pairs, pts[a][0], pts[b][0]);
+    return f ? { ...f, from: pts[a][0], to: pts[b][0] } : null;
+  }
+  if (road.sections) {
+    const s1 = positionOn(pts, trip.p), s2 = positionOn(pts, trip.q);
+    const lo = Math.min(s1, s2), hi = Math.max(s1, s2);
+    let acc = 0;
+    const sum = { cash: 0, etc: 0, etcHoliday: 0 };
+    let used = [], bestI = -1, bestOver = -1;
+    road.sections.forEach((v, i) => {
+      const len = kmBetween([pts[i][1], pts[i][2]], [pts[i + 1][1], pts[i + 1][2]]);
+      const over = Math.max(0, Math.min(hi, acc + len) - Math.max(lo, acc));
+      // ⚠️ 区間の半分以上か 1km 以上を走ったら、その区間の料金所を通ったとみなす
+      if (over >= Math.min(1, len * 0.5)) used.push(i);
+      if (over > bestOver) { bestOver = over; bestI = i; }
+      acc += len;
+    });
+    if (!used.length && bestI >= 0) used = [bestI];
+    for (const i of used) {
+      const f = feeTriple(road.sections[i]);
+      sum.cash += f.cash; sum.etc += f.etc; sum.etcHoliday += f.etcHoliday;
+    }
+    return { ...sum, from: pts[used[0]][0], to: pts[used[used.length - 1] + 1][0] };
+  }
+  return null;
 }
 
 /** 1回の走行の料金（場面ごと） */
@@ -157,8 +307,10 @@ function priceTrip(trip, rates) {
 /**
  * 並び → 走行と料金。
  * @returns null（有料を通らない・材料が無い）または
- *   { trips: [{ system, names, km, urbanKm, hokkaido, begin, end, cash, etc, etcHoliday, etcMoto }],
- *     unknown: [{ name, km, begin, end }], total: { cash, etc }, ratesAsOf, calendar }
+ *   { trips: [{ system, names, km, urbanKm, hokkaido, begin, end, cash, etc, etcHoliday, etcMoto,
+ *               （L だけ）road, from, to, etcAccepted, url }],
+ *     unknown: [{ name, km, begin, end, reason? }], total: { cash, etc }, ratesAsOf, calendar }
+ *   reason: "noMotorcycle"＝二輪は通れない道
  */
 function feeOf(compact, data = load()) {
   if (!data || !compact || !compact.length) return null;
@@ -211,16 +363,19 @@ function feeOf(compact, data = load()) {
     }
     const [system, flags, nameIdx] = info;
     const name = data.names[nameIdx] || "";
-    if (!PRICED.has(system)) {
+    // 一般有料道路・観光道路（L）は道ごとの表。二輪が通れない道・表に無い道は料金不明
+    const road = system === "L" ? (data.local || new Map()).get(info[4]) || null : null;
+    const banned = !!(road && road.motorcycle === "no");
+    if (!(PRICED.has(system) || (road && !banned))) {
       close();
       if (unk && unk.name !== name) closeUnknown();
-      if (!unk) unk = { name, km: 0, begin: x.b, end: x.e };
+      if (!unk) unk = { name, km: 0, begin: x.b, end: x.e, ...(banned ? { reason: "noMotorcycle" } : {}) };
       unk.km += x.km;
       unk.end = x.e;
       continue;
     }
     closeUnknown();
-    if (cur && cur.system !== system) close();
+    if (cur && (cur.system !== system || (cur.road || null) !== (road ? road.id : null))) close();
     // 名二環に出入りする所・札幌本線料金所（その道に入った所）で走行を切る
     if (cur && ((flags ^ cur.lastFlags) & FLAG.ownTrip)) close();
     const enteringWay = x.w !== lastW;
@@ -230,7 +385,8 @@ function feeOf(compact, data = load()) {
     if (!cur) {
       cur = { system, names: [], km: 0, urbanKm: 0, noHolidayKm: 0, noMotoKm: 0, hokkaido: false,
               weightedKm: 0, holidayWeightedKm: 0, cashParts: [newPart()],
-              lastFlags: flags, lastFactor: 1, begin: x.b, end: x.e };
+              lastFlags: flags, lastFactor: 1, begin: x.b, end: x.e,
+              ...(road ? { road: road.id, p: x.p || null, q: x.q || null } : {}) };
     } else if (enteringWay && (flags & FLAG.splitCash) && !(cur.lastFlags & FLAG.splitCash)
                && cur.cashParts[cur.cashParts.length - 1].km > 0.05) {
       cur.cashParts.push(newPart());
@@ -250,6 +406,10 @@ function feeOf(compact, data = load()) {
     cur.lastFlags = flags;
     cur.lastFactor = factor;
     cur.end = x.e;
+    if (road) {
+      if (!cur.p && x.p) cur.p = x.p;
+      if (x.q) cur.q = x.q;
+    }
     add(cur, x.km, flags, factor);
     if (flags & FLAG.hokkaido) cur.hokkaido = true;
     if (flags & FLAG.cashUnknown) cur.cashUnknown = true;
@@ -257,17 +417,49 @@ function feeOf(compact, data = load()) {
   }
   close();
   closeUnknown();
-  if (!trips.length && !unknown.length) return null;
-  const priced = trips.map((t) => {
+  // ⚠️ 同じ一般有料道路の走行が短い切れ目で割れたら1回にまとめる。OSM の有料の印が途中で
+  //    抜けている（鬼押ハイウェーの途中 0.4km。2026-12-06）と、同じ区間の料金を2回数えていた
+  for (let i = trips.length - 1; i > 0; i--) {
+    const a = trips[i - 1], b = trips[i];
+    if (b.road && a.road === b.road && a.q && b.p && kmBetween(a.q, b.p) <= LOCAL_JOIN_GAP_KM) {
+      a.km += b.km;
+      a.q = b.q || a.q;
+      a.end = b.end;
+      trips.splice(i, 1);
+    }
+  }
+  const round1 = (v) => Math.round(v * 10) / 10;
+  // ⚠️ 一般有料道路の「この道と一緒なら払わない」道（芦ノ湖スカイラインの湖尻線は本線の料金に含まれる）
+  const roadsUsed = new Set(trips.filter((t) => t.road).map((t) => t.road));
+  const priced = [];
+  for (const t of trips) {
+    if (t.system === "L") {
+      const road = data.local.get(t.road);
+      if (road.freeWith && roadsUsed.has(road.freeWith)) continue;
+      const f = priceLocal(t, road);
+      if (!f) {
+        unknown.push({ name: t.names[0] || road.label || "", km: round1(t.km), begin: t.begin, end: t.end });
+        continue;
+      }
+      priced.push({
+        system: "L", names: [road.label || t.names[0] || ""], km: round1(t.km), urbanKm: 0, hokkaido: false,
+        begin: t.begin, end: t.end, cash: f.cash, etc: f.etc, etcHoliday: f.etcHoliday, etcMoto: null,
+        road: road.id, ...(f.from ? { from: f.from, to: f.to } : {}),
+        ...(road.etc === false ? { etcAccepted: false } : {}),
+        ...(road.url ? { url: road.url } : {}),
+      });
+      continue;
+    }
     const p = priceTrip(t, data.rates);
-    const round1 = (v) => Math.round(v * 10) / 10;
-    return {
+    priced.push({
       system: t.system, names: t.names.slice(0, 3), km: round1(t.km), urbanKm: round1(t.urbanKm),
       hokkaido: t.hokkaido, begin: t.begin, end: t.end, ...p,
       // 現金の料金が分からない（本四）。cash は ETC と同じ値を入れておく（古いアプリが走行を捨てないように）
       ...(t.cashUnknown ? { cashKnown: false } : {}),
-    };
-  });
+    });
+  }
+  unknown.sort((a, b) => a.begin - b.begin);
+  if (!priced.length && !unknown.length) return null;
   const cal = data.calendar || {};
   return {
     trips: priced,
@@ -287,4 +479,4 @@ function feeOf(compact, data = load()) {
   };
 }
 
-module.exports = { FILES, FLAG, load, compactEdges, shiftCompact, taperedKm, priceTrip, feeOf, r10 };
+module.exports = { FILES, FLAG, load, compactEdges, shiftCompact, taperedKm, priceTrip, priceLocal, feeOf, r10 };

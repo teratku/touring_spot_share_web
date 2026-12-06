@@ -2,7 +2,7 @@
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("fs");
-const { FILES, FLAG, load, compactEdges, shiftCompact, taperedKm, priceTrip, feeOf, r10 } = require("../lib/tollFee");
+const { FILES, FLAG, load, compactEdges, shiftCompact, taperedKm, priceTrip, priceLocal, feeOf, r10 } = require("../lib/tollFee");
 
 /**
  * ルート候補の高速料金の目安（軽自動車等＝二輪）の数え方（Valhalla 不要）。
@@ -273,4 +273,142 @@ test("本四は海峡部の倍率で ETC を数え、現金は不明（cashKnown
   assert.strictEqual(t.etcHoliday, t.etc, "本四の休日割引は当てない");
   // 印の無い道だけなら cashKnown は付かない
   assert.strictEqual(feeOf([有料("n1", 10)], data).trips[0].cashKnown, undefined);
+});
+
+/* ---------- 一般有料道路・観光道路（L・toll-local-*.json） ---------- */
+
+const real = load();
+const 道 = (id) => real.local.get(id);
+/** 道の点（IC・料金所）の位置 [緯度, 経度] */
+const 点 = (road, name) => { const pt = 道(road).points.find((x) => x[0] === name); return [pt[1], pt[2]]; };
+/** 一般有料道路の表を足した道の表（`load` と同じ形） */
+const localData = {
+  ...data,
+  names: [...names, "小田原厚木道路", "西湘バイパス", "芦ノ湖スカイライン", "芦ノ湖スカイライン湖尻線", "白山白川郷ホワイトロード"],
+  ways: new Map([...data.ways,
+    ["oa", ["L", 0, names.length, 0, "odawara-atsugi"]],
+    ["sb", ["L", 0, names.length + 1, 0, "seisho-bypass"]],
+    ["as", ["L", 0, names.length + 2, 0, "ashinoko-skyline"]],
+    ["ak", ["L", 0, names.length + 3, 0, "ashinoko-kojiri"]],
+    ["wr", ["L", 0, names.length + 4, 0, "hakusan-white-road"]],
+  ]),
+  local: real.local,
+};
+/** 一般有料道路の辺（入口 p・出口 q の座標つき） */
+const 有料L = (w, km, p, q, b = 0) => ({ w, km, b, e: b + 1, p, q });
+
+test("一般有料道路の表が読めて、どの道も料金の決め方を1つ持つ（組・区間・定額・二輪不可・料金なし）", () => {
+  assert.ok(real.local.size >= 30, `道が少ない: ${real.local.size}`);
+  for (const [id, r] of real.local) {
+    assert.ok(Array.isArray(r.routes) && r.routes.length, `${id} に路線名が無い`);
+    const kinds = ["pairs", "sections", "flat"].filter((k) => r[k] != null);
+    assert.ok(kinds.length <= 1, `${id} の決め方が2つ: ${kinds}`);
+    if (r.pairs) {
+      const pts = new Set(r.points.map((x) => x[0]));
+      for (const k of Object.keys(r.pairs)) for (const n of k.split("|")) assert.ok(pts.has(n), `${id} の ${n} に位置が無い`);
+    }
+    if (r.sections) assert.strictEqual(r.sections.length, r.points.length - 1, `${id} の区間の数`);
+  }
+});
+
+test("IC の組の表: 小田厚 平塚→小田原東 は現金 640・ETC 540・休日 340（ドラぷら）", () => {
+  const f = priceLocal({ p: 点("odawara-atsugi", "平塚"), q: 点("odawara-atsugi", "小田原東") }, 道("odawara-atsugi"));
+  assert.deepStrictEqual(f, { cash: 640, etc: 540, etcHoliday: 340, from: "平塚", to: "小田原東" });
+  // 逆向きも同じ組を使う
+  const g = priceLocal({ p: 点("odawara-atsugi", "小田原東"), q: 点("odawara-atsugi", "平塚") }, 道("odawara-atsugi"));
+  assert.strictEqual(g.etc, 540);
+  assert.strictEqual(g.from, "小田原東");
+});
+
+test("IC の組の表: 入口と出口は線の上のいちばん近い IC（少しずれた座標でも同じ組）", () => {
+  const [la, lo] = 点("odawara-atsugi", "平塚");
+  const f = priceLocal({ p: [la + 0.003, lo - 0.002], q: 点("odawara-atsugi", "厚木") }, 道("odawara-atsugi"));
+  assert.strictEqual(f.from, "平塚");
+  assert.strictEqual(f.cash, 320);
+});
+
+test("IC の組の表: 両端が同じ IC に寄ったら出口は次に近い IC・表に無い組は乗り直しの合計", () => {
+  const road = { points: [["A", 35, 139], ["B", 35.05, 139], ["C", 35.1, 139]], pairs: { "A|B": 100, "B|C": [200, 150, 100] } };
+  assert.deepStrictEqual(priceLocal({ p: [35, 139], q: [35.1, 139] }, road), { cash: 300, etc: 250, etcHoliday: 200, from: "A", to: "C" });
+  const same = priceLocal({ p: [35.0001, 139], q: [35.0002, 139] }, road);
+  assert.deepStrictEqual([same.from, same.to, same.cash], ["A", "B", 100]);
+  assert.strictEqual(priceLocal({ p: [35, 139], q: [35.1, 139] }, { points: road.points, pairs: { "A|B": 100 } }), null, "つながらない組を出した");
+});
+
+test("区間ごとの料金所: 伊豆スカイライン 熱海峠→天城高原 900円・熱海峠→亀石峠 350円（ETC は使えない）", () => {
+  const r = 道("izu-skyline");
+  assert.deepStrictEqual(priceLocal({ p: 点("izu-skyline", "熱海峠"), q: 点("izu-skyline", "天城高原") }, r),
+    { cash: 900, etc: 900, etcHoliday: 900, from: "熱海峠", to: "天城高原" });
+  const f = priceLocal({ p: 点("izu-skyline", "熱海峠"), q: 点("izu-skyline", "亀石峠") }, r);
+  assert.deepStrictEqual([f.cash, f.from, f.to], [350, "熱海峠", "亀石峠"]);
+  // 区間の端をかすっただけ（数百 m）なら次の区間は数えない
+  const [la, lo] = 点("izu-skyline", "亀石峠");
+  assert.strictEqual(priceLocal({ p: 点("izu-skyline", "熱海峠"), q: [la - 0.002, lo] }, r).cash, 350);
+});
+
+test("走行の料金: 一般有料道路は道ごとに1回。小田厚→西湘は別々に払う", () => {
+  const f = feeOf([
+    有料L("oa", 14.4, 点("odawara-atsugi", "平塚"), 点("odawara-atsugi", "小田原東")),
+    有料L("sb", 9, 点("seisho-bypass", "国府津"), 点("seisho-bypass", "箱根口")),
+  ], localData);
+  assert.deepStrictEqual(f.trips.map((t) => [t.system, t.road, t.from, t.to, t.cash, t.etc, t.etcHoliday]), [
+    ["L", "odawara-atsugi", "平塚", "小田原東", 640, 540, 340],
+    ["L", "seisho-bypass", "国府津", "箱根口", 110, 110, 80],
+  ]);
+  assert.strictEqual(f.total.etc, 650);
+  assert.strictEqual(f.trips[0].etcMoto, null, "一般有料道路に二輪車定率割引を当てた");
+});
+
+test("走行の料金: 入口の座標は最初の辺・出口は最後の辺から取る", () => {
+  const mid = [35.33, 139.28];
+  const f = feeOf([
+    有料L("oa", 7, 点("odawara-atsugi", "平塚"), mid),
+    有料L("oa", 7, mid, 点("odawara-atsugi", "小田原東"), 1),
+  ], localData);
+  assert.strictEqual(f.trips.length, 1);
+  assert.deepStrictEqual([f.trips[0].from, f.trips[0].to, f.trips[0].cash], ["平塚", "小田原東", 640]);
+});
+
+test("定額の道: 芦ノ湖スカイラインは本線と湖尻線を通しで走ると本線の 500円だけ（ETC は使えない）", () => {
+  const f = feeOf([有料L("as", 10, [35.2, 139.0], [35.25, 139.0]), 有料L("ak", 1.6, [35.25, 139.0], [35.26, 139.0], 1)], localData);
+  assert.deepStrictEqual(f.trips.map((t) => [t.road, t.cash, t.etcAccepted]), [["ashinoko-skyline", 500, false]]);
+  assert.strictEqual(f.trips[0].url, "http://www.ashinoko-skyline.co.jp/");
+  // 湖尻線だけなら 200円
+  assert.strictEqual(feeOf([有料L("ak", 1.6, [35.25, 139.0], [35.26, 139.0])], localData).total.cash, 200);
+});
+
+test("二輪が通れない道（白山白川郷ホワイトロード）は料金不明に「二輪は通れない」と出す", () => {
+  const f = feeOf([有料L("wr", 33, [36.2, 136.8], [36.25, 136.9])], localData);
+  assert.strictEqual(f.trips.length, 0);
+  assert.deepStrictEqual(f.unknown.map((u) => [u.name, u.reason]), [["白山白川郷ホワイトロード", "noMotorcycle"]]);
+});
+
+test("座標の無い一般有料道路の走行（IC の組の表）は料金不明に回す", () => {
+  const f = feeOf([{ w: "oa", km: 14.4, b: 0, e: 1 }], localData);
+  assert.strictEqual(f.trips.length, 0);
+  assert.deepStrictEqual(f.unknown.map((u) => u.name), ["小田原厚木道路"]);
+});
+
+test("辺の並びを短くするとき、有料の辺に入口 p・出口 q の座標（[緯度, 経度]・5桁）を付ける", () => {
+  const c = compactEdges([{ toll: true, road_class: "trunk", length: 2, way_id: 7, begin_shape_index: 0, end_shape_index: 3,
+    begin_point: [139.304012345, 35.360221111], end_point: [139.2, 35.3] }]);
+  assert.deepStrictEqual(c, [{ w: "7", km: 2, b: 0, e: 3, p: [35.36022, 139.30401], q: [35.3, 139.2] }]);
+  assert.deepStrictEqual(shiftCompact(c, 5)[0].p, [35.36022, 139.30401]);
+});
+
+test("同じ一般有料道路が短い切れ目（有料の印の抜け）で割れても1回の走行（鬼押ハイウェーの途中 0.4km）", () => {
+  const d = { ...localData, ways: new Map([...localData.ways, ["oh", ["L", 0, 0, 0, "onioshi-highway"]]]) };
+  const f = feeOf([
+    有料L("oh", 5.2, 点("onioshi-highway", "峰の茶屋"), [36.44221, 138.5392]),
+    一般道,
+    有料L("oh", 2.3, [36.44557, 138.53801], 点("onioshi-highway", "三原"), 2),
+  ], d);
+  assert.deepStrictEqual(f.trips.map((t) => [t.from, t.to, t.cash]), [["峰の茶屋", "三原", 400]]);
+  // 離れた所で乗り直したら別々
+  const g = feeOf([
+    有料L("oh", 5, 点("onioshi-highway", "峰の茶屋"), 点("onioshi-highway", "鬼押出し")),
+    一般道,
+    有料L("oh", 5, 点("onioshi-highway", "峰の茶屋"), 点("onioshi-highway", "鬼押出し"), 2),
+  ], d);
+  assert.strictEqual(g.trips.length, 2);
 });

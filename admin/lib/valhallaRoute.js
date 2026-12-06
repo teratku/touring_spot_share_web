@@ -904,9 +904,14 @@ async function roadClassAndForks(encodedShape, costing, baseUrl, { withForks, wi
                                 censusTraffic.load())
       : [];
     // ⚠️ 高速料金の目安（`lib/tollFee.js`）も同じ辺から（OSM の道 ID は混みやすい区間と同じく `withJam` で取っている）
+    //    ⚠️ 一般有料道路の入口・出口（IC の組の料金）は辺の端の座標で決める（`toll-local.json`）。
+    //       座標は合わせ直した線（`json.shape`）の番号で引く（番号を直す前の値）
+    const matched = withJam && json.shape ? decode6(json.shape) : null;
     const tolls = withJam
       ? tollFee.compactEdges(json.edges.map((e) => ({ ...e, begin_shape_index: at(e.begin_shape_index),
-                                                       end_shape_index: at(e.end_shape_index) })))
+                                                       end_shape_index: at(e.end_shape_index),
+                                                       begin_point: matched ? matched[e.begin_shape_index] : null,
+                                                       end_point: matched ? matched[e.end_shape_index] : null })))
       : [];
     return { spans, forks, narrow, jams, tolls };
   } catch (e) {

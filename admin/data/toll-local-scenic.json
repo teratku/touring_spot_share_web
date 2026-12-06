@@ -1,0 +1,181 @@
+{
+  "note": "観光道路など（ドラぷらに無い道）の二輪の料金を公式などで調べて手で書いたもの。buildTollFees.py が routes の路線名で道に付け、lib/tollFee.js が料金を出す。料金は [現金, ETC, ETC＋休日割引] か数。etc:false は ETC が使えない道。flat は定額。sections は points の間ごとの料金の足し算（区間の半分か1km以上を走ったら数える）。motorcycle:no は二輪が通れない道（料金不明に「二輪は通れません」と出す）。freeWith はその道と一緒に走ると払わない道。料金の無い道は料金不明のまま。調べ方は app repo docs/toll-route-plan.md 14章",
+  "roads": [
+    {
+      "id": "izu-skyline",
+      "routes": [
+        "伊豆スカイライン"
+      ],
+      "label": "伊豆スカイライン",
+      "operator": "静岡県道路公社",
+      "etc": false,
+      "points": [
+        [
+          "熱海峠",
+          35.12063,
+          139.04013
+        ],
+        [
+          "亀石峠",
+          35.02307,
+          139.04196
+        ],
+        [
+          "冷川",
+          34.94786,
+          139.02525
+        ],
+        [
+          "天城高原",
+          34.90593,
+          139.03878
+        ]
+      ],
+      "sections": [
+        350,
+        350,
+        200
+      ],
+      "url": "https://siz-road.or.jp/price/",
+      "source": "静岡県道路公社 料金案内（二輪自動車・2025-10-01 改定後・2026-12-06 確認）"
+    },
+    {
+      "id": "hakone-skyline",
+      "routes": [
+        "箱根スカイライン"
+      ],
+      "label": "箱根スカイライン",
+      "operator": "静岡県道路公社",
+      "etc": false,
+      "flat": 350,
+      "url": "https://siz-road.or.jp/price/",
+      "source": "静岡県道路公社 料金案内（二輪自動車・2026-12-06 確認）"
+    },
+    {
+      "id": "izu-chuo",
+      "routes": [
+        "伊豆中央道"
+      ],
+      "label": "伊豆中央道",
+      "operator": "静岡県道路公社",
+      "etc": false,
+      "flat": 160,
+      "url": "https://siz-road.or.jp/price/",
+      "source": "静岡県道路公社 料金案内（軽自動車等・2026-12-06 確認）"
+    },
+    {
+      "id": "ashinoko-skyline",
+      "routes": [
+        "芦ノ湖スカイライン"
+      ],
+      "label": "芦ノ湖スカイライン",
+      "operator": "芦ノ湖スカイライン",
+      "etc": false,
+      "flat": 500,
+      "url": "http://www.ashinoko-skyline.co.jp/",
+      "source": "芦ノ湖スカイライン 公式（自動二輪車 本線・湖尻線・125cc以下通行禁止・2026-12-06 確認）"
+    },
+    {
+      "id": "ashinoko-kojiri",
+      "routes": [
+        "芦ノ湖スカイライン湖尻線"
+      ],
+      "label": "芦ノ湖スカイライン（湖尻線）",
+      "operator": "芦ノ湖スカイライン",
+      "etc": false,
+      "flat": 200,
+      "freeWith": "ashinoko-skyline",
+      "url": "http://www.ashinoko-skyline.co.jp/",
+      "source": "芦ノ湖スカイライン 公式（自動二輪車 湖尻線のみ。本線と通しなら本線の料金だけ・2026-12-06 確認）"
+    },
+    {
+      "id": "turnpike-hakone",
+      "routes": [
+        "アネスト岩田ターンパイク箱根"
+      ],
+      "label": "アネスト岩田 ターンパイク箱根",
+      "operator": "箱根ターンパイク",
+      "etc": false,
+      "flat": 650,
+      "url": "https://kanagawa-kankou.or.jp/spot/996",
+      "source": "神奈川県観光協会（箱根小田原本線・二輪車 125cc 超・2024-07 改定後の普通車 900円と同じ掲載・2026-12-06 確認）"
+    },
+    {
+      "id": "turnpike-hakone-izu",
+      "routes": [
+        "アネスト岩田ターンパイク箱根箱根伊豆連絡線"
+      ],
+      "label": "ターンパイク箱根（箱根伊豆連絡線）",
+      "operator": "箱根ターンパイク",
+      "source": "二輪の料金が分からない（普通車 200円）→ 料金不明のまま"
+    },
+    {
+      "id": "onioshi-highway",
+      "routes": [
+        "鬼押ハイウエー",
+        "鬼押ハイウェー"
+      ],
+      "label": "鬼押ハイウェー",
+      "operator": "プリンスホテル",
+      "etc": false,
+      "points": [
+        [
+          "峰の茶屋",
+          36.40448,
+          138.56945
+        ],
+        [
+          "鬼押出し",
+          36.45653,
+          138.54211
+        ],
+        [
+          "三原",
+          36.52199,
+          138.54904
+        ]
+      ],
+      "sections": [
+        150,
+        250
+      ],
+      "url": "https://www.princehotels.co.jp/amuse/asama-shirane/",
+      "source": "プリンスホテル 浅間・白根（二輪車 125cc 超: 軽井沢線 峰の茶屋〜鬼押出し 150円・鎌原線 鬼押出し〜三原 250円・2026-12-06 確認）"
+    },
+    {
+      "id": "manza-highway",
+      "routes": [
+        "万座ハイウェー",
+        "万座ハイウェイ"
+      ],
+      "label": "万座ハイウェー",
+      "operator": "プリンスホテル",
+      "etc": false,
+      "flat": 750,
+      "url": "https://www.princehotels.co.jp/amuse/asama-shirane/",
+      "source": "プリンスホテル 浅間・白根（二輪車 125cc 超 三原〜万座・2026-12-06 確認）"
+    },
+    {
+      "id": "iseshima-skyline",
+      "routes": [
+        "伊勢志摩スカイライン",
+        "伊勢志摩 e-POWER ROAD"
+      ],
+      "label": "伊勢志摩スカイライン",
+      "etc": false,
+      "flat": 900,
+      "url": "https://www.kankomie.or.jp/report/1267",
+      "source": "観光三重（三重県観光連盟）（自動二輪車 125cc 以上・2026-12-06 確認）"
+    },
+    {
+      "id": "hakusan-white-road",
+      "routes": [
+        "白山白川郷ホワイトロード"
+      ],
+      "label": "白山白川郷ホワイトロード",
+      "motorcycle": "no",
+      "url": "https://hs-whiteroad.jp/faq/",
+      "source": "白山白川郷ホワイトロード 公式（有料区間は二輪車通行禁止・2026-12-06 確認）"
+    }
+  ]
+}

@@ -25,6 +25,7 @@ const { toAppManeuver } = require("../../admin/lib/navManeuver");
 const { corridorAlternates, makeLocate } = require("../../admin/lib/corridorAlternates");
 const { refillAlternates: refillShared, REFILL_ROUNDS: ALT_REFILL_ROUNDS } = require("../../admin/lib/alternateRefill");
 const { BASE: DEFAULT_VALHALLA } = require("../../admin/lib/valhallaRoute");
+const tollSaver = require("../../admin/lib/tollSaver");
 
 /**
  * @param {object} body    受け取った依頼
@@ -270,10 +271,28 @@ async function buildRouteResponse(body, deps = {}) {
   }
   const alternateRoutes = [...kept, ...refilled].map(toAppRoute);
 
+  // **いいとこ取り**（高速と下道を混ぜて料金を少なくする・`admin/lib/tollSaver.js`・設計書 app repo
+  // `docs/toll-route-plan.md` 7章・15章）。頼まれたとき（`tollSaver: true`）だけ。高速を使う条件の経路が前提
+  // ⚠️ 作れなくても経路は返す（いいとこ取りは空）
+  let saver;
+  if (body.tollSaver === true) {
+    saver = [];
+    if (!opts.avoidTolls && !opts.avoidHighways) {
+      try {
+        const plans = await tollSaver.suggest(from, to, opts, route, { route: deps.routeFn || routeWithValhallaSegmented });
+        saver = plans.map((p) => ({ lambdas: p.lams, legs: p.legs, plan: p.plan, route: toAppRoute(p.route) }));
+      } catch (_) {
+        saver = [];
+      }
+    }
+  }
+
   return {
     status: 200,
     body: {
       route: app,
+      //: いいとこ取りの案（`tollSaver: true` のときだけ）。lambdas は「1時間縮めるのに払ってよい円」の答えが同じだったもの
+      ...(saver ? { tollSaver: saver } : {}),
       //: 別の道（Google のように選ばせるため）。⚠️ 立ち寄り先があるときは空
       alternates: alternateRoutes,
       guidance: guidance === false ? undefined : simulate({ steps: app.steps }, { announce }),

@@ -57,6 +57,11 @@ COPY admin/data/census-ways.json /app/admin/data/census-ways.json
 COPY admin/data/toll-fee-ways.json /app/admin/data/toll-fee-ways.json
 COPY admin/data/toll-rates.json /app/admin/data/toll-rates.json
 COPY admin/data/toll-calendar.json /app/admin/data/toll-calendar.json
+# 一般有料道路・観光道路の料金の表（設計書 14章）。無いとその道は「料金不明」のまま
+COPY admin/data/toll-local-scenic.json /app/admin/data/toll-local-scenic.json
+COPY admin/data/toll-local-driveplaza.json /app/admin/data/toll-local-driveplaza.json
+# 有料の高速の出口・入口（`admin/buildTollRamps.py` が作る・設計書 15章）。無いと「いいとこ取り」を黙って出さない
+COPY admin/data/toll-ramps.json /app/admin/data/toll-ramps.json
 COPY service/package.json /app/service/package.json
 RUN cd /app/service && npm install --omit=dev
 
