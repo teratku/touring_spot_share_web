@@ -1,6 +1,6 @@
 {
-  "note": "NEXCO の単価・割引の区分（設計書 app repo docs/toll-route-plan.md 4.2）。urban = 大都市近郊区間（単価1.2倍・休日割引なし）、noHoliday = 休日割引なし、noMoto = 二輪車定率割引なし。route は OSM の道の名前（; で区切った1つと一致）、from/to は IC・JCT の名前（IC・JCT などの付け足しは外して比べる）。whole は名前の道すべて。⚠️ 新名神 城陽～八幡京田辺は未開通で OSM に無いので入れていない（開通したら足す）",
-  "source": "ドラぷら ETC休日割引「以下の区間（東京・大阪近郊の区間）は割引対象外です」・NEXCO西日本 休日割引・二輪車定率割引の対象外（2026年度）",
+  "note": "NEXCO の単価・割引の区分（設計書 app repo docs/toll-route-plan.md 4.2）。urban = 大都市近郊区間（単価1.2倍・休日割引なし）、urbanRate = 単価1.2倍で休日割引あり（中京圏の東海環状の内側と東海環状・圏央道の久喜白岡～つくば）、ownTrip = 前後の NEXCO とつないでも別の走行（名二環）、rateFactor = 単価の倍率（伊勢湾岸道路）、noHoliday = 休日割引なし、noMoto = 二輪車定率割引なし。route は OSM の道の名前（; で区切った1つと一致）、from/to は IC・JCT の名前（IC・JCT などの付け足しは外して比べる）。whole は名前の道すべて。⚠️ 新名神 城陽～八幡京田辺は未開通で OSM に無いので入れていない（開通したら足す）、extraKm = 区間を通しで走ったときに足す距離（本四の海峡部の割増・区間の長さで割って倍率にする）、cashUnknown = 現金の料金が不明（本四）",
+  "source": "ドラぷら ETC休日割引「以下の区間（東京・大阪近郊の区間）は割引対象外です」・NEXCO西日本 休日割引・二輪車定率割引の対象外（2026年度）・国交省 中京圏の新たな高速道路料金（2020-03-31 発表・名二環全線開通の 2021-05 から。東海環状の内側で大都市近郊区間の水準・名二環だけ休日割引なし）・ドラぷらの料金検索で隣り合う IC の料金を確かめた（2026-12-06）・本四はドラぷらの ETC 料金に合わせた（陸上部は NEXCO と同じ・海峡部は軽 約86.5円/km。坂出→児島 1,480円・垂水→鳴門 2,520円・西瀬戸尾道→今治 2,450円・大島南→今治北 760円。2026-12-06）。本四の休日割引・二輪車定率割引は区間で違い式にできないので当てない",
   "nexcoRoutes": [
     "第二京阪道路",
     "京滋バイパス",
@@ -20,11 +20,7 @@
     "南阪奈道路",
     "新空港自動車道"
   ],
-  "unknownRoutes": [
-    "瀬戸中央自動車道",
-    "神戸淡路鳴門自動車道",
-    "西瀬戸自動車道"
-  ],
+  "unknownRoutes": [],
   "sections": [
     {
       "route": "東北自動車道",
@@ -151,15 +147,122 @@
       "urban": true
     },
     {
-      "route": "名古屋第二環状自動車道",
-      "whole": true,
-      "noHoliday": true
-    },
-    {
       "route": "沖縄自動車道",
       "whole": true,
       "noHoliday": true,
       "noMoto": true
+    },
+    {
+      "route": "名古屋第二環状自動車道",
+      "whole": true,
+      "urban": true,
+      "ownTrip": true
+    },
+    {
+      "route": "東名高速道路",
+      "from": "小牧",
+      "to": "豊田",
+      "urbanRate": true
+    },
+    {
+      "route": "名神高速道路",
+      "from": "小牧",
+      "to": "養老",
+      "urbanRate": true
+    },
+    {
+      "route": "中央自動車道",
+      "from": "小牧",
+      "to": "土岐",
+      "urbanRate": true
+    },
+    {
+      "route": "東海北陸自動車道",
+      "from": "一宮",
+      "to": "美濃関",
+      "urbanRate": true
+    },
+    {
+      "route": "東名阪自動車道",
+      "from": "名古屋西",
+      "to": "四日市",
+      "urbanRate": true
+    },
+    {
+      "route": "東海環状自動車道",
+      "whole": true,
+      "urbanRate": true
+    },
+    {
+      "route": "首都圏中央連絡自動車道",
+      "from": "久喜白岡",
+      "to": "つくば",
+      "urbanRate": true
+    },
+    {
+      "route": "伊勢湾岸道路",
+      "whole": true,
+      "rateFactor": 4.7
+    },
+    {
+      "route": "瀬戸中央自動車道",
+      "whole": true,
+      "noHoliday": true,
+      "noMoto": true,
+      "cashUnknown": true
+    },
+    {
+      "route": "神戸淡路鳴門自動車道",
+      "whole": true,
+      "noHoliday": true,
+      "noMoto": true,
+      "cashUnknown": true
+    },
+    {
+      "route": "西瀬戸自動車道",
+      "whole": true,
+      "noHoliday": true,
+      "noMoto": true,
+      "cashUnknown": true,
+      "extraKm": 25.9
+    },
+    {
+      "route": "瀬戸中央自動車道",
+      "from": "児島",
+      "to": "坂出北",
+      "extraKm": 42.1
+    },
+    {
+      "route": "神戸淡路鳴門自動車道",
+      "from": "垂水",
+      "to": "淡路",
+      "extraKm": 16.3
+    },
+    {
+      "route": "神戸淡路鳴門自動車道",
+      "from": "淡路島南",
+      "to": "鳴門北",
+      "extraKm": 12.0
+    },
+    {
+      "route": "西瀬戸自動車道",
+      "label": "来島海峡大橋（大島南～今治北）",
+      "bbox": [
+        34.085,
+        132.975,
+        34.135,
+        133.035
+      ],
+      "extraKm": 20.2
     }
-  ]
+  ],
+  "boothSplits": {
+    "note": "本線料金所で走行が切れる所。etc = ETC も現金も別の走行（固定額をもう一度）。cash = 現金だけ（首都圏は ETC なら起終点の一体の料金）。ドラぷらで確かめたものだけ入れる: 札幌南→岩見沢 ETC 320+860円・調布→松本 現金 840+3,660円（ETC 4,020円）。⚠️ 練馬→前橋は現金も ETC と同じ（新座は切れない）",
+    "etc": [
+      "札幌本線料金所"
+    ],
+    "cash": [
+      "八王子本線料金所"
+    ]
+  }
 }

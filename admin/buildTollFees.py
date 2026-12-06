@@ -14,13 +14,20 @@ admin/buildTollFees.py
   - `N` NEXCO の対距離（名前に「自動車道」「高速道路」、または `toll-sections.json` の nexcoRoutes）
   - `S` 首都高・`H` 阪神高速・`F` 福岡高速・`K` 北九州高速（料金は `toll-rates.json`）
   - `G` 名古屋高速・`R` 広島高速・`U` そのほか（料金不明として数だけ出す）
-- NEXCO の区分（`flags`）は `toll-sections.json`: 1=大都市近郊（単価1.2倍・休日割引なし）・
-  2=休日割引なし・4=北海道（二輪車定率割引の期間が短い）・8=二輪車定率割引なし。
+- NEXCO の区分（`flags`）は `toll-sections.json`: 1=単価1.2倍（大都市近郊の水準）・
+  2=休日割引なし・4=北海道（二輪車定率割引の期間が短い）・8=二輪車定率割引なし・
+  16=別の走行（名二環。前後の NEXCO とつながっても固定額を別に払う）・
+  32=本線料金所で走行が切れる（ETC も現金も）・64=本線料金所で現金だけ切れる（首都圏の ETC は一体の料金）。
+  大都市近郊区間（`urban`）は 1+2、中京圏・圏央道の「近郊の水準で休日割引あり」（`urbanRate`）は 1 だけ。
+  単価が特別な道（伊勢湾岸道路＝名港の橋）は `rateFactor`（道の4つめの値・単価の倍率）。
+  本四の海峡部は `extraKm`（区間を通しで走ったときに足す距離）を区間の長さで割って倍率にする。
+  128=現金の料金が分からない（本四は現金が橋ごとの別の表）。
   区間は「路線名＋IC から IC」。IC の名前は全角半角・「IC」「JCT」などの付け足しを外して比べ、
   路線の道の上で IC から IC への最短の道のりにある道に付ける（上下線それぞれ）。
 
 ⚠️ 名前の無い有料の道（ランプ・橋の名前だけの道）は**表に入れない**。サーバは「つなぎ」として
-   走行を切らずに距離に数えない（`tollFee.js`）。
+   走行を切らず、JCT のつなぎ（前後に有料の道）のときだけ距離に数える（`tollFee.js`）。
+   例外は本線料金所のあるランプ（札幌本線料金所）＝走行を切る印のために入れる。
 
 使い方（**OSM の焼き直しのたびに作り直す**＝道 ID が変わる）:
   ~/Documents/OSM道路データ更新/osm-env/bin/python -I -B admin/buildTollFees.py \\
@@ -43,6 +50,7 @@ OUT = os.path.join(HERE, "data", "toll-fee-ways.json")
 SECTIONS = os.path.join(HERE, "data", "toll-sections.json")
 
 FLAG_URBAN, FLAG_NO_HOLIDAY, FLAG_HOKKAIDO, FLAG_NO_MOTO = 1, 2, 4, 8
+FLAG_OWN_TRIP, FLAG_SPLIT_ETC, FLAG_SPLIT_CASH, FLAG_CASH_UNKNOWN = 16, 32, 64, 128
 #: 北海道（二輪車定率割引の期間が短い）。津軽海峡より北
 HOKKAIDO_LAT = 41.35
 #: 路線の道で IC から IC へたどる道のりの上限（直線の何倍＋何km）
@@ -117,11 +125,14 @@ def read_osm(pbf):
     work = tempfile.mkdtemp(prefix="tollfee-")
     small = os.path.join(work, "toll.osm.pbf")
     subprocess.run(["osmium", "tags-filter", pbf, "w/toll=yes", "n/highway=motorway_junction",
-                    "-o", small, "--overwrite"], check=True)
+                    "n/barrier=toll_booth", "-o", small, "--overwrite"], check=True)
     ways, junctions, jpos = {}, {}, collections.defaultdict(list)
+    booths = {}
 
     class H(osmium.SimpleHandler):
         def node(self, n):
+            if n.tags.get("barrier") == "toll_booth" and n.tags.get("name"):
+                booths[n.id] = (unicodedata.normalize("NFKC", n.tags.get("name")), (n.location.lat, n.location.lon))
             if n.tags.get("highway") == "motorway_junction" and n.tags.get("name"):
                 junctions[n.id] = norm_ic(n.tags.get("name"))
                 jpos[junctions[n.id]].append((n.location.lat, n.location.lon))
@@ -138,7 +149,7 @@ def read_osm(pbf):
                               oneway=w.tags.get("oneway", "yes" if hw.startswith("motorway") else "no"))
 
     H().apply_file(small, locations=True)
-    return ways, junctions, jpos
+    return ways, junctions, jpos, booths
 
 
 def mark_section(ways, junctions, jpos, sec):
@@ -155,6 +166,12 @@ def mark_section(ways, junctions, jpos, sec):
         return set(), f"路線が無い: {route}"
     if sec.get("whole"):
         return set(rw), None
+    if sec.get("bbox"):
+        # 範囲（[南, 西, 北, 東]）の中に真ん中がある路線の道。IC からたどれない所（来島海峡大橋）に使う
+        s_, w_, n_, e_ = sec["bbox"]
+        hit = {wid for wid, w in rw.items()
+               if s_ <= w["pts"][len(w["pts"]) // 2][0] <= n_ and w_ <= w["pts"][len(w["pts"]) // 2][1] <= e_}
+        return hit, (None if hit else f"範囲に道が無い: {route} {sec['bbox']}")
     # 橋・トンネルのかけらも通れるようにする（下の「反対の車線」と同じく、たどったものは区間に入れる）
     rw.update({wid: w for wid, w in ways.items()
                if w["hw"] == "motorway" and is_fragment(w["name"])})
@@ -325,7 +342,7 @@ def fill_flag_gaps(ways, table, rounds=4):
             if not ends[0] or not ends[1]:
                 continue
             add = 0
-            for bit in (FLAG_URBAN, FLAG_NO_HOLIDAY, FLAG_NO_MOTO):
+            for bit in (FLAG_URBAN, FLAG_NO_HOLIDAY, FLAG_NO_MOTO, FLAG_CASH_UNKNOWN):
                 if v[1] & bit:
                     continue
                 if any(f & bit for f in ends[0]) and any(f & bit for f in ends[1]):
@@ -341,7 +358,7 @@ def fill_flag_gaps(ways, table, rounds=4):
 
 def build(pbf):
     sections = json.load(open(SECTIONS, encoding="utf-8"))
-    ways, junctions, jpos = read_osm(pbf)
+    ways, junctions, jpos, booths = read_osm(pbf)
     names, name_idx = [], {}
     table = {}
     kinds = collections.Counter()
@@ -367,17 +384,64 @@ def build(pbf):
         if why:
             problems.append(why)
         f = (FLAG_URBAN | FLAG_NO_HOLIDAY if sec.get("urban") else 0) \
-            | (FLAG_NO_HOLIDAY if sec.get("noHoliday") else 0) | (FLAG_NO_MOTO if sec.get("noMoto") else 0)
+            | (FLAG_URBAN if sec.get("urbanRate") else 0) \
+            | (FLAG_NO_HOLIDAY if sec.get("noHoliday") else 0) | (FLAG_NO_MOTO if sec.get("noMoto") else 0) \
+            | (FLAG_OWN_TRIP if sec.get("ownTrip") else 0) | (FLAG_CASH_UNKNOWN if sec.get("cashUnknown") else 0)
         km = 0.0
         for wid in hit:
             if wid in table and table[wid][0] == "N":
                 table[wid][1] |= f
+                if sec.get("rateFactor"):
+                    table[wid][3:] = [sec["rateFactor"]]
                 w = ways[wid]
                 km += sum(haversine(a, b) for a, b in zip(w["pts"], w["pts"][1:]))
-        print(f"  {sec['route']} {sec.get('from', '全線')}→{sec.get('to', '')}: 道 {len(hit)} 本・{km:.1f}km（上下線）")
+        if sec.get("extraKm") and km > 0:
+            # ⚠️ 片道の長さ: 一方通行の道は上下線で2本あるので半分・両方向の道（しまなみの橋など）はそのまま
+            one = sum(sum(haversine(a, b) for a, b in zip(ways[wid]["pts"], ways[wid]["pts"][1:]))
+                      * (1.0 if ways[wid]["oneway"] == "no" else 0.5)
+                      for wid in hit if wid in table and table[wid][0] == "N")
+            factor = round(1 + sec["extraKm"] / one, 3)
+            for wid in hit:
+                if wid in table and table[wid][0] == "N":
+                    table[wid][3:] = [factor]
+            print(f"    海峡部の倍率 {factor}（片道 {one:.1f}km）")
+        print(f"  {sec['route']} {sec.get('from', sec.get('label', '全線'))}→{sec.get('to', '')}: 道 {len(hit)} 本・{km:.1f}km（上下線）")
     print("  区間の途中の印の抜けを埋めた:", fill_flag_gaps(ways, table), "本")
+    # 本線料金所（名前で選ぶ・料金所の点から 150m 以内を通る本線の道に印）
+    # ⚠️ 料金所の点が片側の車線にしか無いことがある（札幌本線料金所。2026-12-06）→ 点を含む道だけでなく近くの道も
+    split = sections.get("boothSplits", {})
+    want = {unicodedata.normalize("NFKC", n): FLAG_SPLIT_ETC for n in split.get("etc", [])}
+    want.update({unicodedata.normalize("NFKC", n): FLAG_SPLIT_CASH for n in split.get("cash", [])})
+    spots = [(nm, p) for nm, p in booths.values() if nm in want]
+    found = collections.Counter()
+    #    ⚠️ 札幌本線料金所は道央道と札樽道の JCT の**つなぎの道（ランプ）の上**にある → 料金所の点から 50m 以内の
+    #       ランプも表に入れる（名前が無ければ名前なし。サーバは区分の印を読んで走行を切る）
+    for wid, w in ways.items():
+        if w["hw"] == "motorway_link" and wid not in table:
+            for nm, bp in spots:
+                if any(haversine(bp, q) <= 0.05 for q in w["pts"]):
+                    nm_w = w["name"] if w["name"] in name_idx else ""
+                    if nm_w not in name_idx:
+                        name_idx[nm_w] = len(names)
+                        names.append(nm_w)
+                    flags = FLAG_HOKKAIDO if bp[0] >= HOKKAIDO_LAT else 0
+                    table[wid] = ["N", flags | want[nm], name_idx[nm_w]]
+                    found[nm] += 1
+                    break
+            continue
+        if wid not in table or table[wid][0] != "N" or w["hw"] != "motorway":
+            continue
+        for nm, bp in spots:
+            if any(haversine(bp, q) <= 0.15 for q in w["pts"]):
+                if not table[wid][1] & want[nm]:
+                    table[wid][1] |= want[nm]
+                    found[nm] += 1
+    for n in want:
+        print(f"  本線料金所 {n}: 道 {found[n]} 本" + ("" if found[n] else " ⚠️ 見つからない"))
+        if not found[n]:
+            problems.append(f"本線料金所が無い: {n}")
     doc = {
-        "note": "有料の道の料金の区分。ways: { OSMの道ID: [仕組み, 区分, 名前の番号] }。仕組み N=NEXCO S=首都高 H=阪神高速 F=福岡高速 K=北九州高速 G=名古屋高速 R=広島高速 U=不明。区分 1=大都市近郊 2=休日割引なし 4=北海道 8=二輪車定率割引なし。作り方は admin/buildTollFees.py",
+        "note": "有料の道の料金の区分。ways: { OSMの道ID: [仕組み, 区分, 名前の番号, 単価の倍率(特別な道だけ)] }。仕組み N=NEXCO S=首都高 H=阪神高速 F=福岡高速 K=北九州高速 G=名古屋高速 R=広島高速 U=不明。区分 1=単価1.2倍 2=休日割引なし 4=北海道 8=二輪車定率割引なし 16=別の走行 32=本線料金所で切れる 64=本線料金所で現金だけ切れる 128=現金の料金が不明。作り方は admin/buildTollFees.py",
         "osm": os.path.basename(pbf),
         "names": names,
         "ways": {str(k): v for k, v in sorted(table.items())},

@@ -15,7 +15,8 @@ const calendar = JSON.parse(fs.readFileSync(FILES.calendar, "utf8"));
 
 /** 道の表（`load` の結果と同じ形） */
 const names = ["東北自動車道", "東名高速道路", "首都高速3号渋谷線", "阪神高速3号神戸線", "福岡高速環状線",
-               "瀬戸中央自動車道", "沖縄自動車道", "道央自動車道"];
+               "瀬戸中央自動車道", "沖縄自動車道", "道央自動車道", "名神高速道路", "伊勢湾岸自動車道;伊勢湾岸道路",
+               "名古屋第二環状自動車道", "中央自動車道", "名古屋高速1号楠線", "神戸淡路鳴門自動車道"];
 const data = {
   names,
   rates,
@@ -29,6 +30,16 @@ const data = {
     ["u1", ["U", 0, 5]],                                  // 本四（料金不明）
     ["ok", ["N", FLAG.noHoliday | FLAG.noMoto, 6]],       // 沖縄道
     ["hk", ["N", FLAG.hokkaido, 7]],                      // 道央道
+    ["hb", ["N", FLAG.hokkaido | FLAG.splitEtc, 7]],      // 道央道 札幌本線料金所
+    ["c1", ["N", FLAG.urban, 8]],                         // 名神 小牧～養老（中京圏・1.2倍で休日割引あり）
+    ["iw", ["N", 0, 9, 4.7]],                             // 伊勢湾岸道路（名港の橋）
+    ["n4", ["N", FLAG.urban | FLAG.noHoliday | FLAG.ownTrip, 10]], // 名二環
+    ["cb", ["N", FLAG.urban | FLAG.noHoliday | FLAG.splitCash, 11]], // 中央道 八王子本線料金所
+    ["cu", ["N", FLAG.urban | FLAG.noHoliday, 11]],       // 中央道 高井戸～八王子
+    ["cr", ["N", 0, 11]],                                 // 中央道 八王子より先
+    ["g1", ["G", 0, 12]],                                 // 名古屋高速
+    ["kb", ["N", FLAG.noHoliday | FLAG.noMoto | FLAG.cashUnknown, 13]],             // 本四（陸上部）
+    ["kk", ["N", FLAG.noHoliday | FLAG.noMoto | FLAG.cashUnknown, 13, 2.444]],      // 本四 明石海峡
   ]),
 };
 const 有料 = (w, km, b = 0) => ({ w, km, b, e: b + 1 });
@@ -122,10 +133,13 @@ test("仕組みが変わる所で切る（首都高→東名）", () => {
   assert.strictEqual(f.total.cash, 1740 + f.trips[1].cash);
 });
 
-test("名前の無い有料の辺（ランプ）は走行を切らず距離にも数えない", () => {
+test("名前の無い有料の辺は走行を切らず、入口・出口のランプは数えず JCT のつなぎだけ数える", () => {
   const f = feeOf([有料(null, 0.8), 有料("n1", 40), 有料("ramp", 1.2), 有料("n1", 10), 有料(null, 0.5)], data);
   assert.strictEqual(f.trips.length, 1);
-  assert.strictEqual(f.trips[0].km, 50);
+  assert.strictEqual(f.trips[0].km, 51.2);
+  // 頭と尻のランプだけなら数えない
+  const g = feeOf([有料(null, 0.8), 有料("n1", 40), 有料(null, 0.5)], data);
+  assert.strictEqual(g.trips[0].km, 40);
 });
 
 test("5km 以下の有料の印の無い高速は走行を切らず、続きがあれば距離に足す", () => {
@@ -195,4 +209,68 @@ test("配信する材料が読めて、道の表に東名と首都高がある",
   // 年度の表は休日と適用除外日を持つ
   assert.ok(d.calendar.holidays.length > 10);
   assert.ok(d.calendar.knownUntil >= "2027-03-31");
+});
+
+test("中京圏の1.2倍の道は休日割引あり（ドラぷら 一宮→岐阜羽島 13.1km ETC 510円・休日 360円）", () => {
+  const f = feeOf([有料("c1", 13.1)], data);
+  assert.strictEqual(f.trips[0].etc, 510);
+  assert.strictEqual(f.trips[0].etcHoliday, 360);
+});
+
+test("近郊（休日割引なし）と中京圏をまたぐと、割引は休日割引ありの道の料金の割合だけ", () => {
+  const f = feeOf([有料("n2", 20), 有料("c1", 20), 有料("n1", 20)], data);
+  const t = f.trips[0];
+  // 重み 24＋24＋20＝68 のうち割引ありは 44
+  const etc = r10((150 + 19.68 * 68) * 1.1);
+  assert.strictEqual(t.etc, etc);
+  assert.strictEqual(t.etcHoliday, r10(etc - etc * 0.3 * (44 / 68)));
+});
+
+test("伊勢湾岸道路は道の倍率で数える（名港の橋の割増）", () => {
+  const f = feeOf([有料("n1", 20), 有料("iw", 6.2), 有料("n1", 10)], data);
+  assert.strictEqual(f.trips.length, 1);
+  assert.strictEqual(f.trips[0].etc, r10((150 + 19.68 * (30 + 6.2 * 4.7)) * 1.1));
+});
+
+test("名二環は前後の NEXCO とつながっても別の走行（ドラぷら 名古屋→京都東: 名二環 590円＋伊勢湾岸から 3,160円）", () => {
+  const f = feeOf([有料("n4", 16.3), 有料("n1", 50)], data);
+  assert.strictEqual(f.trips.length, 2);
+  assert.strictEqual(f.trips[0].etc, 590);
+  assert.strictEqual(f.trips[0].etcHoliday, 590, "名二環は休日割引なし");
+});
+
+test("札幌本線料金所で走行が切れ、印の付いた道が続いても1回だけ（ドラぷら 札幌南→旭川北 320＋2,880円）", () => {
+  const f = feeOf([有料("hk", 7.0), 有料("hb", 0.2), 有料(null, 0.3), 有料("hb", 0.2), 有料("hk", 133.4)], data);
+  assert.strictEqual(f.trips.length, 2);
+  assert.strictEqual(f.trips[0].etc, 320);
+  assert.ok(Math.abs(f.trips[1].km - 134.1) < 0.05, "料金所の道・つなぎからあとが2回目");
+});
+
+test("八王子本線料金所は現金だけ切れる（ETC は一体の料金）", () => {
+  const f = feeOf([有料("cu", 18), 有料("cb", 0.5), 有料("cr", 100)], data);
+  assert.strictEqual(f.trips.length, 1);
+  const t = f.trips[0];
+  const one = (km, urbanKm) => r10((150 + 19.68 * (km + urbanKm * 0.2) * taperedKm(km, rates.nexco.taper) / km) * 1.1);
+  assert.strictEqual(t.etc, one(118.5, 18));
+  assert.strictEqual(t.cash, one(18, 18) + one(100.5, 0));
+});
+
+test("名古屋高速は (250 + 23.616×km)×1.1・290〜1,110円・現金は最大の 1,110円", () => {
+  const f = feeOf([有料("g1", 13.9)], data);
+  assert.strictEqual(f.trips[0].system, "G");
+  assert.strictEqual(f.trips[0].etc, 640);
+  assert.strictEqual(f.trips[0].cash, 1110);
+  assert.strictEqual(feeOf([有料("g1", 0.5)], data).trips[0].etc, 290);
+  assert.strictEqual(feeOf([有料("g1", 40)], data).trips[0].etc, 1110);
+});
+
+test("本四は海峡部の倍率で ETC を数え、現金は不明（cashKnown: false・cash は ETC と同じ値）", () => {
+  const f = feeOf([有料("kk", 8.3), 有料("kb", 71.9)], data);
+  const t = f.trips[0];
+  assert.strictEqual(t.etc, r10((150 + 19.68 * (8.3 * 2.444 + 71.9)) * 1.1));
+  assert.strictEqual(t.cashKnown, false);
+  assert.strictEqual(t.cash, t.etc);
+  assert.strictEqual(t.etcHoliday, t.etc, "本四の休日割引は当てない");
+  // 印の無い道だけなら cashKnown は付かない
+  assert.strictEqual(feeOf([有料("n1", 10)], data).trips[0].cashKnown, undefined);
 });
