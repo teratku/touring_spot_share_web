@@ -51,6 +51,7 @@ const { spansOnLine } = require("./restrictionOverlap");
 const smartIcGates = require("./smartIcGates");
 const bigTrunk = require("./bigTrunk");
 const narrowRoads = require("./narrowRoads");
+const censusTraffic = require("./censusTraffic");
 const towardPlaces = require("./towardPlaces");
 
 const { encode } = require("./polyline");
@@ -825,7 +826,7 @@ async function roadClassSpans(encodedShape, costing, baseUrl) {
  * ⚠️ 側道は節点のほかの辺まで取るので応答が大きくなる。アプリへ返す経路でだけ `withForks`
  * @returns {{spans:Array, forks:Array}|null}
  */
-async function roadClassAndForks(encodedShape, costing, baseUrl, { withForks, withNarrow } = {}) {
+async function roadClassAndForks(encodedShape, costing, baseUrl, { withForks, withNarrow, withJam } = {}) {
   const ask = async (shapeMatch) => {
     const res = await fetch(`${baseUrl || BASE}/trace_attributes`, {
       method: "POST",
@@ -845,7 +846,9 @@ async function roadClassAndForks(encodedShape, costing, baseUrl, { withForks, wi
                                         "node.intersecting_edge.road_class",
                                         "node.intersecting_edge.use"] : []),
                        // ⚠️ 細い道の見分けに名前と用途が要る（`lib/narrowRoads.js`）
-                       ...(withNarrow ? ["edge.names", ...(withForks ? [] : ["edge.use"])] : [])],
+                       ...(withNarrow ? ["edge.names", ...(withForks ? [] : ["edge.use"])] : []),
+                       // ⚠️ 混みやすい区間（`lib/censusTraffic.js`・設計書 1.3 段階A）は OSM の道 ID で引く。速さは「余計にかかる時間」用
+                       ...(withJam ? ["edge.way_id", "edge.speed"] : [])],
           action: "include",
         },
       }),
@@ -892,7 +895,13 @@ async function roadClassAndForks(encodedShape, costing, baseUrl, { withForks, wi
       ? narrowRoads.narrowRunsOf(json.edges.map((e) => ({ ...e, begin_shape_index: at(e.begin_shape_index),
                                                            end_shape_index: at(e.end_shape_index) })))
       : [];
-    return { spans, forks, narrow };
+    // ⚠️ **混みやすい区間は数字が読めたときだけ**（`census-ways.json` が無ければ空＝出さないだけ）
+    const jams = withJam
+      ? censusTraffic.jamRunsOf(json.edges.map((e) => ({ ...e, begin_shape_index: at(e.begin_shape_index),
+                                                          end_shape_index: at(e.end_shape_index) })),
+                                censusTraffic.load())
+      : [];
+    return { spans, forks, narrow, jams };
   } catch (e) {
     return null;     // 色が付かないだけ。経路は返す
   }
@@ -1706,14 +1715,32 @@ async function buildResult(trip, opts, costing, variantOptions, 診断) {
 
   // ⚠️ 通り過ぎる側道（`passForks`）も同じ呼び出しで取る（1往復で済ませる）
   const passedForks = [];
+  // ⚠️ 混みやすい区間（平日の朝夕・`lib/censusTraffic.js`）も同じ1回で取る。番号は下で全体の番号へ直す
+  const legJams = [];
   let classSpans = opts.withRoadClass === false ? null
     : await spansOverLegs(trip, legMaps, async (sh) => {
-      const r = await roadClassAndForks(sh, costing, opts.baseUrl, { withForks: true });
+      const r = await roadClassAndForks(sh, costing, opts.baseUrl, { withForks: true, withJam: true });
       if (!r) return null;
       // ⚠️ 側道の番号も区間の番号 → 全体の番号へ直す（`spansOverLegs` が begin/end を直すので、それに乗せる）
       for (const f of r.forks) passedForks.push({ legShape: sh, at: f.at, side: f.side, kind: f.kind });
+      for (const j of r.jams || []) legJams.push({ legShape: sh, ...j });
       return r.spans;
     });
+  // 区間の番号 → 全体の番号（`spansOverLegs` と同じ直し方。溢れたら末尾）
+  const jamSpans = [];
+  for (let i = 0; i < (trip.legs || []).length; i++) {
+    const at = legMaps[i] || [];
+    const last = at.length ? at[at.length - 1] : 0;
+    const map = (n) => (at[n] !== undefined ? at[n] : last);
+    for (const j of legJams.filter((x) => x.legShape === trip.legs[i].shape)) {
+      const { legShape, ...rest } = j;
+      // ⚠️ 線の範囲に収める（trace は最後の辺に「点の数」を返すことがある・`classSpans` と同じ）
+      const lastIndex = points.length - 1;
+      const begin = Math.max(0, Math.min(map(j.begin), lastIndex));
+      const end = Math.max(0, Math.min(map(j.end), lastIndex));
+      if (end > begin) jamSpans.push({ ...rest, begin, end });
+    }
+  }
   if (passedForks.length) {
     const forksOnRoute = [];
     for (let i = 0; i < (trip.legs || []).length; i++) {
@@ -1927,6 +1954,10 @@ async function buildResult(trip, opts, costing, variantOptions, 診断) {
     }, {}),
     //: 線を塗り分けるための本当の区間（`begin`/`end` は `points` の番号）
     kindSpans,
+    //: **平日の朝夕に混みやすい区間**（道路交通センサス・`lib/censusTraffic.js`）。`begin`/`end` は `points` の番号。
+    //  避けない（段階A）。取れなければ空
+    jamSpans,
+    jamSummary: censusTraffic.jamSummary(jamSpans),
     // ⚠️ **区間から数えること。** 指示の旗から数えると、一部が高速なだけの
     //    27.2kmの指示が丸ごと高速に数えられる（実測: 本当は9.2km）
     kindMeters: kindSpans.length

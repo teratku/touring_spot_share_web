@@ -1,0 +1,115 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const { JAM, load, valuesOf, isJam, jamRunsOf, jamSummary } = require("../lib/censusTraffic");
+
+/**
+ * ルート候補の「混みやすい区間」（平日の朝夕・道路交通センサス）を数える判断（Valhalla 不要）。
+ * 利用者の判断（2026-12-06）「段階Aの作り込みに進む」。設計書 1.3 段階A: 出すだけで避けない。
+ */
+
+/** 道ごとの数字（`load` の結果と同じ形） */
+const ways = new Map([
+  ["1", valuesOf([150, 120, 250])],   // 混雑度1.5・朝夕12km/h → 混む
+  ["2", valuesOf([130, 180, 300])],   // 1.3・18km/h → 混む
+  ["3", valuesOf([140, 260, 300])],   // 1.4 だが朝夕26km/h → 混まない
+  ["4", valuesOf([90, 100, 200])],    // 0.9（10km/h でも混雑度が低い）→ 混まない
+  ["5", valuesOf([200, -1, 300])],    // 朝夕の速さが無い → 混まない
+]);
+
+/** 辺（長さ m・Valhalla の速さ km/h・線の番号 i→i+1） */
+const 辺 = (i, way_id, meters, speed = 40) => ({ way_id, length: meters / 1000, speed,
+                                                   begin_shape_index: i, end_shape_index: i + 1 });
+
+test("混みやすい道は、混雑度 1.25 以上かつ朝夕の旅行速度 20km/h 未満", () => {
+  assert.ok(isJam(ways.get("1")));
+  assert.ok(isJam(ways.get("2")));
+  assert.ok(!isJam(ways.get("3")), "朝夕に 26km/h 出る道を混むとした");
+  assert.ok(!isJam(ways.get("4")), "混雑度の低い道を混むとした");
+  assert.ok(!isJam(ways.get("5")), "朝夕の速さが無い道を混むとした");
+  assert.ok(!isJam(null));
+  assert.strictEqual(JAM.minKonz, 1.25);
+  assert.strictEqual(JAM.maxPeakKmh, 20);
+});
+
+test("数字の形は [混雑度×100, 朝夕×10, 昼間×10]（-1 は値なし）", () => {
+  assert.deepStrictEqual(valuesOf([125, 199, 300]), { konz: 1.25, peakKmh: 19.9, dayKmh: 30 });
+  assert.deepStrictEqual(valuesOf([-1, -1, -1]), { konz: null, peakKmh: null, dayKmh: null });
+});
+
+test("混む辺の塊を数え、短い途切れ（150m 以下）はつなぐ・長い途切れでは分ける", () => {
+  const edges = [
+    辺(0, 9, 500),                  // 混まない道
+    辺(1, 1, 400), 辺(2, 2, 300),   // 混む 700m
+    辺(3, 9, 100),                  // 100m の途切れ（交差点など）→ つなぐ
+    辺(4, 1, 500),                  // 混む 500m
+    辺(5, 9, 400),                  // 400m の途切れ → 分ける
+    辺(6, 2, 600),                  // 混む 600m
+  ];
+  const runs = jamRunsOf(edges, ways);
+  assert.strictEqual(runs.length, 2);
+  assert.deepStrictEqual([runs[0].begin, runs[0].end, runs[0].meters], [1, 5, 1300], "途切れをつないでいない");
+  assert.deepStrictEqual([runs[1].begin, runs[1].end, runs[1].meters], [6, 7, 600]);
+  assert.strictEqual(runs[0].konz, 1.5, "塊の混雑度は最大");
+  // 朝夕の速さは混む辺の長さの重み付き平均（12km/h×900m・18km/h×300m）
+  assert.strictEqual(runs[0].peakKmh, 13.5);
+});
+
+test("短い塊（300m 未満）は出さない（交差点ひとつぶんを混みやすい区間と言わない）", () => {
+  assert.deepStrictEqual(jamRunsOf([辺(0, 9, 500), 辺(1, 1, 250), 辺(2, 9, 500)], ways), []);
+  assert.strictEqual(jamRunsOf([辺(0, 1, 300)], ways).length, 1);
+});
+
+test("末尾の途切れは塊に入れない", () => {
+  const runs = jamRunsOf([辺(0, 1, 500), 辺(1, 9, 100)], ways);
+  assert.deepStrictEqual([runs[0].end, runs[0].meters], [1, 500]);
+});
+
+test("余計にかかる時間: 混む辺は朝夕の旅行速度で走る。Valhalla のほうが遅ければそちら", () => {
+  // 1,200m を 40km/h（108秒）→ 朝夕 12km/h（360秒）
+  const [a] = jamRunsOf([辺(0, 1, 1200, 40)], ways);
+  assert.strictEqual(a.normalSeconds, 108);
+  assert.strictEqual(a.peakSeconds, 360);
+  // Valhalla が 10km/h（432秒）なら、朝夕の 12km/h より遅いのでそのまま（短く見積もらない）
+  const [b] = jamRunsOf([辺(0, 1, 1200, 10)], ways);
+  assert.strictEqual(b.peakSeconds, b.normalSeconds);
+  assert.deepStrictEqual(jamSummary([a, b]), { meters: 2400, extraSeconds: 252 });
+  // 途切れの辺は普段の速さのまま
+  const [c] = jamRunsOf([辺(0, 1, 1200, 40), 辺(1, 9, 100, 36), 辺(2, 1, 600, 40)], ways);
+  assert.strictEqual(c.peakSeconds - c.normalSeconds, (360 - 108) + (180 - 54));
+});
+
+test("道 ID の無い辺・数字の無い道は混まない", () => {
+  assert.deepStrictEqual(jamRunsOf([{ length: 1, speed: 40, begin_shape_index: 0, end_shape_index: 1 }], ways), []);
+  assert.deepStrictEqual(jamRunsOf([辺(0, 777, 1000)], ways), []);
+  assert.deepStrictEqual(jamRunsOf(null, ways), []);
+});
+
+test("材料のファイルを読む。無ければ空（経路は止めない）", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "census-"));
+  const file = path.join(dir, "census-ways.json");
+  fs.writeFileSync(file, JSON.stringify({ ways: { 123: [150, 120, 250], 456: "壊れた値" } }));
+  const got = load(file);
+  assert.deepStrictEqual(got.get("123"), { konz: 1.5, peakKmh: 12, dayKmh: 25 });
+  assert.ok(!got.has("456"));
+  assert.strictEqual(load(path.join(dir, "無い.json")).size, 0);
+});
+
+test("経路づくりにつながっている（同じ1回の /trace_attributes で道 ID を取り、全体の番号に直して返す）", () => {
+  const src = fs.readFileSync(path.join(__dirname, "..", "lib", "valhallaRoute.js"), "utf8");
+  assert.ok(src.includes('...(withJam ? ["edge.way_id", "edge.speed"] : [])'), "道 ID を頼んでいない");
+  assert.ok(src.includes("{ withForks: true, withJam: true }"), "アプリへ返す経路で数えていない");
+  assert.ok(src.includes("jamSpans,\n    jamSummary: censusTraffic.jamSummary(jamSpans),"), "結果に入れていない");
+  const seg = fs.readFileSync(path.join(__dirname, "..", "lib", "segmentedRoute.js"), "utf8");
+  assert.ok(seg.includes("jamSpans.push(...(part.jamSpans || []).map((sp) => shift(sp, offset)));"),
+            "区間ごとに引いた経路で番号をずらしていない");
+  const app = fs.readFileSync(path.join(__dirname, "..", "..", "service", "lib", "buildRoute.js"), "utf8");
+  assert.ok(app.includes("jamSpans: (route.jamSpans || []).map((sp) => ({"), "アプリへ返していない");
+  // 材料を入れ忘れると黙って出さない（経路は止めない）ので、配信の箱に入れているかを見る
+  const docker = fs.readFileSync(path.join(__dirname, "..", "..", "service", "Dockerfile"), "utf8");
+  assert.ok(docker.includes("COPY admin/data/census-ways.json /app/admin/data/census-ways.json"),
+            "配信の箱に材料を入れていない");
+});

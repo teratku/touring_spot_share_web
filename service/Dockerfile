@@ -50,6 +50,9 @@ COPY admin/data/sapa.json /app/admin/data/sapa.json
 COPY admin/data/michinoeki.json /app/admin/data/michinoeki.json
 # ⚠️ 市町村・区の位置（`admin/buildTowardPlaces.py` が作る）。無いと一般道の「〜方面」を黙って言わない（lib/towardPlaces.js）
 COPY admin/data/toward-places.json /app/admin/data/toward-places.json
+# ⚠️ 道路交通センサスの区間の数字を OSM の道に移したもの（`admin/buildCensusTraffic.py` が作る）。
+#    無いとルート候補の「混みやすい区間（平日の朝夕）」を黙って出さない（lib/censusTraffic.js）
+COPY admin/data/census-ways.json /app/admin/data/census-ways.json
 COPY service/package.json /app/service/package.json
 RUN cd /app/service && npm install --omit=dev
 

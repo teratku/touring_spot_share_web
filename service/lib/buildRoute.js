@@ -127,6 +127,12 @@ function toAppRoute(route) {
         // ⚠️ **線を塗り分けるための本当の区間。** 指示の旗で塗ると、
         //    一部が高速なだけの国道まで高速の色になる（実機で報告）
         kindSpans: route.kindSpans,
+        // ⚠️ **平日の朝夕に混みやすい区間**（道路交通センサス・`admin/lib/censusTraffic.js`・設計書 1.3 段階A）。
+        //    `begin`/`end` は線の番号。避けない。古いアプリは読まない
+        jamSpans: (route.jamSpans || []).map((sp) => ({
+          begin: sp.begin, end: sp.end, meters: sp.meters, konz: sp.konz, peakKmh: sp.peakKmh,
+          extraSeconds: Math.max(0, (sp.peakSeconds || 0) - (sp.normalSeconds || 0)),
+        })),
         // ⚠️ **塞げずに残った「無駄な輪」の場所。** 経由地（おすすめ道路の出入口）が
         //    輪になっていると塞げないので、アプリが原因の道を外して組み立て直す
         wastefulLoopSpans: route.wastefulLoopSpans,

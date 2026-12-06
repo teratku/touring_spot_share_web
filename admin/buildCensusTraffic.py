@@ -1,0 +1,705 @@
+#!/usr/bin/env python3
+"""
+admin/buildCensusTraffic.py
+
+**道路交通センサス（令和3年度・国土交通省）の区間の数字を OSM の道に移し**、`admin/data/census-ways.json` に書く。
+サーバ（`admin/lib/censusTraffic.js`）が、ルート候補の「混みやすい区間」（平日の朝夕）を数えるのに使う。
+
+【なぜ要るか】
+利用者の要望（2026-12-05）「渋滞を避けて…ルートを提案・生成をさらに強化したい」→ 設計書
+`docs/route-enhancement-plan.md` の 1 章（app repo）。段階A は候補に「混みやすい区間 4.2km（平日の朝夕）」を出すだけ。
+
+【データ】
+公開されているのは CSV（箇所別基本表 `kasyoNN.csv`・CP932）と PDF だけで、**区間の線の形は無い**。
+CSV に座標は無く、位置の手がかりは「路線番号・起点側／終点側の接続（交わる道の区間番号・市区町村境）・区間延長」だけ。
+利用条件は公共データ利用規約（PDL1.0）。**出典の表示が要る**:
+「出典：令和3年度全国道路・街路交通情勢調査（国土交通省）を加工して作成」（アプリの説明にも書く）。
+
+【当て方】（設計書 1.2.1。東京で測った: 国道 92%・主要地方道 86% が区切りの間の距離 ±20% に収まる）
+1. 路線ごとに区間を区間番号の順に並べ、「前の区間の終点側＝次の区間の起点側」で鎖にする
+2. 区切り（区間の境目）ごとに OSM で目印の候補を探す
+   - 交わる道: **区間番号に交わる道の種別と路線番号が入っている**（`13403180150` = 東京・主要地方道・318号＝環七）
+     → 同じ `ref` の道との交点。都市高速・高速は番号の対応表（`SHUTO`・`EXPWY`）で、ランプのまとまりから探す
+   - 市区町村境（接続区分 6「○○区・○○区境」）: 両方の行政界（admin_level=7）に入っている線との交点
+   - 都県境（接続区分 3 で隣の県の区間番号）: admin_level=4 の線との交点
+   - バイパスの分かれ目（同じ路線の区間番号）: 路線の本線が3本以上集まる所
+3. 区切りを1つずつ決めず、**路線に沿って並べたときに「目印の間の道のり」と「区間延長の和」の差が小さい組み合わせ**を選ぶ
+   （外れた目印は罰つきで飛ばす）。目印の無い区切りは区間延長の比で置く
+4. 区間の道筋が通る OSM の道に、その区間の数字を付ける（道の長さの半分以上か 300m 以上を占める区間）
+
+⚠️ 国道の道は **路線リレーション（`network=JP:national`）＋ `ref` が合う trunk** に絞る。`ref` だけだと
+   同じ番号の県道（神奈川県道6号など）が混ざり、国道6号が川崎に飛んだ（2026-12-06 実測）
+⚠️ 主要地方道は `ref` が合う primary・secondary・tertiary で、その県の中にあるものだけ（隣の県の同じ番号を混ぜない）。
+   **OSM に `ref` が無い路線は丸ごと外れる**（都道307号は 28 区間とも 0）
+⚠️ 高速との接続は **ランプ（motorway_link）のまとまりがその高速につながる所**。線の交点だと、
+   真上を走る首都高（国道4号の上の1号上野線）で外れる
+
+使い方（OSM の焼き直しのたびに作り直す。センサスの CSV は国交省のサイトから落とす）:
+  ~/Documents/OSM道路データ更新/osm-env/bin/python admin/buildCensusTraffic.py \\
+      ~/Documents/OSM道路データ更新/valhalla/japan_files/japan.osm.pbf <kasyoNN.csv の置き場> [--prefs 13,14]
+  （pyosmium・shapely・osmium コマンドが要る。東京で約5分）
+  県ごとの結果は作業場（--work）に残し、最後に全部をまとめて `admin/data/census-ways.json` に書く。
+
+形: { source, osm, built, prefs: [...], ways: { "<OSM の道 ID>": [混雑度×100, 朝夕の旅行速度×10, 昼間の旅行速度×10] } }
+  旅行速度（km/h）は上り下りの平均（段階A は向きを見ない）。値が無ければ -1。
+"""
+import argparse
+import collections
+import csv
+import heapq
+import io
+import json
+import math
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+import unicodedata
+
+PREF_NAMES = ["北海道", "青森県", "岩手県", "宮城県", "秋田県", "山形県", "福島県", "茨城県", "栃木県", "群馬県",
+              "埼玉県", "千葉県", "東京都", "神奈川県", "新潟県", "富山県", "石川県", "福井県", "山梨県", "長野県",
+              "岐阜県", "静岡県", "愛知県", "三重県", "滋賀県", "京都府", "大阪府", "兵庫県", "奈良県", "和歌山県",
+              "鳥取県", "島根県", "岡山県", "広島県", "山口県", "徳島県", "香川県", "愛媛県", "高知県", "福岡県",
+              "佐賀県", "長崎県", "熊本県", "大分県", "宮崎県", "鹿児島県", "沖縄県"]
+PREF = {f"{i + 1:02d}": n for i, n in enumerate(PREF_NAMES)}
+
+#: 都市高速（道路種別 2）の路線番号 → OSM の ref（首都高）。ほかの都市高速は分からない（目印なし＝距離で置く）
+SHUTO = {1: "C1", 2: "C1", 3: "C1", 4: "C1", 5: "KK", 10: "1", 11: "1", 20: "2", 30: "3", 40: "4", 50: "5",
+         51: "B", 52: "B", 60: "6", 70: "7", 90: "9", 100: "11", 120: "C2", 130: "S1", 150: "10"}
+#: 高速自動車国道（道路種別 1）の路線番号 → OSM の ref（東京で出てきたものだけ）
+EXPWY = {1010: "E1", 1101: "E20", 1110: "C3", 1800: "E17"}
+#: 交わる道の種別 → OSM の道の種類（`ref` で探すとき）
+CLASS = {3: {"trunk", "primary"}, 4: {"primary", "secondary"}, 6: {"secondary", "tertiary"}}
+GRAPH_HW = {"motorway", "trunk", "primary", "secondary", "tertiary", "unclassified",
+            "motorway_link", "trunk_link", "primary_link", "secondary_link", "tertiary_link"}
+MAIN = {"motorway", "trunk", "primary", "secondary", "tertiary"}
+NATIONAL_NETWORKS = {"JP:national", "JP:NationalSpur"}
+#: 当てる道路種別（3 一般国道・4 主要地方道）。⚠️ 一般県道・市道（6）は交わる道が区道で目印が少ない（まだ測っていない）
+ROAD_TYPES = ("3", "4")
+
+#: 目印の間の道のりと区間延長の和の差の許し（±20%・下限 100m。区間延長は 0.1km 単位）
+def TOL(S): return max(0.2 * S, 100.0)
+#: 目印を飛ばす罰（許しの何倍の外れと同じか）
+SKIP_PENALTY = 1.5
+#: 何個先の目印までつなぐか
+LOOK = 4
+#: 1つの区切りで見る目印の候補の数
+MAX_CANDIDATES = 12
+#: 路線の道から何升目までを探す範囲にするか（升目は `CORRIDOR_CELL` 度＝約300m）
+CORRIDOR_CELL = 0.003
+#: 区間の数字を道に付ける: 道の長さのこの割合か、この長さ（m）を区間の道筋が通れば付ける
+ASSIGN_SHARE = 0.5
+ASSIGN_METERS = 300.0
+
+
+def hav(a, b):
+    la1, lo1, la2, lo2 = map(math.radians, (a[0], a[1], b[0], b[1]))
+    h = math.sin((la2 - la1) / 2) ** 2 + math.cos(la1) * math.cos(la2) * math.sin((lo2 - lo1) / 2) ** 2
+    return 2 * 6371000 * math.asin(math.sqrt(h))
+
+
+def refs_of(ref):
+    return [x.strip() for x in (ref or "").split(";") if x.strip()]
+
+
+KANJI = {"〇": 0, "一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
+
+
+def norm(s):
+    """名前の比べ方: 全角半角・漢数字（「八号線」→「8号線」）をそろえる"""
+    s = unicodedata.normalize("NFKC", s or "")
+
+    def k2n(m):
+        t = m.group(0)
+        if "十" not in t:
+            return str(int("".join(str(KANJI[c]) for c in t)))
+        a, _, b = t.partition("十")
+        return str((KANJI[a] if a else 1) * 10 + (KANJI[b] if b else 0))
+    return re.sub(r"[〇一二三四五六七八九十]+", k2n, s).replace(" ", "")
+
+
+def num(x):
+    try:
+        return float(x)
+    except (TypeError, ValueError):
+        return None
+
+
+def mean(xs):
+    xs = [x for x in xs if x is not None and x > 0]
+    return sum(xs) / len(xs) if xs else None
+
+
+def read_census(path):
+    """kasyoNN.csv（CP932）か UTF-8 に直したもの"""
+    raw = open(path, "rb").read()
+    for enc in ("utf-8-sig", "cp932"):
+        try:
+            text = raw.decode(enc)
+            break
+        except UnicodeDecodeError:
+            continue
+    return list(csv.DictReader(io.StringIO(text)))
+
+
+def segment_values(r):
+    """区間の数字（混雑度・朝夕と昼間の旅行速度の上り下りの平均）"""
+    return {
+        "konz": num(r.get("混雑度")),
+        "me": mean([num(r.get("朝夕（混雑時）／上り／旅行速度／合計（ｋｍ／ｈ）")),
+                    num(r.get("朝夕（混雑時）／下り／旅行速度／合計（ｋｍ／ｈ）"))]),
+        "dt": mean([num(r.get("昼間（非混雑時）／上り／旅行速度／合計（ｋｍ／ｈ）")),
+                    num(r.get("昼間（非混雑時）／下り／旅行速度／合計（ｋｍ／ｈ）"))]),
+    }
+
+
+# ---------------------------------------------------------------- OSM を読む
+
+def extract_prefecture(pbf, pref_code, prefectures_geojson, work):
+    """県の**各部分（本土・島）の四角を約5km広げた範囲**を切り出す（隣の県との境の目印と、境をまたぐ道のため）。
+
+    ⚠️ **県の形そのものを広げて使わないこと。** 手元の県の形はとても粗く（東京の本体で40点）、3km 広げても
+       境の近くが切れて、目印の間に入らない区間が 176 → 364 に増えた（2026-12-06 実測。四角なら試作と同じ 1,104 区間が両端の目印で合う）
+    """
+    from shapely.geometry import shape, mapping, box
+    from shapely.ops import unary_union
+    doc = json.load(open(prefectures_geojson, encoding="utf-8"))
+    feat = next(f for f in doc["features"] if f["properties"].get("iso_3166_2") == f"JP-{pref_code}")
+    geom = shape(feat["geometry"])
+    parts = getattr(geom, "geoms", [geom])
+    poly = unary_union([box(*p.bounds).buffer(0.05, join_style=2) for p in parts])
+    area = os.path.join(work, f"area-{pref_code}.geojson")
+    json.dump({"type": "Feature", "properties": {}, "geometry": mapping(poly)}, open(area, "w"))
+    out = os.path.join(work, f"pref-{pref_code}.osm.pbf")
+    subprocess.run(["osmium", "extract", "-p", area, "-s", "smart", pbf, "-o", out, "--overwrite"],
+                   check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return out
+
+
+def load_osm(pbf):
+    import osmium  # ⚠️ osm-env の Python で動かすこと（pyosmium）
+
+    class Rel(osmium.SimpleHandler):
+        def __init__(self):
+            super().__init__()
+            self.routes = []
+            self.bounds = []
+
+        def relation(self, r):
+            t = dict(r.tags)
+            if t.get("type") == "route" and t.get("route") == "road":
+                self.routes.append((r.id, t, [(m.type, m.ref) for m in r.members]))
+            elif t.get("boundary") == "administrative" and t.get("admin_level") in ("4", "7"):
+                self.bounds.append((t.get("name"), t.get("admin_level"), [m.ref for m in r.members if m.type == "w"]))
+
+    rh = Rel()
+    rh.apply_file(pbf)
+    bway = set(w for b in rh.bounds for w in b[2])
+
+    class Way(osmium.SimpleHandler):
+        def __init__(self):
+            super().__init__()
+            self.ways = {}
+            self.bgeom = {}
+
+        def way(self, w):
+            hw = w.tags.get("highway")
+            if hw in GRAPH_HW:
+                try:
+                    pts = [(n.ref, n.lat, n.lon) for n in w.nodes]
+                except osmium.InvalidLocationError:
+                    return
+                self.ways[w.id] = dict(hw=hw, ref=w.tags.get("ref"), name=w.tags.get("name"), pts=pts)
+            if w.id in bway:
+                try:
+                    self.bgeom[w.id] = [(n.lat, n.lon) for n in w.nodes]
+                except osmium.InvalidLocationError:
+                    pass
+
+    wh = Way()
+    wh.apply_file(pbf, locations=True)
+    return dict(ways=wh.ways, routes=rh.routes, bounds=rh.bounds, bgeom=wh.bgeom)
+
+
+# ---------------------------------------------------------------- 当てる
+
+def seg_intersect(p1, p2, q1, q2):
+    k = math.cos(math.radians(p1[0]))
+    ax, ay = p1[1] * k, p1[0]
+    bx, by = p2[1] * k, p2[0]
+    cx, cy = q1[1] * k, q1[0]
+    dx, dy = q2[1] * k, q2[0]
+    den = (bx - ax) * (dy - cy) - (by - ay) * (dx - cx)
+    if abs(den) < 1e-15:
+        return None
+    t = ((cx - ax) * (dy - cy) - (cy - ay) * (dx - cx)) / den
+    u = ((cx - ax) * (by - ay) - (cy - ay) * (bx - ax)) / den
+    if 0 <= t <= 1 and 0 <= u <= 1:
+        return (p1[0] + t * (p2[0] - p1[0]), p1[1] + t * (p2[1] - p1[1]))
+    return None
+
+
+CELL = 0.004
+
+
+def cells_of(a, b):
+    x0, x1 = sorted((a[1], b[1]))
+    y0, y1 = sorted((a[0], b[0]))
+    for cx in range(int(x0 // CELL), int(x1 // CELL) + 1):
+        for cy in range(int(y0 // CELL), int(y1 // CELL) + 1):
+            yield (cx, cy)
+
+
+def corridor_cell(p):
+    return (int(p[0] // CORRIDOR_CELL), int(p[1] // CORRIDOR_CELL))
+
+
+class Matcher:
+    def __init__(self, osm, pref_code):
+        self.d = osm
+        self.W = osm["ways"]
+        self.pref_code = pref_code
+        W = self.W
+        self.ref_idx = collections.defaultdict(list)
+        self.name_idx = collections.defaultdict(list)
+        for wid, w in W.items():
+            for r in refs_of(w["ref"]):
+                self.ref_idx[r].append(wid)
+            if w["name"]:
+                self.name_idx[norm(w["name"])].append(wid)
+        self.rel_by_name = collections.defaultdict(list)
+        for name, lvl, members in osm["bounds"]:
+            self.rel_by_name[(name, lvl)].append(set(members))
+        # 道のつながり（長さだけ。費用は路線ごと）
+        self.pos = {}
+        self.nbr = collections.defaultdict(list)
+        for wid, w in W.items():
+            pts = w["pts"]
+            for (u, la, lo), (v, lb, lob) in zip(pts, pts[1:]):
+                self.pos[u] = (la, lo)
+                self.pos[v] = (lb, lob)
+                L = hav((la, lo), (lb, lob))
+                self.nbr[u].append((v, L, wid))
+                self.nbr[v].append((u, L, wid))
+        self.virtual = 0
+        self.virtual_way = {}
+        # 高速のランプのまとまり
+        parent = {}
+
+        def find(x):
+            while parent.get(x, x) != x:
+                parent[x] = parent.get(parent[x], parent[x])
+                x = parent[x]
+            return x
+        for w in W.values():
+            if w["hw"] == "motorway_link":
+                ns = [p[0] for p in w["pts"]]
+                for a, b in zip(ns, ns[1:]):
+                    ra, rb = find(a), find(b)
+                    if ra != rb:
+                        parent[ra] = rb
+        self.link_nodes = collections.defaultdict(set)
+        for w in W.values():
+            if w["hw"] == "motorway_link":
+                for p in w["pts"]:
+                    self.link_nodes[find(p[0])].add(p[0])
+        node_mw = collections.defaultdict(set)
+        for w in W.values():
+            if w["hw"] == "motorway":
+                for p in w["pts"]:
+                    node_mw[p[0]].update(refs_of(w["ref"]))
+        self.comp_refs = collections.defaultdict(set)
+        for comp, ns in self.link_nodes.items():
+            for n in ns:
+                self.comp_refs[comp] |= node_mw.get(n, set())
+        # 県の中かどうか（緯度の帯ごとに境の線分）
+        self.band = collections.defaultdict(list)
+        for name, lvl, members in osm["bounds"]:
+            if lvl == "4" and name == PREF.get(pref_code):
+                for w in members:
+                    g = osm["bgeom"].get(w)
+                    if not g:
+                        continue
+                    for a, b in zip(g, g[1:]):
+                        for bnd in range(int(min(a[0], b[0]) * 100), int(max(a[0], b[0]) * 100) + 1):
+                            self.band[bnd].append((a, b))
+
+    def in_pref(self, p):
+        y, x = p
+        c = False
+        for (a, b) in self.band.get(int(y * 100), ()):
+            (ya, xa), (yb, xb) = a, b
+            if (ya > y) != (yb > y) and xa + (y - ya) * (xb - xa) / (yb - ya) > x:
+                c = not c
+        return c
+
+    # -------- 路線
+    def route(self, road_type, n):
+        W = self.W
+        if road_type == "3":
+            rel = {m for (rid, t, ms) in self.d["routes"]
+                   if t.get("network") in NATIONAL_NETWORKS and t.get("ref") == n
+                   for (typ, m) in ms if typ == "w"}
+            ways = {wid for wid in rel if wid in W} | \
+                   {wid for wid in self.ref_idx.get(n, []) if W[wid]["hw"] in {"trunk", "trunk_link", "motorway", "motorway_link"}}
+        else:
+            ways = {wid for wid in self.ref_idx.get(n, [])
+                    if W[wid]["hw"] in {"primary", "secondary", "tertiary", "primary_link", "secondary_link", "tertiary_link"}
+                    and self.in_pref(W[wid]["pts"][len(W[wid]["pts"]) // 2][1:])}
+        rt = dict(n=n, ways=ways, main_nodes=set(), edges=[], grid=collections.defaultdict(list), corridor=set())
+        for wid in ways:
+            w = W[wid]
+            for p in w["pts"]:
+                c = corridor_cell(p[1:])
+                for dx in (-1, 0, 1):
+                    for dy in (-1, 0, 1):
+                        rt["corridor"].add((c[0] + dx, c[1] + dy))
+            if w["hw"] not in MAIN:
+                continue
+            pts = w["pts"]
+            for (u, la, lo), (v, lb, lob) in zip(pts, pts[1:]):
+                rt["main_nodes"].add(u)
+                rt["main_nodes"].add(v)
+                e = len(rt["edges"])
+                rt["edges"].append((u, v, wid))
+                for c in cells_of((la, lo), (lb, lob)):
+                    rt["grid"][c].append(e)
+        return rt
+
+    def add_virtual(self, rt, e, p):
+        u, v, wid = rt["edges"][e]
+        self.virtual += 1
+        x = -self.virtual
+        self.pos[x] = p
+        self.virtual_way[x] = wid
+        for y in (u, v):
+            L = hav(self.pos[y], p)
+            self.nbr[x].append((y, L, wid))
+            self.nbr[y].append((x, L, wid))
+        rt["main_nodes"].add(x)
+        return x
+
+    def crossings(self, rt, lines):
+        out = []
+        for line in lines:
+            for a, b in zip(line, line[1:]):
+                seen = set()
+                for c in cells_of(a, b):
+                    for e in rt["grid"].get(c, ()):
+                        if e in seen:
+                            continue
+                        seen.add(e)
+                        u, v, _ = rt["edges"][e]
+                        p = seg_intersect(self.pos[u], self.pos[v], a, b)
+                        if p:
+                            out.append(self.add_virtual(rt, e, p))
+        return out
+
+    def cluster(self, nodes, r=40.0):
+        out = []
+        for n in nodes:
+            if all(hav(self.pos[n], self.pos[m]) > r for m in out):
+                out.append(n)
+        return out
+
+    def dijkstra(self, rt, s, cutoff):
+        """費用で探し、道のりも持つ。路線の道は1倍・ランプ1.2倍・ほかの道3倍。路線のまわりの升目の外へは出ない"""
+        W = self.W
+        ways = rt["ways"]
+        corridor = rt["corridor"]
+        cost = {s: 0.0}
+        length = {s: 0.0}
+        prev = {}
+        q = [(0.0, s)]
+        while q:
+            c, u = heapq.heappop(q)
+            if c > cost.get(u, 1e18) or c > cutoff:
+                continue
+            for v, L, wid in self.nbr[u]:
+                if v >= 0 and corridor_cell(self.pos[v]) not in corridor:
+                    continue
+                f = (1.0 if W[wid]["hw"] in MAIN else 1.2) if wid in ways else 3.0
+                nc = c + L * f
+                if nc < cost.get(v, 1e18):
+                    cost[v] = nc
+                    length[v] = length[u] + L
+                    prev[v] = (u, wid, L)
+                    heapq.heappush(q, (nc, v))
+        return length, prev
+
+    def boundary_lines(self, a, b, lvl):
+        A = self.rel_by_name.get((a, lvl))
+        B = self.rel_by_name.get((b, lvl))
+        if not A or not B:
+            return None
+        shared = set().union(*A) & set().union(*B)
+        return [self.d["bgeom"][w] for w in shared if w in self.d["bgeom"]]
+
+    def anchors(self, rt, kind, xid, label):
+        W = self.W
+        if kind == "6":
+            m = re.match(r"(.+?)・(.+?)境", label or "")
+            if not m:
+                return [], "境の名前なし"
+            lines = self.boundary_lines(m.group(1), m.group(2), "7")
+            if lines is None:
+                return [], "境の区域なし"
+            return self.cluster(self.crossings(rt, lines)), "市区町村境"
+        if not xid:
+            return [], "接続先なし"
+        if kind == "3" and xid[:2] != self.pref_code:
+            lines = self.boundary_lines(PREF.get(self.pref_code), PREF.get(xid[:2]), "4")
+            if lines is None:
+                return [], "県境の区域なし"
+            return self.cluster(self.crossings(rt, lines)), "都県境"
+        try:
+            t = int(xid[2])
+            r = int(xid[3:7])
+        except ValueError:
+            return [], "区間番号が読めない"
+        if t == 3 and str(r) == rt["n"]:
+            deg = collections.Counter()
+            for wid in rt["ways"]:
+                if W[wid]["hw"] not in MAIN:
+                    continue
+                ns = [p[0] for p in W[wid]["pts"]]
+                for a, b in zip(ns, ns[1:]):
+                    deg[a] += 1
+                    deg[b] += 1
+            return self.cluster([n for n, c in deg.items() if c >= 3], 150), "バイパスの分かれ目"
+        if t in (1, 2):
+            key = (SHUTO if t == 2 else EXPWY).get(r)
+            if not key:
+                return [], "高速の番号なし"
+            out = []
+            for comp, rs in self.comp_refs.items():
+                if key in rs:
+                    out += [n for n in self.link_nodes[comp]
+                            if n in rt["main_nodes"] or any(w in rt["ways"] for (_, _, w) in self.nbr[n])]
+            if out:
+                return self.cluster(out), "高速のランプ"
+            lines = [[(p[1], p[2]) for p in W[w]["pts"]] for w in self.ref_idx.get(key, []) if W[w]["hw"] == "motorway"]
+            return self.cluster(self.crossings(rt, lines)), "高速と交わる所"
+        key = str(r)
+        cls = CLASS.get(t, {"secondary", "tertiary"})
+        ws = [wid for wid in self.ref_idx.get(key, []) if W[wid]["hw"] in cls]
+        how = "ref"
+        if not ws:
+            ws = [wid for wid in self.ref_idx.get(key, []) if W[wid]["hw"] in (MAIN - {"motorway"}) | {"unclassified"}]
+            how = "ref(種別ちがい)"
+        if not ws:
+            nm = norm(re.sub(r"（.*?）", "", label or ""))
+            ws = self.name_idx.get(nm, []) or self.name_idx.get(nm.removesuffix("線"), [])
+            how = "名前"
+        if not ws:
+            return [], "交わる道が見つからない"
+        shared = set()
+        for w in ws:
+            for p in W[w]["pts"]:
+                if p[0] in rt["main_nodes"]:
+                    shared.add(p[0])
+        lines = [[(p[1], p[2]) for p in W[w]["pts"]] for w in ws]
+        return self.cluster(list(shared) + self.crossings(rt, lines)), "交わる道(" + how + ")"
+
+    # -------- 鎖を当てる
+    def match_chain(self, rt, chain):
+        """鎖（区間の列）を当てる。区間ごとに (状態, [(道ID, 通った長さ m)]) を返す"""
+        Ls = [(num(r["区間延長（ｋｍ）"]) or 0) * 1000 for r in chain]
+        cum = [0.0]
+        for L in Ls:
+            cum.append(cum[-1] + L)
+        bnds = [("起点側", chain[0])] + [("終点側", r) for r in chain]
+        cands = []
+        for side, r in bnds:
+            if not rt["main_nodes"]:
+                cands.append(([], "OSM に路線なし"))
+                continue
+            c, how = self.anchors(rt, r[side + "／接続区分"], r[side + "／交通調査基本区間番号"], r[side + "／路線名等"])
+            cands.append((c[:MAX_CANDIDATES], how))
+        A = [i for i, (c, _) in enumerate(cands) if c]
+        best, back, cache = {}, {}, {}
+
+        def dists(i, k):
+            if (i, k) not in cache:
+                ai = A.index(i)
+                far = A[min(ai + LOOK, len(A) - 1)]
+                cache[(i, k)] = self.dijkstra(rt, cands[i][0][k], 1.5 * (cum[far] - cum[i]) + 3000)
+            return cache[(i, k)]
+
+        for ai, i in enumerate(A):
+            for k in range(len(cands[i][0])):
+                bestv, bk = SKIP_PENALTY * ai, None
+                for aj in range(max(0, ai - LOOK), ai):
+                    j = A[aj]
+                    for kk in range(len(cands[j][0])):
+                        if (j, kk) not in best:
+                            continue
+                        length, _ = dists(j, kk)
+                        x = cands[i][0][k]
+                        if x not in length or x == cands[j][0][kk]:
+                            continue
+                        S = cum[i] - cum[j]
+                        e = min(abs(length[x] - S) / TOL(S), 5.0)
+                        v = best[(j, kk)] + e + SKIP_PENALTY * (ai - aj - 1)
+                        if v < bestv:
+                            bestv, bk = v, (j, kk)
+                best[(i, k)] = bestv
+                back[(i, k)] = bk
+        chosen = []
+        if best:
+            endk = min(best, key=lambda ik: best[ik] + SKIP_PENALTY * (len(A) - 1 - A.index(ik[0])))
+            x = endk
+            while x is not None:
+                chosen.append(x)
+                x = back[x]
+            chosen.reverse()
+        out = [("目印の間に入らない", [])] * len(chain)
+        for (j, kk), (i, k) in zip(chosen, chosen[1:]):
+            length, prev = dists(j, kk)
+            x = cands[i][0][k]
+            S = cum[i] - cum[j]
+            D = length[x]
+            ok = abs(D - S) <= TOL(S)
+            # 道筋（終わりから戻る）を、始まりからの道のりつきの辺の列にする
+            edges = []
+            node = x
+            while node != cands[j][0][kk]:
+                u, wid, L = prev[node]
+                edges.append((wid, L))
+                node = u
+            edges.reverse()
+            scale = D / S if S > 0 else 1
+            per = [collections.Counter() for _ in range(j, i)]
+            along = 0.0
+            for wid, L in edges:
+                mid = (along + L / 2) / scale
+                along += L
+                s = j
+                while s < i - 1 and mid > cum[s + 1]:
+                    s += 1
+                per[s - j][wid] += L
+            for s in range(j, i):
+                status = ("両端が目印" if i - j == 1 else "距離で置いた区切りを含む") if ok else "目印の間の距離が合わない"
+                out[s] = (status, list(per[s - j].items()))
+        return out
+
+    def run(self, rows):
+        """県の区間すべて → (区間の数字, 状態, 通った道)"""
+        results = []
+        for road_type in ROAD_TYPES:
+            by_route = collections.defaultdict(list)
+            for r in rows:
+                if r["道路種別"] == road_type:
+                    by_route[r["路線番号"]].append(r)
+            for n, segs in sorted(by_route.items(), key=lambda kv: int(kv[0]) if kv[0].isdigit() else 0):
+                rt = self.route(road_type, n)
+                segs.sort(key=lambda r: r["交通調査基本区間番号"])
+                chains, cur = [], []
+                for r in segs:
+                    if cur and (cur[-1]["終点側／路線名等"], cur[-1]["終点側／交通調査基本区間番号"]) != \
+                               (r["起点側／路線名等"], r["起点側／交通調査基本区間番号"]):
+                        chains.append(cur)
+                        cur = []
+                    cur.append(r)
+                if cur:
+                    chains.append(cur)
+                for chain in chains:
+                    for r, (status, ways) in zip(chain, self.match_chain(rt, chain)):
+                        results.append(dict(id=r["交通調査基本区間番号"], type=road_type, route=n,
+                                            L=(num(r["区間延長（ｋｍ）"]) or 0) * 1000,
+                                            values=segment_values(r), status=status, ways=ways))
+        return results
+
+
+def assign_ways(results, ways_osm):
+    """道ごとに、いちばん長く通った区間の数字を付ける（道の長さの半分以上か 300m 以上）"""
+    cover = collections.defaultdict(collections.Counter)
+    seg = {}
+    for i, r in enumerate(results):
+        if r["status"] == "目印の間の距離が合わない" or r["status"] == "目印の間に入らない":
+            continue
+        seg[i] = r
+        for wid, L in r["ways"]:
+            cover[wid][i] += L
+    out = {}
+    for wid, c in cover.items():
+        i, L = c.most_common(1)[0]
+        w = ways_osm.get(wid)
+        if not w:
+            continue
+        wl = sum(hav(a[1:], b[1:]) for a, b in zip(w["pts"], w["pts"][1:]))
+        if L < ASSIGN_SHARE * wl and L < ASSIGN_METERS:
+            continue
+        v = seg[i]["values"]
+        if v["konz"] is None and v["me"] is None:
+            continue
+        out[str(wid)] = [round(v["konz"] * 100) if v["konz"] is not None else -1,
+                         round(v["me"] * 10) if v["me"] is not None else -1,
+                         round(v["dt"] * 10) if v["dt"] is not None else -1]
+    return out
+
+
+def report(results):
+    tot = len(results)
+    totL = sum(r["L"] for r in results) or 1
+    c = collections.Counter(r["status"] for r in results)
+    cl = collections.Counter()
+    for r in results:
+        cl[r["status"]] += r["L"]
+    lines = [f"  区間 {tot}・延長 {totL / 1000:.1f}km"]
+    for k, v in c.most_common():
+        lines.append(f"    {k}: {v}（{v / max(tot, 1):.0%}）・延長 {cl[k] / totL:.0%}")
+    return "\n".join(lines)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("pbf")
+    ap.add_argument("census_dir", help="kasyoNN.csv の置き場")
+    ap.add_argument("--prefs", default="", help="作る県の番号（例 13,14）。省略すると置き場にある CSV すべて")
+    ap.add_argument("--work", default=os.path.expanduser("~/Documents/OSM道路データ更新/census-work"))
+    here = os.path.dirname(os.path.abspath(__file__))
+    ap.add_argument("--prefectures", default=os.path.join(here, "data", "japan-prefectures.geojson"))
+    ap.add_argument("--out", default=os.path.join(here, "data", "census-ways.json"))
+    a = ap.parse_args()
+    os.makedirs(a.work, exist_ok=True)
+    files = {}
+    for f in os.listdir(a.census_dir):
+        m = re.match(r"(?:kasyo|k)(\d\d)\.csv$", f)
+        if m:
+            files[m.group(1)] = os.path.join(a.census_dir, f)
+    prefs = [p.strip() for p in a.prefs.split(",") if p.strip()] or sorted(files)
+    for code in prefs:
+        if code not in files:
+            sys.exit(f"{code} の CSV が無い（{a.census_dir}）")
+        t0 = time.time()
+        rows = read_census(files[code])
+        with tempfile.TemporaryDirectory(dir=a.work) as tmp:
+            pbf = extract_prefecture(a.pbf, code, a.prefectures, tmp)
+            osm = load_osm(pbf)
+        results = Matcher(osm, code).run(rows)
+        ways = assign_ways(results, osm["ways"])
+        json.dump({"pref": code, "ways": ways,
+                   "stats": {k: v for k, v in collections.Counter(r["status"] for r in results).items()}},
+                  open(os.path.join(a.work, f"census-ways-{code}.json"), "w"), ensure_ascii=False)
+        print(f"{code} {PREF[code]}: 道 {len(ways)} 本（{time.time() - t0:.0f}秒）")
+        print(report(results))
+    # 作業場にある県をすべてまとめる（あとに作った県が先の県の道を上書きする）
+    merged, built = {}, []
+    for f in sorted(os.listdir(a.work)):
+        m = re.match(r"census-ways-(\d\d)\.json$", f)
+        if m:
+            doc = json.load(open(os.path.join(a.work, f), encoding="utf-8"))
+            merged.update(doc["ways"])
+            built.append(m.group(1))
+    json.dump({"source": "令和3年度全国道路・街路交通情勢調査（国土交通省）を加工して作成",
+               "osm": os.path.basename(a.pbf), "built": time.strftime("%Y-%m-%d"), "prefs": built,
+               "format": "ways: { OSMの道ID: [混雑度×100, 朝夕の旅行速度×10, 昼間の旅行速度×10] }（-1 は値なし）",
+               "ways": merged}, open(a.out, "w"), ensure_ascii=False, separators=(",", ":"))
+    print(f"{a.out}: {len(built)} 県・道 {len(merged)} 本")
+
+
+if __name__ == "__main__":
+    main()
