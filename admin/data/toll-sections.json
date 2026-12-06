@@ -1,0 +1,165 @@
+{
+  "note": "NEXCO の単価・割引の区分（設計書 app repo docs/toll-route-plan.md 4.2）。urban = 大都市近郊区間（単価1.2倍・休日割引なし）、noHoliday = 休日割引なし、noMoto = 二輪車定率割引なし。route は OSM の道の名前（; で区切った1つと一致）、from/to は IC・JCT の名前（IC・JCT などの付け足しは外して比べる）。whole は名前の道すべて。⚠️ 新名神 城陽～八幡京田辺は未開通で OSM に無いので入れていない（開通したら足す）",
+  "source": "ドラぷら ETC休日割引「以下の区間（東京・大阪近郊の区間）は割引対象外です」・NEXCO西日本 休日割引・二輪車定率割引の対象外（2026年度）",
+  "nexcoRoutes": [
+    "第二京阪道路",
+    "京滋バイパス",
+    "新湘南バイパス",
+    "千葉東金道路",
+    "富津館山道路",
+    "東水戸道路",
+    "広島岩国道路",
+    "東富士五湖道路",
+    "仙台東部道路",
+    "仙台北部道路",
+    "百石道路",
+    "京葉道路",
+    "仙台松島道路",
+    "関越トンネル",
+    "堺泉北道路",
+    "南阪奈道路",
+    "新空港自動車道"
+  ],
+  "unknownRoutes": [
+    "瀬戸中央自動車道",
+    "神戸淡路鳴門自動車道",
+    "西瀬戸自動車道"
+  ],
+  "sections": [
+    {
+      "route": "東北自動車道",
+      "from": "川口",
+      "to": "加須",
+      "urban": true
+    },
+    {
+      "route": "常磐自動車道",
+      "from": "三郷",
+      "to": "谷田部",
+      "urban": true
+    },
+    {
+      "route": "関越自動車道",
+      "from": "練馬",
+      "to": "東松山",
+      "urban": true
+    },
+    {
+      "route": "東関東自動車道",
+      "from": "湾岸市川",
+      "to": "成田",
+      "urban": true
+    },
+    {
+      "route": "新空港自動車道",
+      "whole": true,
+      "urban": true
+    },
+    {
+      "route": "東京外環自動車道",
+      "whole": true,
+      "urban": true
+    },
+    {
+      "route": "東名高速道路",
+      "from": "東京",
+      "to": "厚木",
+      "urban": true
+    },
+    {
+      "route": "新東名高速道路",
+      "from": "海老名南",
+      "to": "厚木南",
+      "urban": true
+    },
+    {
+      "route": "中央自動車道",
+      "from": "高井戸",
+      "to": "八王子",
+      "urban": true
+    },
+    {
+      "route": "京葉道路",
+      "whole": true,
+      "urban": true
+    },
+    {
+      "route": "首都圏中央連絡自動車道",
+      "from": "茅ヶ崎",
+      "to": "久喜白岡",
+      "urban": true
+    },
+    {
+      "route": "新湘南バイパス",
+      "whole": true,
+      "urban": true
+    },
+    {
+      "route": "名神高速道路",
+      "from": "大津",
+      "to": "西宮",
+      "urban": true
+    },
+    {
+      "route": "新名神高速道路",
+      "from": "高槻",
+      "to": "川西",
+      "urban": true
+    },
+    {
+      "route": "中国自動車道",
+      "from": "中国吹田",
+      "to": "西宮北",
+      "urban": true
+    },
+    {
+      "route": "近畿自動車道",
+      "from": "吹田",
+      "to": "松原",
+      "urban": true
+    },
+    {
+      "route": "阪和自動車道",
+      "from": "松原",
+      "to": "岸和田和泉",
+      "urban": true
+    },
+    {
+      "route": "西名阪自動車道",
+      "from": "天理",
+      "to": "松原",
+      "urban": true
+    },
+    {
+      "route": "京滋バイパス",
+      "whole": true,
+      "urban": true
+    },
+    {
+      "route": "第二京阪道路",
+      "whole": true,
+      "urban": true
+    },
+    {
+      "route": "堺泉北道路",
+      "whole": true,
+      "urban": true
+    },
+    {
+      "route": "南阪奈道路",
+      "whole": true,
+      "urban": true
+    },
+    {
+      "route": "名古屋第二環状自動車道",
+      "whole": true,
+      "noHoliday": true
+    },
+    {
+      "route": "沖縄自動車道",
+      "whole": true,
+      "noHoliday": true,
+      "noMoto": true
+    }
+  ]
+}

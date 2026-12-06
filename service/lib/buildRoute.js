@@ -133,6 +133,10 @@ function toAppRoute(route) {
           begin: sp.begin, end: sp.end, meters: sp.meters, konz: sp.konz, peakKmh: sp.peakKmh,
           extraSeconds: Math.max(0, (sp.peakSeconds || 0) - (sp.normalSeconds || 0)),
         })),
+        // ⚠️ **高速料金の目安**（軽自動車等＝二輪・`admin/lib/tollFee.js`・設計書 app repo `docs/toll-route-plan.md` 段階1）。
+        //    場面ごと（現金・ETC・休日割引・二輪車定率割引）の料金と、走る日で選ぶための暦。有料を通らなければ null。
+        //    古いアプリは読まない
+        tollFee: route.tollFee || null,
         // ⚠️ **塞げずに残った「無駄な輪」の場所。** 経由地（おすすめ道路の出入口）が
         //    輪になっていると塞げないので、アプリが原因の道を外して組み立て直す
         wastefulLoopSpans: route.wastefulLoopSpans,

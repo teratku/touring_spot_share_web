@@ -52,6 +52,8 @@ const smartIcGates = require("./smartIcGates");
 const bigTrunk = require("./bigTrunk");
 const narrowRoads = require("./narrowRoads");
 const censusTraffic = require("./censusTraffic");
+// ⚠️ 高速料金の目安（設計書 app repo `docs/toll-route-plan.md` 段階1）。辺は混みやすい区間と同じ1回で取る
+const tollFee = require("./tollFee");
 const towardPlaces = require("./towardPlaces");
 
 const { encode } = require("./polyline");
@@ -901,7 +903,12 @@ async function roadClassAndForks(encodedShape, costing, baseUrl, { withForks, wi
                                                           end_shape_index: at(e.end_shape_index) })),
                                 censusTraffic.load())
       : [];
-    return { spans, forks, narrow, jams };
+    // ⚠️ 高速料金の目安（`lib/tollFee.js`）も同じ辺から（OSM の道 ID は混みやすい区間と同じく `withJam` で取っている）
+    const tolls = withJam
+      ? tollFee.compactEdges(json.edges.map((e) => ({ ...e, begin_shape_index: at(e.begin_shape_index),
+                                                       end_shape_index: at(e.end_shape_index) })))
+      : [];
+    return { spans, forks, narrow, jams, tolls };
   } catch (e) {
     return null;     // 色が付かないだけ。経路は返す
   }
@@ -1717,6 +1724,8 @@ async function buildResult(trip, opts, costing, variantOptions, 診断) {
   const passedForks = [];
   // ⚠️ 混みやすい区間（平日の朝夕・`lib/censusTraffic.js`）も同じ1回で取る。番号は下で全体の番号へ直す
   const legJams = [];
+  // ⚠️ 高速料金の目安の辺（`lib/tollFee.js`）も同じ1回で取る。区間ごとに控えて、下で全体の番号へ直して連ねる
+  const legTolls = [];
   let classSpans = opts.withRoadClass === false ? null
     : await spansOverLegs(trip, legMaps, async (sh) => {
       const r = await roadClassAndForks(sh, costing, opts.baseUrl, { withForks: true, withJam: true });
@@ -1724,6 +1733,7 @@ async function buildResult(trip, opts, costing, variantOptions, 診断) {
       // ⚠️ 側道の番号も区間の番号 → 全体の番号へ直す（`spansOverLegs` が begin/end を直すので、それに乗せる）
       for (const f of r.forks) passedForks.push({ legShape: sh, at: f.at, side: f.side, kind: f.kind });
       for (const j of r.jams || []) legJams.push({ legShape: sh, ...j });
+      legTolls.push({ legShape: sh, list: r.tolls || [] });
       return r.spans;
     });
   // 区間の番号 → 全体の番号（`spansOverLegs` と同じ直し方。溢れたら末尾）
@@ -1739,6 +1749,17 @@ async function buildResult(trip, opts, costing, variantOptions, 診断) {
       const begin = Math.max(0, Math.min(map(j.begin), lastIndex));
       const end = Math.max(0, Math.min(map(j.end), lastIndex));
       if (end > begin) jamSpans.push({ ...rest, begin, end });
+    }
+  }
+  // 高速料金の辺: 区間の番号 → 全体の番号。⚠️ 区間の境では「切れ目」を入れない（経由地が高速の上でも1回の走行）
+  const tollCompact = [];
+  for (let i = 0; i < (trip.legs || []).length; i++) {
+    const at = legMaps[i] || [];
+    const last = at.length ? at[at.length - 1] : 0;
+    const lastIndex = points.length - 1;
+    const map = (n) => Math.max(0, Math.min(at[n] !== undefined ? at[n] : last, lastIndex));
+    for (const lt of legTolls.filter((x) => x.legShape === trip.legs[i].shape)) {
+      for (const x of lt.list) tollCompact.push(x.brk ? x : { ...x, b: map(x.b), e: map(x.e) });
     }
   }
   if (passedForks.length) {
@@ -1958,6 +1979,10 @@ async function buildResult(trip, opts, costing, variantOptions, 診断) {
     //  避けない（段階A）。取れなければ空
     jamSpans,
     jamSummary: censusTraffic.jamSummary(jamSpans),
+    //: **高速料金の目安**（`lib/tollFee.js`・設計書 app repo `docs/toll-route-plan.md`）。有料を通らなければ null
+    tollFee: tollFee.feeOf(tollCompact),
+    //: 区間をつなぐとき（`segmentedRoute.js`）に料金を数え直すための辺の並び（アプリへは送らない）
+    tollCompact,
     // ⚠️ **区間から数えること。** 指示の旗から数えると、一部が高速なだけの
     //    27.2kmの指示が丸ごと高速に数えられる（実測: 本当は9.2km）
     kindMeters: kindSpans.length

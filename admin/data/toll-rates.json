@@ -1,0 +1,41 @@
+{
+  "note": "高速料金の目安の単価（軽自動車等＝二輪）。設計書 app repo docs/toll-route-plan.md 3章。⚠️ 改定のたびに直して配信する（11章）",
+  "asOf": "2026-10-01",
+  "taxRate": 1.1,
+  "nexco": {
+    "source": "NEXCO東日本 料金表（軽・二輪）と突き合わせ: (150 + 19.68×km)×1.1 を10円単位に四捨五入（東北道の地方部 727組中 720組が一致・2026-12-06）",
+    "terminalCharge": 150,
+    "perKm": 19.68,
+    "urbanFactor": 1.2,
+    "taper": [[100, 1.0], [200, 0.75], [null, 0.7]],
+    "holidayDiscount": 0.3,
+    "motoDiscount": 0.375,
+    "motoMinKm": 80
+  },
+  "shutoko": {
+    "source": "首都高 2026-10-01 改定（軽・二輪 280円〜1,740円・上限は55.0km）。(150 + 25.978×km)×1.1",
+    "terminalCharge": 150,
+    "perKm": 25.978,
+    "minFee": 280,
+    "maxFee": 1740,
+    "cashFee": 1740
+  },
+  "hanshin": {
+    "source": "阪神高速 通行料金（軽・二輪 ETC 280円〜1,590円・現金 1,590円）。首都高の改定前と同じ式 (150 + 23.616×km)×1.1",
+    "terminalCharge": 150,
+    "perKm": 23.616,
+    "minFee": 280,
+    "maxFee": 1590,
+    "cashFee": 1590
+  },
+  "fukuoka": {
+    "source": "福岡北九州高速 均一料金（二輪は普通車の区分）。平日の ETC と現金",
+    "etc": 630,
+    "cash": 630
+  },
+  "kitakyushu": {
+    "source": "福岡北九州高速 均一料金（北九州線）",
+    "etc": 520,
+    "cash": 520
+  }
+}

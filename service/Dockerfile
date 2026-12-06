@@ -53,6 +53,10 @@ COPY admin/data/toward-places.json /app/admin/data/toward-places.json
 # ⚠️ 道路交通センサスの区間の数字を OSM の道に移したもの（`admin/buildCensusTraffic.py` が作る）。
 #    無いとルート候補の「混みやすい区間（平日の朝夕）」を黙って出さない（lib/censusTraffic.js）
 COPY admin/data/census-ways.json /app/admin/data/census-ways.json
+# 高速料金の目安（admin/lib/tollFee.js・設計書 app repo docs/toll-route-plan.md）。無いと料金を黙って出さない
+COPY admin/data/toll-fee-ways.json /app/admin/data/toll-fee-ways.json
+COPY admin/data/toll-rates.json /app/admin/data/toll-rates.json
+COPY admin/data/toll-calendar.json /app/admin/data/toll-calendar.json
 COPY service/package.json /app/service/package.json
 RUN cd /app/service && npm install --omit=dev
 

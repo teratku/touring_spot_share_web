@@ -1,0 +1,198 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert");
+const fs = require("fs");
+const { FILES, FLAG, load, compactEdges, shiftCompact, taperedKm, priceTrip, feeOf, r10 } = require("../lib/tollFee");
+
+/**
+ * ルート候補の高速料金の目安（軽自動車等＝二輪）の数え方（Valhalla 不要）。
+ * 利用者の要望（2026-12-06）「料金を表示できるようにしたい（ETC・その他）」。
+ * 設計書 app repo docs/toll-route-plan.md 段階1。
+ */
+
+const rates = JSON.parse(fs.readFileSync(FILES.rates, "utf8"));
+const calendar = JSON.parse(fs.readFileSync(FILES.calendar, "utf8"));
+
+/** 道の表（`load` の結果と同じ形） */
+const names = ["東北自動車道", "東名高速道路", "首都高速3号渋谷線", "阪神高速3号神戸線", "福岡高速環状線",
+               "瀬戸中央自動車道", "沖縄自動車道", "道央自動車道"];
+const data = {
+  names,
+  rates,
+  calendar,
+  ways: new Map([
+    ["n1", ["N", 0, 0]],                                  // 東北道（地方部）
+    ["n2", ["N", FLAG.urban | FLAG.noHoliday, 1]],        // 東名（大都市近郊）
+    ["s1", ["S", 0, 2]],
+    ["h1", ["H", 0, 3]],
+    ["f1", ["F", 0, 4]],
+    ["u1", ["U", 0, 5]],                                  // 本四（料金不明）
+    ["ok", ["N", FLAG.noHoliday | FLAG.noMoto, 6]],       // 沖縄道
+    ["hk", ["N", FLAG.hokkaido, 7]],                      // 道央道
+  ]),
+};
+const 有料 = (w, km, b = 0) => ({ w, km, b, e: b + 1 });
+const 無印 = (km, b = 0) => ({ free: km, b, e: b + 1 });
+const 一般道 = { brk: true };
+
+test("10円単位の四捨五入", () => {
+  assert.strictEqual(r10(2124), 2120);
+  assert.strictEqual(r10(2125), 2130);
+  assert.strictEqual(r10(2129.9), 2130);
+});
+
+test("長距離逓減: 100km まで 1・200km まで 0.75・その先 0.7", () => {
+  const t = rates.nexco.taper;
+  assert.strictEqual(taperedKm(80, t), 80);
+  assert.strictEqual(taperedKm(150, t), 100 + 50 * 0.75);
+  assert.ok(Math.abs(taperedKm(250, t) - (100 + 75 + 50 * 0.7)) < 1e-9);
+});
+
+test("NEXCO 地方部は (150 + 19.68×km)×1.1 を10円に丸める（公式の料金表と合わせた式）", () => {
+  // 東北道 浦和→宇都宮ではなく、地方部だけの 50km
+  const p = priceTrip({ system: "N", km: 50, urbanKm: 0, noHolidayKm: 0, noMotoKm: 0 }, rates);
+  assert.strictEqual(p.etc, r10((150 + 19.68 * 50) * 1.1));   // 1,250円
+  assert.strictEqual(p.etc, 1250);
+  assert.strictEqual(p.cash, p.etc, "軽・二輪の現金は ETC と同じ");
+  assert.strictEqual(p.etcHoliday, r10(1250 * 0.7));
+  assert.strictEqual(p.etcMoto, null, "80km 以下は二輪車定率割引なし");
+});
+
+test("大都市近郊は単価1.2倍・休日割引なし（近郊の分だけ割り引かない）", () => {
+  // 東京→御殿場: 83.7km のうち東京→厚木 35.0km が近郊。公式 2,130円
+  const p = priceTrip({ system: "N", km: 83.7, urbanKm: 35.0, noHolidayKm: 35.0, noMotoKm: 0 }, rates);
+  assert.strictEqual(p.etc, 2130);
+  // 休日割引は近郊を除く 48.7km 分の割合だけ
+  const weighted = 83.7 + 35.0 * 0.2;
+  assert.strictEqual(p.etcHoliday, r10(2130 - 2130 * 0.3 * (48.7 / weighted)));
+  assert.ok(p.etcHoliday > r10(2130 * 0.7), "近郊も含めて3割引きにした");
+  // 二輪車定率割引は近郊も含めて 37.5%
+  assert.strictEqual(p.etcMoto, r10(2130 * 0.625));
+});
+
+test("長距離は逓減がかかる（高井戸→松本 約 200km）", () => {
+  const p = priceTrip({ system: "N", km: 198.1, urbanKm: 19.1, noHolidayKm: 19.1, noMotoKm: 0 }, rates);
+  const weighted = 198.1 + 19.1 * 0.2;
+  const expect = r10((150 + 19.68 * weighted * (taperedKm(198.1, rates.nexco.taper) / 198.1)) * 1.1);
+  assert.strictEqual(p.etc, expect);
+  assert.ok(p.etc < r10((150 + 19.68 * weighted) * 1.1), "逓減がかかっていない");
+});
+
+test("首都高・阪神高速は距離制で上限と下限がある。現金は上限の額", () => {
+  const short = priceTrip({ system: "S", km: 3 }, rates);
+  assert.strictEqual(short.etc, 280, "首都高の下限");
+  assert.strictEqual(short.cash, 1740);
+  const mid = priceTrip({ system: "S", km: 20 }, rates);
+  assert.strictEqual(mid.etc, r10((150 + 25.978 * 20) * 1.1));
+  assert.strictEqual(priceTrip({ system: "S", km: 80 }, rates).etc, 1740, "首都高の上限");
+  assert.strictEqual(priceTrip({ system: "H", km: 80 }, rates).etc, 1590, "阪神高速の上限");
+  assert.strictEqual(mid.etcHoliday, mid.etc, "首都高に休日割引は無い");
+  assert.strictEqual(mid.etcMoto, null);
+});
+
+test("福岡・北九州は均一料金", () => {
+  assert.deepStrictEqual(priceTrip({ system: "F", km: 12 }, rates), { cash: 630, etc: 630, etcHoliday: 630, etcMoto: null });
+  assert.strictEqual(priceTrip({ system: "K", km: 12 }, rates).etc, 520);
+});
+
+test("二輪車定率割引は1回 80km 超から。対象外の道は割り引かない（沖縄道）", () => {
+  assert.strictEqual(priceTrip({ system: "N", km: 80, urbanKm: 0, noHolidayKm: 0, noMotoKm: 0 }, rates).etcMoto, null);
+  const p = priceTrip({ system: "N", km: 81, urbanKm: 0, noHolidayKm: 0, noMotoKm: 0 }, rates);
+  assert.strictEqual(p.etcMoto, r10(p.etc * 0.625));
+  const f = feeOf([有料("ok", 90)], data);
+  assert.strictEqual(f.trips[0].etcMoto, f.trips[0].etc, "沖縄道を二輪車定率割引で割り引いた");
+  assert.strictEqual(f.trips[0].etcHoliday, f.trips[0].etc, "沖縄道を休日割引で割り引いた");
+});
+
+test("NEXCO が続くあいだは1回の走行（固定額は1回）。一般道に降りたら別の走行", () => {
+  const one = feeOf([有料("n2", 30), 有料("n1", 20)], data);
+  assert.strictEqual(one.trips.length, 1);
+  assert.strictEqual(one.trips[0].km, 50);
+  assert.strictEqual(one.trips[0].urbanKm, 30);
+  assert.deepStrictEqual(one.trips[0].names, ["東名高速道路", "東北自動車道"]);
+  const two = feeOf([有料("n1", 20), 一般道, 有料("n1", 20)], data);
+  assert.strictEqual(two.trips.length, 2);
+  assert.strictEqual(two.total.etc, two.trips[0].etc * 2);
+});
+
+test("仕組みが変わる所で切る（首都高→東名）", () => {
+  const f = feeOf([有料("s1", 10), 有料("n2", 30)], data);
+  assert.deepStrictEqual(f.trips.map((t) => t.system), ["S", "N"]);
+  assert.strictEqual(f.total.etc, f.trips[0].etc + f.trips[1].etc);
+  assert.strictEqual(f.total.cash, 1740 + f.trips[1].cash);
+});
+
+test("名前の無い有料の辺（ランプ）は走行を切らず距離にも数えない", () => {
+  const f = feeOf([有料(null, 0.8), 有料("n1", 40), 有料("ramp", 1.2), 有料("n1", 10), 有料(null, 0.5)], data);
+  assert.strictEqual(f.trips.length, 1);
+  assert.strictEqual(f.trips[0].km, 50);
+});
+
+test("5km 以下の有料の印の無い高速は走行を切らず、続きがあれば距離に足す", () => {
+  const f = feeOf([有料("n1", 20), 無印(2.7), 有料("n1", 10)], data);
+  assert.strictEqual(f.trips.length, 1);
+  assert.strictEqual(f.trips[0].km, 32.7);
+  // 近郊どうしに挟まれたら近郊の距離にも足す
+  const u = feeOf([有料("n2", 20), 無印(2), 有料("n2", 10)], data);
+  assert.strictEqual(u.trips[0].urbanKm, 32);
+  // 5km を超えたら別の走行
+  const g = feeOf([有料("n1", 20), 無印(3), 無印(3), 有料("n1", 10)], data);
+  assert.strictEqual(g.trips.length, 2);
+  // 尻の無印は足さない
+  const tail = feeOf([有料("n1", 20), 無印(2)], data);
+  assert.strictEqual(tail.trips[0].km, 20);
+});
+
+test("料金の分からない有料の道は unknown に名前と距離だけ（合計に入れない）", () => {
+  const f = feeOf([有料("n1", 20), 有料("u1", 5), 有料("u1", 8), 有料("n1", 20)], data);
+  assert.deepStrictEqual(f.unknown.map((u) => [u.name, u.km]), [["瀬戸中央自動車道", 13]]);
+  assert.strictEqual(f.trips.length, 2, "料金不明の道をはさんだ NEXCO を1回にした");
+  assert.strictEqual(f.total.etc, f.trips[0].etc + f.trips[1].etc);
+  const only = feeOf([有料("u1", 5)], data);
+  assert.strictEqual(only.trips.length, 0);
+  assert.strictEqual(only.total.etc, 0);
+});
+
+test("北海道の印は走行に移す（二輪車定率割引の期間が短い）", () => {
+  const f = feeOf([有料("hk", 98)], data);
+  assert.strictEqual(f.trips[0].hokkaido, true);
+  assert.strictEqual(feeOf([有料("n1", 98)], data).trips[0].hokkaido, false);
+});
+
+test("有料を通らない・材料が無いときは null", () => {
+  assert.strictEqual(feeOf([], data), null);
+  assert.strictEqual(feeOf([有料("n1", 10)], null), null);
+  assert.strictEqual(feeOf([有料("n1", 0.01)], data), null, "かすっただけの有料を走行にした");
+});
+
+test("日付の材料（休日・適用除外日・二輪車定率割引の期間）をそのまま返す", () => {
+  const f = feeOf([有料("n1", 10)], data);
+  assert.strictEqual(f.ratesAsOf, rates.asOf);
+  assert.strictEqual(f.calendar.knownUntil, calendar.knownUntil);
+  assert.ok(f.calendar.noHolidayDiscount.some((r) => r.label === "年末年始" && r.from === "2026-12-26"));
+  assert.ok(f.calendar.noHolidayDiscount.some((r) => r.label === "3連休"), "3連休の適用除外が無い");
+  assert.deepStrictEqual(f.calendar.moto, { from: calendar.moto.from, to: calendar.moto.to, hokkaidoTo: calendar.moto.hokkaidoTo });
+});
+
+test("辺の並びを短くする: 有料・有料でない高速・それ以外（続けて1つ・頭と尻は消す）", () => {
+  const e = (toll, road_class, km, i, way_id = 1) => ({ toll, road_class, length: km, way_id, begin_shape_index: i, end_shape_index: i + 1 });
+  const c = compactEdges([
+    e(false, "primary", 1, 0), e(true, "motorway", 2, 1, 11), e(false, "motorway", 0.5, 2),
+    e(false, "primary", 1, 3), e(false, "secondary", 1, 4), e(true, "motorway", 3, 5, 12), e(false, "tertiary", 1, 6),
+  ]);
+  assert.deepStrictEqual(c, [
+    { w: "11", km: 2, b: 1, e: 2 }, { free: 0.5, b: 2, e: 3 }, { brk: true }, { w: "12", km: 3, b: 5, e: 6 },
+  ]);
+  assert.deepStrictEqual(shiftCompact(c, 10)[0], { w: "11", km: 2, b: 11, e: 12 });
+  assert.deepStrictEqual(shiftCompact(c, 10)[2], { brk: true });
+});
+
+test("配信する材料が読めて、道の表に東名と首都高がある", () => {
+  const d = load();
+  assert.ok(d, "材料が読めない");
+  assert.ok(d.ways.size > 30000);
+  for (const n of ["東名高速道路", "東北自動車道", "首都高速中央環状線"]) assert.ok(d.names.includes(n), n);
+  // 年度の表は休日と適用除外日を持つ
+  assert.ok(d.calendar.holidays.length > 10);
+  assert.ok(d.calendar.knownUntil >= "2027-03-31");
+});

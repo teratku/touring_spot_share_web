@@ -24,6 +24,8 @@ const { overlapRatio, indexLine } = require("./corridorAlternates");
 const { refillAlternates } = require("./alternateRefill");
 const { encode } = require("./polyline");
 const censusTraffic = require("./censusTraffic");
+// 高速料金の目安（`lib/tollFee.js`）はまとまりをつないだ辺の並びから数え直す（境で固定額を二重に数えない）
+const tollFee = require("./tollFee");
 
 /** 到着の指示（Valhalla の 4/5/6） */
 const ARRIVAL_TYPES = new Set([4, 5, 6]);
@@ -80,6 +82,7 @@ function mergeRuns(parts, stopAfter, runs) {
   const steps = [];
   const kindSpans = [];
   const jamSpans = [];
+  const tollCompact = [];
   const wastefulLoopSpans = [];
   let classSpans = [];
   const shift = (sp, offset) => ({ ...sp, begin: sp.begin + offset, end: sp.end + offset });
@@ -118,6 +121,8 @@ function mergeRuns(parts, stopAfter, runs) {
     kindSpans.push(...(part.kindSpans || []).map((sp) => shift(sp, offset)));
     // 混みやすい区間（平日の朝夕・`lib/censusTraffic.js`）も番号をずらしてつなぐ
     jamSpans.push(...(part.jamSpans || []).map((sp) => shift(sp, offset)));
+    // 高速料金の辺も番号をずらして連ねる（⚠️ まとまりの境に「切れ目」を入れない＝高速の上の切り替えでも1回の走行）
+    tollCompact.push(...tollFee.shiftCompact(part.tollCompact || [], offset));
     wastefulLoopSpans.push(...(part.wastefulLoopSpans || []).map((sp) => shift(sp, offset)));
     // 道路クラスの区間は、どれか1つでも取れていなければ出さない（中途半端に塗らない）
     if (classSpans && Array.isArray(part.classSpans)) classSpans.push(...part.classSpans.map((sp) => shift(sp, offset)));
@@ -196,6 +201,8 @@ function mergeRuns(parts, stopAfter, runs) {
     kindSpans,
     jamSpans,
     jamSummary: censusTraffic.jamSummary(jamSpans),
+    tollFee: tollFee.feeOf(tollCompact),
+    tollCompact,
     kindMeters,
     // ⚠️ 区間ごとの問い合わせでは別の道は頼まない（立ち寄り先がある形なので返らない）
     alternates: [],
