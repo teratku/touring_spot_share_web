@@ -824,17 +824,98 @@ async function roadClassSpans(encodedShape, costing, baseUrl) {
 }
 
 /**
+ * 線を切って `/trace_attributes` を読み、辺をつなぐ（線まるごとの `edge_walk` が失敗したとき）。
+ *
+ * ⚠️ **線まるごとの地図合わせは 200km まで**（Valhalla の `trace.max_distance`・
+ *    `Path distance exceeds the max distance limit: 200000 meters`）。長い区間で `edge_walk` が
+ *    失敗すると、料金・色分け・混みやすい区間・車線がまるごと消えていた（2026-12-06 実機で報告）。
+ * - 1切れずつ `edge_walk` → だめなら `walk_or_snap`。⚠️ 1切れしかないとき（短い線）は `edge_walk` を
+ *   やり直さない（さっき失敗したばかり）＝これまでと同じ1回の `walk_or_snap`
+ * - 切れ目の点は前後の切れで共有する。辺の番号は「つないだ線」の番号にずらす
+ *   （全部 `edge_walk` なら経路の線の番号そのもの。合わせ直した切れがあれば呼び元が `routeIndexMap` で直す）
+ * - ⚠️ **切れ目の辺は道の途中で割れている。** 割れた辺の「終わりの節点」は本当の交差点ではないので、
+ *   通り過ぎる側道（`passedForksOf`）を数えないよう `end_node` を外す
+ * - ⚠️ **1切れでも読めなければ null**（料金を少なく見せるより、出さない）
+ * @param points 経路の線（[経度, 緯度]）
+ * @param ask    `(shapeMatch, encodedPolyline) => 応答`
+ * @returns {{edges:Array, points:Array, snapped:boolean}|null}
+ */
+async function traceInPieces(points, ask) {
+  const pieces = tracePieces(points);
+  const edges = [];
+  const joined = [];
+  let snapped = false;
+  for (let k = 0; k < pieces.length; k++) {
+    const [a, b] = pieces[k];
+    const poly = encode6(points.slice(a, b + 1));
+    let json = pieces.length > 1 ? await ask("edge_walk", poly) : null;
+    let thisSnapped = false;
+    if (!json || !Array.isArray(json.edges)) { json = await ask("walk_or_snap", poly); thisSnapped = true; }
+    if (!json || !Array.isArray(json.edges) || !json.shape) return null;
+    snapped = snapped || thisSnapped;
+    const pts = decode6(json.shape);
+    // 前の切れの最後の点と同じ点（切れ目）は1回だけ持つ
+    const offset = joined.length ? joined.length - 1 : 0;
+    joined.push(...(joined.length ? pts.slice(1) : pts));
+    const last = json.edges.length - 1;
+    json.edges.forEach((e, i) => {
+      const x = { ...e, begin_shape_index: e.begin_shape_index + offset, end_shape_index: e.end_shape_index + offset };
+      if (i === last && k < pieces.length - 1) delete x.end_node;
+      edges.push(x);
+    });
+  }
+  return { edges, points: joined, snapped };
+}
+
+/** 1切れの長さの上限（m）。地図合わせの上限 200km より十分短く */
+const TRACE_PIECE_METERS = 100_000;
+/** 1切れの点の数の上限（Valhalla の `trace.max_shape` は 16,000） */
+const TRACE_PIECE_POINTS = 8_000;
+
+/** 線を切る所（[始めの番号, 終わりの番号] の並び・終わりの点は次の切れの始め） */
+function tracePieces(points) {
+  const out = [];
+  let a = 0, run = 0;
+  for (let i = 1; i < points.length; i++) {
+    run += metersBetween(points[i - 1], points[i]);
+    if ((run >= TRACE_PIECE_METERS || i - a >= TRACE_PIECE_POINTS) && i < points.length - 1) {
+      out.push([a, i]);
+      a = i;
+      run = 0;
+    }
+  }
+  out.push([a, Math.max(a + 1, points.length - 1)]);
+  return out;
+}
+
+/** Valhalla のポリライン（小数6桁）に書く（`decode6` の逆） */
+function encode6(points) {
+  let out = "", lat = 0, lng = 0;
+  const put = (v) => {
+    let n = v < 0 ? ~(v << 1) : v << 1;
+    while (n >= 0x20) { out += String.fromCharCode((0x20 | (n & 0x1f)) + 63); n >>= 5; }
+    out += String.fromCharCode(n + 63);
+  };
+  for (const [x, y] of points) {
+    const la = Math.round(y * 1e6), lo = Math.round(x * 1e6);
+    put(la - lat); put(lo - lng);
+    lat = la; lng = lo;
+  }
+  return out;
+}
+
+/**
  * `roadClassSpans` と同じ1回の `/trace_attributes` で、通り過ぎる側道（`passedForksOf`）も取る。
  * ⚠️ 側道は節点のほかの辺まで取るので応答が大きくなる。アプリへ返す経路でだけ `withForks`
  * @returns {{spans:Array, forks:Array}|null}
  */
-async function roadClassAndForks(encodedShape, costing, baseUrl, { withForks, withNarrow, withJam } = {}) {
-  const ask = async (shapeMatch) => {
+async function roadClassAndForks(encodedShape, costing, baseUrl, { withForks, withNarrow, withJam, pieces } = {}) {
+  const ask = async (shapeMatch, polyline = encodedShape) => {
     const res = await fetch(`${baseUrl || BASE}/trace_attributes`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        encoded_polyline: encodedShape,
+        encoded_polyline: polyline,
         costing,
         shape_match: shapeMatch,
         filters: {
@@ -862,12 +943,33 @@ async function roadClassAndForks(encodedShape, costing, baseUrl, { withForks, wi
   try {
     let json = await ask("edge_walk");
     let snapped = false;
-    if (!json || !Array.isArray(json.edges)) { json = await ask("walk_or_snap"); snapped = true; }
+    // 合わせた線の点（[経度, 緯度]）。辺の番号はこの線の番号
+    let matchedPoints = null;
+    if ((!json || !Array.isArray(json.edges)) && pieces) {
+      // ⚠️ **200km を超える線は地図合わせ（`walk_or_snap`）が断られる**（Valhalla の `trace.max_distance`）。
+      //    実機で報告（2026-12-06）: 新座→戸田峠の「別の道」206.3km だけ高速料金の目安が出ず、
+      //    色分け・混みやすい区間・車線も黙って消えていた（新座の 254号→浦和所沢バイパスの分岐で
+      //    `edge_walk` が失敗 → 線まるごとの `walk_or_snap` が 200km 超で失敗）。
+      //    → 線を `TRACE_PIECE_METERS` ごとに切って読み、つなぐ（`traceInPieces`）
+      // ⚠️ **切って読むのはアプリへ返す経路の材料だけ**（`pieces`）。経路を選ぶ判断（大きな国道・細い道を
+      //    塞ぐ `roadClassSpans`）は線まるごとのまま。ここで読めるようにすると、200km 超の区間で
+      //    125cc 以下の判断が急に効きだして経路が変わる（実測: 50cc の東京→大阪が山梨・長野回りになった）。
+      //    そちらを広げるかは利用者の判断で別に決める
+      const pieced = await traceInPieces(decode6(encodedShape), ask);
+      if (!pieced) return null;
+      json = { edges: pieced.edges };
+      snapped = pieced.snapped;
+      matchedPoints = pieced.points;
+    } else if (!json || !Array.isArray(json.edges)) {
+      json = await ask("walk_or_snap");
+      snapped = true;
+    }
     if (!json || !Array.isArray(json.edges)) return null;
+    if (!matchedPoints) matchedPoints = json.shape ? decode6(json.shape) : null;
     // ⚠️ **地図に合わせ直したときは、番号を経路の線の番号へ直すこと**（`routeIndexMap`）。
     //    合わせ直した線は点の数が違い、番号のままだと車線数を別の辺から引く
     //    （実測: 72経路中1本・広島→福山で、同じ番号の点どうしが最大426mずれていた）
-    const map = snapped ? routeIndexMap(decode6(json.shape || ""), decode6(encodedShape)) : null;
+    const map = snapped ? routeIndexMap(matchedPoints || [], decode6(encodedShape)) : null;
     const at = (i) => (map && map[i] !== undefined ? map[i] : i);
     // 隣り合う同じクラスをつなげて、線の数を減らす
     const spans = [];
@@ -906,7 +1008,7 @@ async function roadClassAndForks(encodedShape, costing, baseUrl, { withForks, wi
     // ⚠️ 高速料金の目安（`lib/tollFee.js`）も同じ辺から（OSM の道 ID は混みやすい区間と同じく `withJam` で取っている）
     //    ⚠️ 一般有料道路の入口・出口（IC の組の料金）は辺の端の座標で決める（`toll-local.json`）。
     //       座標は合わせ直した線（`json.shape`）の番号で引く（番号を直す前の値）
-    const matched = withJam && json.shape ? decode6(json.shape) : null;
+    const matched = withJam ? matchedPoints : null;
     const tolls = withJam
       ? tollFee.compactEdges(json.edges.map((e) => ({ ...e, begin_shape_index: at(e.begin_shape_index),
                                                        end_shape_index: at(e.end_shape_index),
@@ -1733,7 +1835,7 @@ async function buildResult(trip, opts, costing, variantOptions, 診断) {
   const legTolls = [];
   let classSpans = opts.withRoadClass === false ? null
     : await spansOverLegs(trip, legMaps, async (sh) => {
-      const r = await roadClassAndForks(sh, costing, opts.baseUrl, { withForks: true, withJam: true });
+      const r = await roadClassAndForks(sh, costing, opts.baseUrl, { withForks: true, withJam: true, pieces: true });
       if (!r) return null;
       // ⚠️ 側道の番号も区間の番号 → 全体の番号へ直す（`spansOverLegs` が begin/end を直すので、それに乗せる）
       for (const f of r.forks) passedForks.push({ legShape: sh, at: f.at, side: f.side, kind: f.kind });
@@ -3158,5 +3260,5 @@ module.exports = { routeWithValhalla, costingOptionsFor, displacementSettings, F
   adminSpans,
   FERRY_EXCLUDE_DEGREES, FERRY_EXCLUDE_TRIES, FERRY_MANEUVER,
   SHIMANAMI, shimanamiLocations, chainEntry, bridgePasses, alternatesNoMoreFerry,
-  roadClassSpans, roadClassAndForks, passedForksOf, attachPassForks, speedSpans, SIGNAL_RADIUS_METERS, BASE, mergeFalseExits, findRoadForks, findTurnChoices, findTurnStraights, countTurnBeyond, attachTurnChoices, splitStepsAtRoadForks, forkSide, forkSides, routeIndexMap,
+  roadClassSpans, roadClassAndForks, traceInPieces, tracePieces, encode6, decode6, passedForksOf, attachPassForks, speedSpans, SIGNAL_RADIUS_METERS, BASE, mergeFalseExits, findRoadForks, findTurnChoices, findTurnStraights, countTurnBeyond, attachTurnChoices, splitStepsAtRoadForks, forkSide, forkSides, routeIndexMap,
   isTwoStageRightTurn, approachHeading };
