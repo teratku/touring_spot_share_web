@@ -141,7 +141,20 @@ def read_census(path):
             break
         except UnicodeDecodeError:
             continue
-    return list(csv.DictReader(io.StringIO(text)))
+    rows = list(csv.DictReader(io.StringIO(text)))
+    # ⚠️ **区間番号は11桁にそろえる。** 北海道〜栃木（01〜09）の CSV は頭の 0 が落ちて10桁
+    #    （`3300451710` = 03・国道・45号）。そのままだと交わる道の種別・路線番号を1桁ずれて読み、
+    #    岩手で交わる道の目印がほぼ見つからなかった（2026-12-06 実測）
+    for r in rows:
+        for k in ID_COLUMNS:
+            v = (r.get(k) or "").strip()
+            if v.isdigit() and len(v) == 10:
+                r[k] = v.zfill(11)
+    return rows
+
+
+#: 区間番号の列（11桁＝県2・道路種別1・路線番号4・連番4）
+ID_COLUMNS = ("交通調査基本区間番号", "起点側／交通調査基本区間番号", "終点側／交通調査基本区間番号")
 
 
 def segment_values(r):
@@ -173,7 +186,12 @@ def extract_prefecture(pbf, pref_code, prefectures_geojson, work):
     area = os.path.join(work, f"area-{pref_code}.geojson")
     json.dump({"type": "Feature", "properties": {}, "geometry": mapping(poly)}, open(area, "w"))
     out = os.path.join(work, f"pref-{pref_code}.osm.pbf")
-    subprocess.run(["osmium", "extract", "-p", area, "-s", "smart", pbf, "-o", out, "--overwrite"],
+    # ⚠️ **県・市区町村の境の関係は丸ごと入れる**（`-S types=boundary`）。海の上を通る境（岩手・宮城など）は
+    #    四角の外に出るので、入れないと県の輪が閉じず「県の中か」（`Matcher.in_pref`）が盛岡でも偽になり、
+    #    主要地方道が全部外れた（2026-12-06 実測・岩手で延長の 65% が入らない）
+    subprocess.run(["osmium", "extract", "-p", area, "-s", "smart",
+                    "-S", "types=boundary", "-S", "tags=admin_level=4,admin_level=7",
+                    pbf, "-o", out, "--overwrite"],
                    check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return out
 

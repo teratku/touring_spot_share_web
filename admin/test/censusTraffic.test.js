@@ -113,3 +113,36 @@ test("経路づくりにつながっている（同じ1回の /trace_attributes 
   assert.ok(docker.includes("COPY admin/data/census-ways.json /app/admin/data/census-ways.json"),
             "配信の箱に材料を入れていない");
 });
+
+test("センサスの CSV: 頭の 0 が落ちた10桁の区間番号（北海道〜栃木）を11桁に戻して読む", (t) => {
+  const { spawnSync } = require("child_process");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "census-csv-"));
+  const csvPath = path.join(dir, "kasyo03.csv");
+  fs.writeFileSync(csvPath, [
+    "交通調査基本区間番号,道路種別,路線番号,起点側／交通調査基本区間番号,終点側／交通調査基本区間番号",
+    "3300450010,3,45,4300450710,3300451710",   // 岩手（03）・国道45号・起点は宮城（04）
+    "13403180150,4,318,,13110100010",          // 東京は元から11桁
+  ].join("\n"));
+  const script = path.join(__dirname, "..", "buildCensusTraffic.py");
+  const py = [
+    "import importlib.util, json, sys",
+    "spec = importlib.util.spec_from_file_location('b', sys.argv[1])",
+    "b = importlib.util.module_from_spec(spec); spec.loader.exec_module(b)",
+    "print(json.dumps(b.read_census(sys.argv[2]), ensure_ascii=False))",
+  ].join("\n");
+  const out = spawnSync("python3", ["-I", "-B", "-c", py, script, csvPath], { encoding: "utf8" });
+  if (out.error) return t.skip("python3 が無い");
+  assert.strictEqual(out.status, 0, out.stderr);
+  const rows = JSON.parse(out.stdout);
+  assert.strictEqual(rows[0]["交通調査基本区間番号"], "03300450010");
+  assert.strictEqual(rows[0]["起点側／交通調査基本区間番号"], "04300450710", "隣の県の番号が読めない（県境の目印が取れない）");
+  assert.strictEqual(rows[0]["終点側／交通調査基本区間番号"], "03300451710", "交わる道の種別・路線番号を1桁ずれて読む");
+  assert.strictEqual(rows[1]["交通調査基本区間番号"], "13403180150");
+  assert.strictEqual(rows[1]["起点側／交通調査基本区間番号"], "", "空の番号を 0 で埋めた");
+});
+
+test("県の切り出しは境の関係を丸ごと入れる（海の上の境が切れると「県の中か」が偽になる）", () => {
+  const src = fs.readFileSync(path.join(__dirname, "..", "buildCensusTraffic.py"), "utf8");
+  assert.ok(src.includes('"-S", "types=boundary", "-S", "tags=admin_level=4,admin_level=7",'),
+            "県・市区町村の境を丸ごと入れていない（岩手で主要地方道が全部外れた）");
+});
