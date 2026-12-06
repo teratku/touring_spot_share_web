@@ -118,17 +118,13 @@ test("1切れでも読めなければ null（料金を少なく見せるより�
   assert.strictEqual(out, null);
 });
 
-test("アプリへ返す経路の材料は、edge_walk が失敗したら切って読む（経路を選ぶ判断はこれまでどおり）", () => {
+test("道の種類の読み取り（roadClassAndForks）は edge_walk が失敗したら切って読む（経路を選ぶ判断にも効く）", () => {
   const src = fs.readFileSync(path.join(__dirname, "../lib/valhallaRoute.js"), "utf8");
   const i = src.indexOf("async function roadClassAndForks(");
   const body = src.slice(i, src.indexOf("\n}\n", i));
-  assert.ok(/&& pieces\) \{[\s\S]*?traceInPieces\(decode6\(encodedShape\), ask\)/.test(body),
-            "切って読んでいない（200km 超で断られる）");
-  // アプリへ返す経路の材料（料金・色分け・混みやすい区間・車線・側道）を取る1回
-  assert.ok(src.includes("roadClassAndForks(sh, costing, opts.baseUrl, { withForks: true, withJam: true, pieces: true })"),
-            "アプリへ返す経路の材料で切って読んでいない");
-  // ⚠️ 経路を選ぶ判断（大きな国道・細い道）は線まるごとのまま。広げると 125cc 以下の経路が変わる
-  assert.strictEqual((src.match(/pieces: true/g) || []).length, 1, "経路を選ぶ判断まで切って読んでいる");
+  assert.ok(/traceInPieces\(decode6\(encodedShape\), ask\)/.test(body), "切って読んでいない（200km 超で断られる）");
+  // ⚠️ 線まるごとの地図合わせに戻さない（利用者の判断 2026-12-06「効かせる」: 125cc 以下の判断も長い区間で効かせる）
+  assert.ok(!/ask\("walk_or_snap"\)/.test(body), "線まるごとの walk_or_snap が残っている");
 });
 
 // MARK: 実際の Valhalla で

@@ -44,6 +44,12 @@ const ANCHOR_KMH = 40;
 const REENTRY_PENALTY_SECONDS = 300;
 //: 料金の分からない有料の道の見込み（円/km）
 const UNKNOWN_YEN_PER_KM = 30;
+//: 乗り降りの点のそばの U ターンを見る範囲（km）と、別の IC で解き直す回数
+//: ⚠️ 実機で報告（2026-12-06）「若干ルートとしては変なルート」: 海老名IC（圏央道の南行き）の入口の点へ、
+//:    県道46号を南から来ると入口を通り過ぎて 400m 先の交差点で 8m の脇道に入って U ターンし、戻って乗っていた
+//:    （入口の点は道の交差点。その向きからはランプへ曲がれない）。そういう入口・出口は外して解き直す
+const UTURN_NEAR_KM = 1.0;
+const UTURN_RETRIES = 2;
 
 let cached = null;
 
@@ -309,8 +315,11 @@ async function solveLeg(R, [i0, i1], R0, [j0, j1], opts = {}, deps = {}) {
   const cum = deps.cum || cumKm(R.points);
   const secs = deps.secs || cumSeconds(R.points, R.steps, cum);
   const compact = sliceCompact(R.tollCompact, i0, i1, cum);
+  const banned = opts.banned || null;
   const events = eventsOnRoute(R.points, compact, ramps, opts)
     .filter((ev) => ev.at >= i0 && ev.at <= i1)
+    // ⚠️ 乗り降りの点のそばで U ターンした入口・出口は使わない（`suggest`・`UTURN_NEAR_KM`）
+    .filter((ev) => !banned || !banned.has(localKey(ev.local)))
     .map((ev) => ({ ...ev, s: cum[ev.at], t: secs[ev.at] }));
   if (!events.some((e) => e.kind === "entry") || !events.some((e) => e.kind === "exit")) return [];
 
@@ -423,32 +432,65 @@ async function suggest(from, to, opts, main, deps = {}) {
   const cum = cumKm(main.points), secs = cumSeconds(main.points, main.steps, cum);
   const cum0 = cumKm(R0.points), secs0 = cumSeconds(R0.points, R0.steps, cum0);
   const ctx = { ...deps, cum, secs, cum0, secs0 };
-  const sOpts = { etc: opts.avoidEtcOnly ? false : true, costing: main.costing, costingOptions: main.costingOptions, baseUrl: opts.baseUrl };
-  const perLeg = [];
-  for (let L = 0; L + 1 < bounds.length; L++) {
-    perLeg.push(await solveLeg(main, [bounds[L], bounds[L + 1]], R0, [bounds0[L], bounds0[L + 1]], sOpts, ctx));
-  }
-  // λ ごとに区間の答えを並べる。答えの無い区間は R のまま（その区間は高速を使う条件）
-  const plans = new Map();
-  for (const lam of deps.lambdas || LAMBDAS) {
-    const legs = perLeg.map((answers) => {
-      const a = answers.find((x) => x.lam === lam);
-      return a ? a.legs : null;
-    });
-    if (legs.every((l) => l === null)) continue;
-    const k = legs.map((l) => (l === null ? "R" : planKey(l))).join("/");
-    if (!plans.has(k)) plans.set(k, { lams: [], legs });
-    plans.get(k).lams.push(lam);
-  }
   const userCond = Array.isArray(opts.legConditions) && opts.legConditions.length === vias.length + 1
     ? opts.legConditions : vias.map(() => ({ avoidTolls: !!opts.avoidTolls, avoidHighways: !!opts.avoidHighways }))
       .concat([{ avoidTolls: !!opts.avoidTolls, avoidHighways: !!opts.avoidHighways }]);
   const out = [];
-  for (const plan of plans.values()) {
+  const tried = new Set();
+  // ⚠️ **乗り降りの点のそばで U ターンする案は出さず、その入口・出口を外して解き直す**（`UTURN_NEAR_KM`）
+  const banned = new Set();
+  let lambdas = deps.lambdas || LAMBDAS;
+  for (let attempt = 0; attempt <= UTURN_RETRIES && lambdas.length; attempt++) {
+    const sOpts = { etc: opts.avoidEtcOnly ? false : true, costing: main.costing, costingOptions: main.costingOptions,
+                    baseUrl: opts.baseUrl, banned };
+    const perLeg = [];
+    for (let L = 0; L + 1 < bounds.length; L++) {
+      perLeg.push(await solveLeg(main, [bounds[L], bounds[L + 1]], R0, [bounds0[L], bounds0[L + 1]], sOpts,
+                                 { ...ctx, lambdas }));
+    }
+    const plans = plansOf(perLeg, lambdas);
+    const retry = [];
+    for (const plan of plans.values()) {
+      const key = plan.legs.map((l) => (l === null ? "R" : planKey(l))).join("/");
+      if (tried.has(key)) continue;
+      tried.add(key);
+      const made = await buildPlan(plan);
+      if (made && made.uturnAt.length) {
+        for (const k of made.uturnAt) banned.add(k);
+        retry.push(...plan.lams);
+        continue;
+      }
+      if (made && made.result) out.push(made.result);
+    }
+    lambdas = retry;
+  }
+  return out;
+
+  /** λ ごとに区間の答えを並べる。答えの無い区間は R のまま（その区間は高速を使う条件） */
+  function plansOf(perLeg, lams) {
+    const plans = new Map();
+    for (const lam of lams) {
+      const legs = perLeg.map((answers) => {
+        const a = answers.find((x) => x.lam === lam);
+        return a ? a.legs : null;
+      });
+      if (legs.every((l) => l === null)) continue;
+      const k = legs.map((l) => (l === null ? "R" : planKey(l))).join("/");
+      if (!plans.has(k)) plans.set(k, { lams: [], legs });
+      plans.get(k).lams.push(lam);
+    }
+    return plans;
+  }
+
+  /**
+   * 案の経路を引く。出さない案は result が無い。乗り降りの点のそばで U ターンしたら、その点の鍵を uturnAt に返す
+   * @returns {Promise<{result?:object, uturnAt:string[]}|null>}
+   */
+  async function buildPlan(plan) {
     // ⚠️ R と同じ（どの区間も R の乗り降りそのまま）・下道だけ は別の候補があるので作らない
     const ownOnly = plan.legs.every((l) => l === null || (l.length > 0 && l.every((x) => x.entry.own && x.exit.own)));
     const allLocal = plan.legs.every((l) => l !== null && l.length === 0);
-    if (ownOnly || allLocal) continue;
+    if (ownOnly || allLocal) return null;
     // 経由地を組み直す: 元の経由地の間に入口・出口を差し込み、区間ごとの条件を付ける
     const nv = [], cond = [], stopMap = new Map(), headings = [], meta = [];
     for (let L = 0; L < plan.legs.length; L++) {
@@ -478,28 +520,54 @@ async function suggest(from, to, opts, main, deps = {}) {
       ...opts, vias: nv, legConditions: cond, viaHeadings: headings, excludeTolls: false, alternates: 0,
       stopAt: remap(opts.stopAt), throughStopAt: remap(opts.throughStopAt),
     });
-    if (!r || r.error || !r.points) continue;
+    if (!r || r.error || !r.points) return null;
+    const uturnAt = uturnsNearStops(r, nv.filter((_, i) => meta[i].kind !== "via"));
+    if (uturnAt.length) return { uturnAt };
     // ⚠️ 引いてみたら高速多め（R）と同じだった（同じ料金で時間も3分以内）・有料を通らなかった案は出さない
     const yen = (x) => (x.tollFee ? x.tollFee.total.etc : 0);
-    if (yen(r) === yen(main) && Math.abs(r.durationSeconds - main.durationSeconds) < 180) continue;
-    if (!r.tollFee) continue;
-    if (out.some((o) => yen(o.route) === yen(r) && Math.abs(o.route.durationSeconds - r.durationSeconds) < 180)) continue;
-    out.push({
-      lams: plan.lams,
-      legs: plan.legs.flatMap((l) => (l || []).map((x) => ({ entry: x.entry.name || null, exit: x.exit.name || null }))),
-      // アプリが行き先の並び（NavLeg）を組み直すための材料。stops は経由地の並び（入口・出口・元の経由地）、
-      // legConditions は「その点まで」の区間の条件（最後は目的地まで）。stops.length + 1 == legConditions.length
-      plan: { stops: nv.map((c, i) => ({ lon: c[0], lat: c[1], ...meta[i] })), legConditions: cond },
-      route: r,
-    });
+    if (yen(r) === yen(main) && Math.abs(r.durationSeconds - main.durationSeconds) < 180) return { uturnAt: [] };
+    if (!r.tollFee) return { uturnAt: [] };
+    if (out.some((o) => yen(o.route) === yen(r) && Math.abs(o.route.durationSeconds - r.durationSeconds) < 180)) {
+      return { uturnAt: [] };
+    }
+    return {
+      uturnAt: [],
+      result: {
+        lams: plan.lams,
+        legs: plan.legs.flatMap((l) => (l || []).map((x) => ({ entry: x.entry.name || null, exit: x.exit.name || null }))),
+        // アプリが行き先の並び（NavLeg）を組み直すための材料。stops は経由地の並び（入口・出口・元の経由地）、
+        // legConditions は「その点まで」の区間の条件（最後は目的地まで）。stops.length + 1 == legConditions.length
+        plan: { stops: nv.map((c, i) => ({ lon: c[0], lat: c[1], ...meta[i] })), legConditions: cond },
+        route: r,
+      },
+    };
   }
-  return out;
+}
+
+/** 入口・出口の点の鍵（`local` は [緯度, 経度]） */
+const localKey = (local) => `${local[0].toFixed(6)},${local[1].toFixed(6)}`;
+
+/**
+ * 経路の U ターンのうち、乗り降りの点（[経度, 緯度]）から `UTURN_NEAR_KM` 以内のもの → その点の鍵
+ * @param r 引いた経路（`steps`・`points`）
+ */
+function uturnsNearStops(r, stops) {
+  const keys = new Set();
+  for (const st of r.steps || []) {
+    if (!String(st.maneuver || "").startsWith("uturn")) continue;
+    const p = r.points[st.beginIndex];
+    if (!p) continue;
+    for (const c of stops) {
+      if (kmBetween(ll(p), [c[1], c[0]]) <= UTURN_NEAR_KM) keys.add(localKey([c[1], c[0]]));
+    }
+  }
+  return [...keys];
 }
 
 /** 答えの見分け（同じ乗り降りなら同じ） */
 const planKey = (legs) => legs.map((l) => `${l.entry.local.join(",")}>${l.exit.local.join(",")}`).join("|");
 
 module.exports = {
-  LAMBDAS, DIRECT_KM, loadRamps, cumKm, cumSeconds, sliceCompact, eventsOnRoute, solve, solveLeg, matrix, planKey, yenOf,
+  LAMBDAS, DIRECT_KM, UTURN_NEAR_KM, UTURN_RETRIES, loadRamps, localKey, uturnsNearStops, cumKm, cumSeconds, sliceCompact, eventsOnRoute, solve, solveLeg, matrix, planKey, yenOf,
   viaIndices, suggest,
 };

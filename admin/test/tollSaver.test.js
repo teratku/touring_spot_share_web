@@ -209,3 +209,72 @@ test("案には、アプリが行き先の並びを組み直す材料（入口�
   assert.strictEqual(last.vias.length, 5);
   assert.strictEqual(last.legConditions.length, 6);
 });
+
+test("乗り降りの点のそば（1km 以内）の U ターンだけを拾う", () => {
+  const points = [[139.0, 35.0], [139.005, 35.0], [139.05, 35.0]];
+  const r = { points, steps: [{ maneuver: "uturnRight", beginIndex: 1 }, { maneuver: "turnLeft", beginIndex: 2 }] };
+  // 点 1 から 0.1km の入口 → 拾う。4km 離れた出口 → 拾わない
+  assert.deepStrictEqual(ts.uturnsNearStops(r, [[139.006, 35.0], [139.05, 35.0]]), [ts.localKey([35.0, 139.006])]);
+  assert.deepStrictEqual(ts.uturnsNearStops({ points, steps: [{ maneuver: "turnLeft", beginIndex: 1 }] }, [[139.006, 35.0]]), []);
+  assert.strictEqual(ts.UTURN_NEAR_KM, 1.0);
+});
+
+test("乗り降りの点のそばで U ターンする案は出さず、その点を外して解き直す（実機で報告 2026-12-06・海老名IC）", async () => {
+  // ⚠️ 海老名IC の入口の点（交差点）へ、来た向きからはランプへ曲がれず、通り過ぎて脇道で U ターンして戻っていた
+  // 東へまっすぐの線（点 0〜20）。有料は点 2〜18。経由地は点 10。出口が点 6、入口が点 12（上の検査と同じ形）。
+  // 最初の案が使う表の IC（λ2000 では入口 十二番）のそばで U ターンさせる → その点を外して解き直す
+  const lonOf = (i) => Math.round((139 + i * 0.01) * 1e6) / 1e6;
+  const points = Array.from({ length: 21 }, (_, i) => [lonOf(i), 35.005]);
+  const cum = ts.cumKm(points);
+  const R = {
+    points, durationSeconds: 1000, tollFee: { total: { etc: 440, cash: 440 }, unknown: [] },
+    steps: [{ beginIndex: 0, endIndex: 20, durationSeconds: (cum[20] / 90) * 3600 }],
+    tollCompact: [{ w: "x", km: cum[18] - cum[2], b: 2, e: 18 }],
+  };
+  const grid = new Map();
+  const put = (rec) => {
+    const k = `${Math.floor(rec.lat / 0.01)}:${Math.floor(rec.lon / 0.01)}`;
+    if (!grid.has(k)) grid.set(k, []);
+    grid.get(k).push(rec);
+  };
+  put({ kind: "exit", lat: 35.005, lon: lonOf(6), brg: 90, local: [35.006, lonOf(6)], name: "六番", smart: false });
+  put({ kind: "entry", lat: 35.005, lon: lonOf(12), brg: 90, local: [35.006, lonOf(12)], name: "十二番", smart: false });
+  const km = (a, b) => {
+    const r = Math.PI / 180, x = (b[1] - a[1]) * r * Math.cos(((a[0] + b[0]) / 2) * r), y = (b[0] - a[0]) * r;
+    return Math.sqrt(x * x + y * y) * 6371;
+  };
+  const planCalls = [];
+  let first = null;
+  const deps = {
+    ramps: { grid },
+    feeData: {},
+    lambdas: [2000],
+    feeOf: (compact) => ({ total: { etc: Math.round(compact.reduce((s, x) => s + (x.km || 0), 0) * 30), cash: 0 }, unknown: [] }),
+    matrix: async (src, dst) => src.map((a) => dst.map((b) => ({ sec: (km(a, b) / 20) * 3600, km: km(a, b) }))),
+    route: async (from, to, o) => {
+      if (o.avoidTolls) {
+        return { points, steps: [{ beginIndex: 0, endIndex: 20, durationSeconds: (cum[20] / 20) * 3600 }], durationSeconds: (cum[20] / 20) * 3600 };
+      }
+      planCalls.push(o.vias);
+      // 最初の案が使う表の IC（一般道の点は緯度 35.006）のそばで U ターンする（その IC を使う案はいつも）
+      if (!first) first = o.vias.find((v) => v[1] === 35.006) || null;
+      const uturn = !!first && o.vias.some((v) => v[0] === first[0] && v[1] === first[1]);
+      const at = uturn ? points.findIndex((p) => p[0] === first[0]) : 0;
+      return {
+        points, durationSeconds: 1500, tollFee: { total: { etc: 270 + planCalls.length, cash: 0 }, unknown: [] },
+        steps: uturn ? [{ maneuver: "uturnRight", beginIndex: at }] : [],
+      };
+    },
+  };
+  // 経由地は点 10（上の検査と同じ形: 出口で降りて経由地へ寄り、入口から乗り直す）
+  const out = await ts.suggest(points[0], points[20], { vias: [points[10]] }, R, deps);
+  assert.ok(planCalls.length >= 2, `解き直していない（案を引いた回数 ${planCalls.length}）`);
+  assert.ok(out.length >= 1, "解き直した案が無い");
+  assert.ok(first, "材料が悪い: 表の IC を使う案が無い");
+  for (const o of out) {
+    const used = o.plan.stops.filter((x) => x.kind !== "via").map((x) => [x.lon, x.lat]);
+    assert.ok(!used.some((e) => e[0] === first[0] && e[1] === first[1]), "U ターンした IC を使った案を出している");
+  }
+  // 外したのは U ターンのそば（1km 以内）の点だけ。離れた出口 六番 は使える
+  assert.ok(out.some((o) => o.plan.stops.some((x) => x.name === "六番")), "U ターンと関係ない IC まで外した");
+});

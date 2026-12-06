@@ -101,8 +101,7 @@ test("材料のファイルを読む。無ければ空（経路は止めない�
 test("経路づくりにつながっている（同じ1回の /trace_attributes で道 ID を取り、全体の番号に直して返す）", () => {
   const src = fs.readFileSync(path.join(__dirname, "..", "lib", "valhallaRoute.js"), "utf8");
   assert.ok(src.includes('...(withJam ? ["edge.way_id", "edge.speed"] : [])'), "道 ID を頼んでいない");
-  // ⚠️ `pieces: true` は長い線を切って読む印（2026-12-06・`traceInPieces`）
-  assert.ok(src.includes("{ withForks: true, withJam: true, pieces: true }"), "アプリへ返す経路で数えていない");
+  assert.ok(src.includes("{ withForks: true, withJam: true }"), "アプリへ返す経路で数えていない");
   assert.ok(src.includes("jamSpans,\n    jamSummary: censusTraffic.jamSummary(jamSpans),"), "結果に入れていない");
   const seg = fs.readFileSync(path.join(__dirname, "..", "lib", "segmentedRoute.js"), "utf8");
   assert.ok(seg.includes("jamSpans.push(...(part.jamSpans || []).map((sp) => shift(sp, offset)));"),

@@ -1015,11 +1015,14 @@ test("しまなみ: 遠くから四国へ行くときも、宇野の船ではな
   if (await skipIfDown(t)) return;
   // ⚠️ **いちばん直したかった経路。** 新座→今治は、何もしないと宇野－直島－高松の
   //    船（しまなみの範囲の外）に乗る。範囲だけで見ていると、ここに効かない
-  const plain = await routeWithValhalla(NIIZA, IMABARI, { displacement: "small125", shimanami: false });
+  // ⚠️ **大きな国道を塞ぐ段（`bigTrunk`）は両方とも外して比べる**（2026-12-06）。200km を超える区間でも
+  //    125cc の判断を効かせるようにしたら（利用者の判断「効かせる」）、船の経路は塞いでも船に乗り直すので
+  //    塞がず（159km のまま）、陸の経路だけ塞いで +57km になり、比べられなくなった。ここで見たいのは橋の遠回り
+  const plain = await routeWithValhalla(NIIZA, IMABARI, { displacement: "small125", shimanami: false, avoidBigTrunk: false });
   assert.ok(!plain.error, plain.error);
   assert.ok(plain.ferryMeters > 0, "材料が悪い: 経由地を足さなくても船に乗らない");
 
-  const r = await routeWithValhalla(NIIZA, IMABARI, { displacement: "small125" });
+  const r = await routeWithValhalla(NIIZA, IMABARI, { displacement: "small125", avoidBigTrunk: false });
   assert.ok(!r.error, r.error);
   assert.strictEqual(r.ferryMeters, 0, `船に ${r.ferryMeters}m 乗っている。${NOT_PATCHED}`);
   assert.strictEqual(r.shimanamiUsed, true, "経由地を足していない");
@@ -1199,7 +1202,18 @@ test("経路が通る県の規制を、すべて読む", async (t) => {
   });
   assert.ok(!r.error, `経路が引けない: ${r.error}`);
 
-  for (const pref of ["東京都", "神奈川県", "静岡県", "愛知県", "三重県", "大阪府"]) {
+  // ⚠️ **通る県は経路の線から決める**（2026-12-06）。200km を超える区間でも 50cc の判断（大きな国道を塞ぐ）を
+  //    効かせたら、東京→大阪は国道1号（神奈川・静岡・三重）ではなく山梨・長野・岐阜回りになった。県の名前を
+  //    決め打ちにすると、経路の選び方が変わるたびに落ちる。見たいのは「通る県をすべて読む」こと
+  //    ⚠️ かすめるだけの県（実測: 神奈川県 19点／19,317点）は、上の読み方（間引き）では拾わないので数えない
+  const counts = new Map();
+  for (const p of r.points) {
+    const n = locator.locate(p[0], p[1]);
+    if (n) counts.set(n, (counts.get(n) || 0) + 1);
+  }
+  const passed = [...counts].filter(([, c]) => c >= 200).map(([n]) => n);
+  assert.ok(passed.length >= 6, `材料が悪い: ${passed.length}県しか通らない`);
+  for (const pref of ["東京都", "大阪府", ...passed]) {
     assert.ok(seen.includes(pref), `${pref} の規制を読んでいない（読んだ県: ${seen.join(",")}）`);
   }
   assert.ok(seen.length >= 6, `${seen.length}県しか読んでいない`);
@@ -2062,7 +2076,9 @@ test("経由地の輪: ほどいた置き方は、あとの「規制を避ける
   //    そのまま採る。戻すと、規制に1件掛かっただけで輪が戻る（本番は規制を必ず渡す）
   const F = VIA_LOOPS["ツーリング3"];
   const 規制 = [{ id: "試験用", name: "試験用の通行止め", kind: "closed", points: F["試験用の通行止め"]["線"] }];
-  const r = await 輪の材料("ツーリング3", "small125", { restrictions: 規制 });
+  // ⚠️ 大きな国道を塞ぐ段は外す（2026-12-06）。200km を超える区間でも効かせたら、経路が試験用の通行止めを
+  //    通らなくなった（見たいのは輪をほどいた置き方と規制を避ける段のつながり）
+  const r = await 輪の材料("ツーリング3", "small125", { restrictions: 規制, avoidBigTrunk: false });
   assert.ok(!r.error, r.error);
   // 材料の確認: ほどいたうえで、規制を避ける引き直しが起きている
   assert.ok(r.viaLoops.fixes.length >= 3, `材料が悪い: ほどいたのは ${r.viaLoops.fixes.length} 本`);
@@ -2087,8 +2103,9 @@ test("経由地の輪: 採らなかった試しの置き方は、あとの「規
   //    検査専用の口（`untangleMinGainMeters`）で「どの試しも採らない」状態を作って確かめる
   const F = VIA_LOOPS["ツーリング3"];
   const 規制 = [{ id: "試験用", name: "試験用の通行止め", kind: "closed", points: F["試験用の通行止め"]["線"] }];
-  const raw = await 輪の材料("ツーリング3", "small125", { untangleVias: false, restrictions: 規制 });
-  const r = await 輪の材料("ツーリング3", "small125", { restrictions: 規制, untangleMinGainMeters: 1e9 });
+  // ⚠️ 大きな国道を塞ぐ段は外す（上の検査と同じ理由・2026-12-06）
+  const raw = await 輪の材料("ツーリング3", "small125", { untangleVias: false, restrictions: 規制, avoidBigTrunk: false });
+  const r = await 輪の材料("ツーリング3", "small125", { restrictions: 規制, untangleMinGainMeters: 1e9, avoidBigTrunk: false });
   assert.ok(!raw.error && !r.error, raw.error || r.error);
   // 材料の確認: 試しは引いたが、1つも採っていない。そのうえで規制を避けて引き直している
   assert.ok(r.viaLoops.redraws >= 1, "材料が悪い: 試しの引き直しをしていない");

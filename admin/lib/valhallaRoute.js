@@ -909,7 +909,7 @@ function encode6(points) {
  * ⚠️ 側道は節点のほかの辺まで取るので応答が大きくなる。アプリへ返す経路でだけ `withForks`
  * @returns {{spans:Array, forks:Array}|null}
  */
-async function roadClassAndForks(encodedShape, costing, baseUrl, { withForks, withNarrow, withJam, pieces } = {}) {
+async function roadClassAndForks(encodedShape, costing, baseUrl, { withForks, withNarrow, withJam } = {}) {
   const ask = async (shapeMatch, polyline = encodedShape) => {
     const res = await fetch(`${baseUrl || BASE}/trace_attributes`, {
       method: "POST",
@@ -945,24 +945,20 @@ async function roadClassAndForks(encodedShape, costing, baseUrl, { withForks, wi
     let snapped = false;
     // 合わせた線の点（[経度, 緯度]）。辺の番号はこの線の番号
     let matchedPoints = null;
-    if ((!json || !Array.isArray(json.edges)) && pieces) {
+    if (!json || !Array.isArray(json.edges)) {
       // ⚠️ **200km を超える線は地図合わせ（`walk_or_snap`）が断られる**（Valhalla の `trace.max_distance`）。
       //    実機で報告（2026-12-06）: 新座→戸田峠の「別の道」206.3km だけ高速料金の目安が出ず、
       //    色分け・混みやすい区間・車線も黙って消えていた（新座の 254号→浦和所沢バイパスの分岐で
       //    `edge_walk` が失敗 → 線まるごとの `walk_or_snap` が 200km 超で失敗）。
       //    → 線を `TRACE_PIECE_METERS` ごとに切って読み、つなぐ（`traceInPieces`）
-      // ⚠️ **切って読むのはアプリへ返す経路の材料だけ**（`pieces`）。経路を選ぶ判断（大きな国道・細い道を
-      //    塞ぐ `roadClassSpans`）は線まるごとのまま。ここで読めるようにすると、200km 超の区間で
-      //    125cc 以下の判断が急に効きだして経路が変わる（実測: 50cc の東京→大阪が山梨・長野回りになった）。
-      //    そちらを広げるかは利用者の判断で別に決める
+      // ⚠️ **経路を選ぶ判断（125cc 以下の大きな国道・細い道を塞ぐ）にも効く**（利用者の判断 2026-12-06「効かせる」）。
+      //    これまで 200km 超の区間では、その判断が黙って効いていなかった。効かせると経路が変わる
+      //    （実測: 50cc の東京→大阪が国道1号ではなく山梨・長野回り）
       const pieced = await traceInPieces(decode6(encodedShape), ask);
       if (!pieced) return null;
       json = { edges: pieced.edges };
       snapped = pieced.snapped;
       matchedPoints = pieced.points;
-    } else if (!json || !Array.isArray(json.edges)) {
-      json = await ask("walk_or_snap");
-      snapped = true;
     }
     if (!json || !Array.isArray(json.edges)) return null;
     if (!matchedPoints) matchedPoints = json.shape ? decode6(json.shape) : null;
@@ -1835,7 +1831,7 @@ async function buildResult(trip, opts, costing, variantOptions, 診断) {
   const legTolls = [];
   let classSpans = opts.withRoadClass === false ? null
     : await spansOverLegs(trip, legMaps, async (sh) => {
-      const r = await roadClassAndForks(sh, costing, opts.baseUrl, { withForks: true, withJam: true, pieces: true });
+      const r = await roadClassAndForks(sh, costing, opts.baseUrl, { withForks: true, withJam: true });
       if (!r) return null;
       // ⚠️ 側道の番号も区間の番号 → 全体の番号へ直す（`spansOverLegs` が begin/end を直すので、それに乗せる）
       for (const f of r.forks) passedForks.push({ legShape: sh, at: f.at, side: f.side, kind: f.kind });
