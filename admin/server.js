@@ -2277,6 +2277,54 @@ app.post("/api/rally-cover/:rallyId", (req, res) => {
 
 // 開発者用：ユーザーの購読状態を確認（admin SDK で読取。user_stats/{uid}.subscription は iOS が保存）。
 // =====================================================
+// ナビの音声の読み替えの表（開発者が足す・アプリへ配る）。画面は public/nav-readings.html（http://127.0.0.1:4317/readings）。
+// 利用者の報告（2026-12-07）「ナビの音声案内で地名や道路名、交差点名などが言い間違いが発生する」→ 判断「B 読み替えの表をサーバから配る」。
+// 設計書 app repo docs/nav-spoken-reading-plan.md。⚠️ 「配信」は本番の Firestore（nav_readings/current）に書く。押すのは利用者
+const navReadings = require("./lib/navReadings");
+app.get("/readings", (_req, res) => sendHtml(res, "nav-readings.html"));
+app.get("/api/nav-readings", async (_req, res) => {
+  const local = navReadings.read();
+  let published = null;
+  try {
+    // 本番は読むだけ（配信済みの語の数と時刻を出して、手元との違いを見せる）
+    const doc = await db.collection(navReadings.COLLECTION).doc(navReadings.DOC).get();
+    if (doc.exists) {
+      const d = doc.data() || {};
+      published = { count: d.count || Object.keys(d.words || {}).length, updatedAt: d.updatedAt || null, words: d.words || {} };
+    }
+  } catch (e) {
+    published = { error: e.message };
+  }
+  res.json({ ...local, published, maxWords: navReadings.MAX_WORDS });
+});
+app.put("/api/nav-readings", (req, res) => {
+  try {
+    res.json({ ok: true, ...navReadings.write((req.body && req.body.words) || {}) });
+  } catch (e) {
+    res.status(500).json({ ok: false, error: e.message });
+  }
+});
+// 手元の Mac の声（Kyoko・iOS の声と同じ系統）で読んでみる。⚠️ シェルを通さない（execFile）
+app.post("/api/nav-readings/say", (req, res) => {
+  const text = String((req.body && req.body.text) || "").slice(0, 200);
+  if (!text.trim()) return res.status(400).json({ error: "文が空です" });
+  const spoken = req.body && req.body.withTable ? navReadings.apply(text, navReadings.read().words) : text;
+  execFile("say", ["-v", "Kyoko", spoken], (err) => {
+    if (err) return res.status(500).json({ error: `say が動きません: ${err.message}` });
+    res.json({ ok: true, spoken });
+  });
+});
+app.post("/api/nav-readings/publish", async (_req, res) => {
+  try {
+    const doc = navReadings.toDoc(navReadings.read().words);
+    await db.collection(navReadings.COLLECTION).doc(navReadings.DOC).set(doc);
+    res.json({ ok: true, count: doc.count, updatedAt: doc.updatedAt });
+  } catch (e) {
+    res.status(500).json({ ok: false, error: e.message });
+  }
+});
+
+// =====================================================
 // 未知のスポット（開発者だけ・読むだけ）。画面は public/unknown-spots.html（http://127.0.0.1:4317/unknown）。
 // 定義はアプリの repo の docs/unknown-spots-definition.md。候補は buildUnknownSpots.py で作る data/unknown-spots.json
 const unknownSpots = require("./lib/unknownSpots");

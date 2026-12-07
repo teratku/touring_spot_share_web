@@ -118,6 +118,8 @@ service cloud.firestore {
     // グリッドを持っていない端末（海外・未ダウンロード）でも走破率を出すために使う。
     // 生成は admin/buildRoadNames.js、投入は admin/importRoadNames.js（Admin SDK）。
     match /road_names/{id}          { allow read: if true; allow write: if false; }
+    // ナビの音声の読み替えの表（開発者が管理ツール /readings で配る・アプリが起動時に読む。設計書 app repo docs/nav-spoken-reading-plan.md）
+    match /nav_readings/{id}          { allow read: if true; allow write: if false; }
     // 二輪の通行規制（開発者が確認して登録したもの）。
     // 都道府県警察／二普協の公開情報をもとに、区間形状はこちらで作っている。
     // 投入は admin/importRestrictions.js（Admin SDK）。

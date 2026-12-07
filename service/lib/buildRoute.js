@@ -26,6 +26,7 @@ const { corridorAlternates, makeLocate } = require("../../admin/lib/corridorAlte
 const { refillAlternates: refillShared, REFILL_ROUNDS: ALT_REFILL_ROUNDS } = require("../../admin/lib/alternateRefill");
 const { BASE: DEFAULT_VALHALLA } = require("../../admin/lib/valhallaRoute");
 const tollSaver = require("../../admin/lib/tollSaver");
+const { readingsForRoute } = require("../../admin/lib/spokenReadings");
 
 /**
  * @param {object} body    受け取った依頼
@@ -139,6 +140,10 @@ function toAppRoute(route) {
         narrowSpans: (route.narrowSpans || []).map((sp) => ({
           begin: sp.begin, end: sp.end, meters: sp.meters, widthM: sp.widthM == null ? null : sp.widthM,
         })),
+        // ⚠️ **名前の読み仮名**（{ 名前: 読み }・OSM の name:ja-Hira・`admin/lib/spokenReadings.js`・
+        //    設計書 app repo `docs/nav-spoken-reading-plan.md`）。アプリは読み上げる文だけ仮名にする（画面は漢字のまま）。
+        //    読みの分かった名前だけ・古いアプリは読まない
+        readings: readingsForRoute(route.steps, route.points),
         // ⚠️ **高速料金の目安**（軽自動車等＝二輪・`admin/lib/tollFee.js`・設計書 app repo `docs/toll-route-plan.md` 段階1）。
         //    場面ごと（現金・ETC・休日割引・二輪車定率割引）の料金と、走る日で選ぶための暦。有料を通らなければ null。
         //    古いアプリは読まない

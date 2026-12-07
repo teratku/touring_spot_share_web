@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ナビの読み替え</title>
+<!--
+  開発者だけが見る画面（127.0.0.1 の管理ツール）。ナビの音声で読み違える語と、その読み（平仮名）を足してアプリへ配る。
+  利用者の報告（2026-12-07）「ナビの音声案内で地名や道路名、交差点名などが言い間違いが発生する」→ 判断「B 読み替えの表をサーバから配る」。
+  設計書 app repo docs/nav-spoken-reading-plan.md。窓口は server.js の /api/nav-readings。
+  ⚠️ 「配信」は本番の Firestore（nav_readings/current）に書く。アプリは起動したとき（裏から戻ったときも6時間ごと）に読む
+-->
+<style>
+  :root { --teal:#00A8C6; --ink:#1f2d3d; --line:#e4e9ee; --muted:#6b7f8c; --bg:#f4f7f9; --warn:#b45309; --ok:#047857; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Segoe UI",sans-serif; color:var(--ink); background:var(--bg); }
+  header { background:linear-gradient(90deg,var(--teal),#0bbed6); color:#fff; padding:10px 18px; display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  header h1 { font-size:17px; margin:0; }
+  header .spacer { flex:1; }
+  header button { border:1px solid rgba(255,255,255,.7); background:transparent; color:#fff; border-radius:8px; padding:6px 12px; font-size:13px; cursor:pointer; }
+  header button.primary { background:#fff; color:var(--teal); border-color:#fff; font-weight:600; }
+  main { max-width:880px; margin:0 auto; padding:16px; display:grid; gap:16px; }
+  section { background:#fff; border:1px solid var(--line); border-radius:10px; padding:14px 16px; display:grid; gap:10px; }
+  h2 { font-size:13px; margin:0; color:var(--muted); letter-spacing:.04em; }
+  p.note { margin:0; font-size:12px; color:var(--muted); line-height:1.6; }
+  .status { display:flex; gap:16px; flex-wrap:wrap; font-size:13px; }
+  .status b { font-variant-numeric:tabular-nums; }
+  .diff { color:var(--warn); }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  input[type=text] { font:inherit; font-size:14px; padding:7px 9px; border:1px solid var(--line); border-radius:8px; min-width:0; }
+  input.word { flex:1 1 180px; } input.reading { flex:1 1 200px; } input.sentence { flex:1 1 360px; }
+  button { font:inherit; font-size:13px; padding:7px 12px; border-radius:8px; border:1px solid var(--line); background:#fff; color:var(--ink); cursor:pointer; }
+  button.add { background:var(--teal); color:#fff; border-color:var(--teal); }
+  button:focus-visible, input:focus-visible { outline:2px solid var(--teal); outline-offset:2px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th { text-align:left; font-weight:normal; color:var(--muted); font-size:11px; padding:4px 6px; border-bottom:1px solid var(--line); }
+  td { padding:6px; border-bottom:1px solid var(--line); vertical-align:middle; }
+  td.actions { white-space:nowrap; text-align:right; }
+  td.actions button { padding:4px 8px; font-size:12px; }
+  .new { color:var(--warn); font-size:11px; margin-left:6px; }
+  #msg { font-size:13px; min-height:1.2em; }
+  #msg.err { color:#b91c1c; } #msg.ok { color:var(--ok); }
+  .empty { color:var(--muted); font-size:13px; padding:8px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>ナビの読み替え</h1>
+  <span class="spacer"></span>
+  <button id="save" type="button">手元に保存</button>
+  <button id="publish" type="button" class="primary">アプリへ配信</button>
+</header>
+<main>
+  <section>
+    <h2>いまの状態</h2>
+    <div class="status">
+      <span>手元 <b id="localCount">–</b> 語（<span id="localAt">–</span>）</span>
+      <span>配信済み <b id="pubCount">–</b> 語（<span id="pubAt">–</span>）</span>
+      <span id="diff" class="diff"></span>
+    </div>
+    <p class="note">
+      アプリは「この表」→「経路の OSM の読み仮名」→「アプリに入っている高速の略称の表（圏央道など）」の順に使います。
+      読み上げる文だけを仮名にし、画面の文は漢字のままです。配信した表は、アプリを起動したとき（裏から戻ったときも6時間ごと）に読みます。
+    </p>
+  </section>
+
+  <section>
+    <h2>聞いて確かめる（この Mac の Kyoko の声・iOS の声と同じ系統）</h2>
+    <div class="row">
+      <input id="sentence" class="sentence" type="text" value="まもなく圏央道です" aria-label="読ませる文" />
+      <button id="sayRaw" type="button">そのまま聞く</button>
+      <button id="sayFixed" type="button">表を当てて聞く</button>
+    </div>
+    <p class="note" id="spoken"></p>
+  </section>
+
+  <section>
+    <h2>語を足す</h2>
+    <div class="row">
+      <input id="word" class="word" type="text" placeholder="語（例: 神鍋高原）" aria-label="語" />
+      <input id="reading" class="reading" type="text" placeholder="読み（例: かんなべこうげん）" aria-label="読み" />
+      <button id="add" type="button" class="add">足す</button>
+    </div>
+    <div id="msg" role="status"></div>
+  </section>
+
+  <section>
+    <h2>表</h2>
+    <table>
+      <thead><tr><th>語</th><th>読み</th><th></th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div id="empty" class="empty" hidden>まだ語がありません。</div>
+  </section>
+</main>
+<script>
+"use strict";
+let words = {};
+let published = null;
+
+const $ = (id) => document.getElementById(id);
+const fmt = (iso) => iso ? new Date(iso).toLocaleString("ja-JP") : "まだ";
+function say(text, withTable) {
+  return fetch("/api/nav-readings/say", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text, withTable }) }).then((r) => r.json()).then((j) => {
+      $("spoken").textContent = j.error ? j.error : `読ませた文: ${j.spoken}`;
+    });
+}
+function message(text, kind) { $("msg").textContent = text; $("msg").className = kind || ""; }
+
+function render() {
+  const keys = Object.keys(words).sort((a, b) => a.localeCompare(b, "ja"));
+  const pub = (published && published.words) || {};
+  $("rows").replaceChildren(...keys.map((w) => {
+    const tr = document.createElement("tr");
+    const tdW = document.createElement("td"); tdW.textContent = w;
+    if (pub[w] !== words[w]) { const s = document.createElement("span"); s.className = "new"; s.textContent = "未配信"; tdW.append(s); }
+    const tdR = document.createElement("td"); tdR.textContent = words[w];
+    const tdA = document.createElement("td"); tdA.className = "actions";
+    const listen = document.createElement("button"); listen.type = "button"; listen.textContent = "聞く";
+    listen.addEventListener("click", () => say(w, true));
+    const del = document.createElement("button"); del.type = "button"; del.textContent = "消す";
+    del.addEventListener("click", () => { delete words[w]; render(); message(`「${w}」を消しました（保存はまだ）`); });
+    tdA.append(listen, " ", del);
+    tr.append(tdW, tdR, tdA);
+    return tr;
+  }));
+  $("empty").hidden = keys.length > 0;
+  $("localCount").textContent = keys.length;
+  const pubKeys = Object.keys(pub);
+  const changed = new Set([...keys.filter((k) => pub[k] !== words[k]), ...pubKeys.filter((k) => !(k in words))]).size;
+  $("diff").textContent = changed ? `配信と違う語 ${changed}` : "";
+}
+
+async function load() {
+  const j = await (await fetch("/api/nav-readings")).json();
+  words = j.words || {};
+  published = j.published && !j.published.error ? j.published : null;
+  $("localAt").textContent = fmt(j.updatedAt);
+  $("pubCount").textContent = published ? published.count : (j.published && j.published.error ? "読めない" : 0);
+  $("pubAt").textContent = published ? fmt(published.updatedAt) : "まだ";
+  render();
+}
+
+$("add").addEventListener("click", () => {
+  const w = $("word").value.trim(), r = $("reading").value.trim();
+  if (!w || !r) return message("語と読みの両方を入れてください", "err");
+  words[w] = r; render(); message(`「${w}」→「${r}」を足しました（保存はまだ）`, "ok");
+  $("word").value = ""; $("reading").value = ""; $("word").focus();
+});
+$("save").addEventListener("click", async () => {
+  const j = await (await fetch("/api/nav-readings", { method: "PUT", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ words }) })).json();
+  if (!j.ok) return message(`保存できません: ${j.error}`, "err");
+  message(j.errors && j.errors.length ? `保存しました。捨てた行: ${j.errors.join(" / ")}` : "手元に保存しました", j.errors && j.errors.length ? "err" : "ok");
+  await load();
+});
+$("publish").addEventListener("click", async () => {
+  if (!confirm("手元に保存した表を本番（Firestore nav_readings/current）に配信します。よろしいですか？")) return;
+  const j = await (await fetch("/api/nav-readings/publish", { method: "POST" })).json();
+  if (!j.ok) return message(`配信できません: ${j.error}`, "err");
+  message(`${j.count} 語を配信しました（アプリは起動したとき・裏から戻ったとき（6時間ごと）に読みます）`, "ok");
+  await load();
+});
+$("sayRaw").addEventListener("click", () => say($("sentence").value, false));
+$("sayFixed").addEventListener("click", () => say($("sentence").value, true));
+load().catch((e) => message(`読めません: ${e.message}`, "err"));
+</script>
+</body>
+</html>
