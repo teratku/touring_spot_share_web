@@ -40,8 +40,14 @@ CSV に座標は無く、位置の手がかりは「路線番号・起点側／�
   （pyosmium・shapely・osmium コマンドが要る。東京で約5分）
   県ごとの結果は作業場（--work）に残し、最後に全部をまとめて `admin/data/census-ways.json` に書く。
 
-形: { source, osm, built, prefs: [...], ways: { "<OSM の道 ID>": [混雑度×100, 朝夕の旅行速度×10, 昼間の旅行速度×10] } }
+形: { source, osm, built, prefs: [...], ways: { "<OSM の道 ID>": [混雑度×100, 朝夕の旅行速度×10, 昼間の旅行速度×10(, 細い区間の車道幅員×10)] } }
   旅行速度（km/h）は上り下りの平均（段階A は向きを見ない）。値が無ければ -1。
+  4つ目は**細い区間の道だけ**に付く（車道 5.5m 未満＝センサスの車線数 1。幅が分からなければ 0）。
+  利用者の判断（2026-12-07）「センサスの1の道で細い区間の目印として使いたい」→ ルート候補の札と地図・おすすめ道路の札・
+  ナビの音声・125cc の経路で避ける（設計書 app repo `docs/census-narrow-winter-plan.md`）。
+
+冬期通行不可の区間（異常気象時等通行規制区分 5〜8）は、県ごとに作業場の `census-winter-NN.json` に線の形つきで書く。
+`buildCensusWinterCandidates.js` が調整ツールの規制の候補（`data/restriction-census-winter/`）にする（同じ設計書）。
 """
 import argparse
 import collections
@@ -158,14 +164,58 @@ ID_COLUMNS = ("交通調査基本区間番号", "起点側／交通調査基本�
 
 
 def segment_values(r):
-    """区間の数字（混雑度・朝夕と昼間の旅行速度の上り下りの平均）"""
+    """区間の数字（混雑度・朝夕と昼間の旅行速度の上り下りの平均・車線数・車道幅員・冬期通行不可など）"""
     return {
         "konz": num(r.get("混雑度")),
         "me": mean([num(r.get("朝夕（混雑時）／上り／旅行速度／合計（ｋｍ／ｈ）")),
                     num(r.get("朝夕（混雑時）／下り／旅行速度／合計（ｋｍ／ｈ）"))]),
         "dt": mean([num(r.get("昼間（非混雑時）／上り／旅行速度／合計（ｋｍ／ｈ）")),
                     num(r.get("昼間（非混雑時）／下り／旅行速度／合計（ｋｍ／ｈ）"))]),
+        # ⚠️ 車線数は**上下の合計**（一方通行の区間はその向きだけ）。「1」は車道幅員 5.5m 未満の「1車線道路」
+        #    （センサスの説明 kasyorep.pdf (39)）。屈折車線・登坂車線は数えない
+        "lanes": num(r.get("車線数")),
+        #: 一方通行フラグ 1・2 が一方通行（0 は両方向）
+        "oneway": (r.get("一方通行フラグ") or "").strip() in ("1", "2"),
+        #: 車道幅員（m）。区間の代表の断面
+        "width": num(r.get("幅員構成／車道幅員（ｍ）")),
+        #: 異常気象時等通行規制区分（1 なし・2 雨量・3 雪・4 その他・5 冬期通行不可・6〜8 それぞれ＋冬期通行不可）
+        "weather": (r.get("異常気象時等通行規制区分") or "").strip(),
     }
+
+
+#: 細い区間の車道幅員の上限（m）。センサスの「1車線道路」の定義（車道幅員 5.5m 未満）
+NARROW_MAX_WIDTH = 5.5
+#: 冬期通行不可を含む異常気象時等通行規制区分
+WINTER_CODES = {"5": "冬期通行不可", "6": "雨量規制＋冬期通行不可", "7": "雪の規制＋冬期通行不可",
+                "8": "その他の規制＋冬期通行不可"}
+
+
+def osm_width(s):
+    """OSM の width（"5"・"5.5 m"・"5,5"）→ m。読めなければ None"""
+    m = re.match(r"\s*([0-9]+(?:[.,][0-9]+)?)\s*(m)?\s*$", s or "")
+    return float(m.group(1).replace(",", ".")) if m else None
+
+
+def is_narrow(v, w):
+    """細い区間の道か: センサスで両方向の「1車線道路」（車道 5.5m 未満）で、OSM が広いと言っていないもの。
+
+    ⚠️ **OSM が車線2以上・幅 5.5m 以上なら細いと言わない。** センサスは区間の代表の断面1か所（2021年）で、
+       区間の一部だけが細い・その後に広げた道がある。OSM の道ごとの札のほうが細かい
+    ⚠️ 一方通行の区間・OSM で一方通行の道は外す（上下線が分かれた道の片側は細い道ではない）
+    """
+    if v["oneway"] or v["lanes"] != 1:
+        return False
+    if v["width"] is not None and v["width"] >= NARROW_MAX_WIDTH:
+        return False
+    if (w.get("oneway") or "no") not in ("no", "false", "0"):
+        return False
+    lanes = num((w.get("lanes") or "").split(";")[0])
+    if lanes is not None and lanes >= 2:
+        return False
+    width = osm_width(w.get("width"))
+    if width is not None and width >= NARROW_MAX_WIDTH:
+        return False
+    return True
 
 
 # ---------------------------------------------------------------- OSM を読む
@@ -229,7 +279,10 @@ def load_osm(pbf):
                     pts = [(n.ref, n.lat, n.lon) for n in w.nodes]
                 except osmium.InvalidLocationError:
                     return
-                self.ways[w.id] = dict(hw=hw, ref=w.tags.get("ref"), name=w.tags.get("name"), pts=pts)
+                # ⚠️ 車線数・幅・一方通行は細い区間の判断（`is_narrow`）に使う
+                self.ways[w.id] = dict(hw=hw, ref=w.tags.get("ref"), name=w.tags.get("name"), pts=pts,
+                                       lanes=w.tags.get("lanes"), width=w.tags.get("width"),
+                                       oneway=w.tags.get("oneway"))
             if w.id in bway:
                 try:
                     self.bgeom[w.id] = [(n.lat, n.lon) for n in w.nodes]
@@ -523,7 +576,7 @@ class Matcher:
 
     # -------- 鎖を当てる
     def match_chain(self, rt, chain):
-        """鎖（区間の列）を当てる。区間ごとに (状態, [(道ID, 通った長さ m)]) を返す"""
+        """鎖（区間の列）を当てる。区間ごとに (状態, [(道ID, 通った長さ m)], 道筋の点 [(緯度, 経度)]) を返す"""
         Ls = [(num(r["区間延長（ｋｍ）"]) or 0) * 1000 for r in chain]
         cum = [0.0]
         for L in Ls:
@@ -573,7 +626,7 @@ class Matcher:
                 chosen.append(x)
                 x = back[x]
             chosen.reverse()
-        out = [("目印の間に入らない", [])] * len(chain)
+        out = [("目印の間に入らない", [], [])] * len(chain)
         for (j, kk), (i, k) in zip(chosen, chosen[1:]):
             length, prev = dists(j, kk)
             x = cands[i][0][k]
@@ -585,22 +638,28 @@ class Matcher:
             node = x
             while node != cands[j][0][kk]:
                 u, wid, L = prev[node]
-                edges.append((wid, L))
+                edges.append((u, node, wid, L))
                 node = u
             edges.reverse()
             scale = D / S if S > 0 else 1
             per = [collections.Counter() for _ in range(j, i)]
+            # ⚠️ 道筋の点も区間ごとに持つ（冬期通行不可の区間の形に使う。道を丸ごと使うと区間の外まで伸びる）
+            line = [[] for _ in range(j, i)]
             along = 0.0
-            for wid, L in edges:
+            for u, v, wid, L in edges:
                 mid = (along + L / 2) / scale
                 along += L
                 s = j
                 while s < i - 1 and mid > cum[s + 1]:
                     s += 1
                 per[s - j][wid] += L
+                pts = line[s - j]
+                if not pts or pts[-1] != self.pos[u]:
+                    pts.append(self.pos[u])
+                pts.append(self.pos[v])
             for s in range(j, i):
                 status = ("両端が目印" if i - j == 1 else "距離で置いた区切りを含む") if ok else "目印の間の距離が合わない"
-                out[s] = (status, list(per[s - j].items()))
+                out[s] = (status, list(per[s - j].items()), line[s - j])
         return out
 
     def run(self, rows):
@@ -624,10 +683,14 @@ class Matcher:
                 if cur:
                     chains.append(cur)
                 for chain in chains:
-                    for r, (status, ways) in zip(chain, self.match_chain(rt, chain)):
+                    for r, (status, ways, line) in zip(chain, self.match_chain(rt, chain)):
                         results.append(dict(id=r["交通調査基本区間番号"], type=road_type, route=n,
                                             L=(num(r["区間延長（ｋｍ）"]) or 0) * 1000,
-                                            values=segment_values(r), status=status, ways=ways))
+                                            values=segment_values(r), status=status, ways=ways, line=line,
+                                            name=r.get("路線名") or "",
+                                            frm=r.get("起点側／路線名等") or "", frm_note=r.get("起点側／備考") or "",
+                                            to=r.get("終点側／路線名等") or "", to_note=r.get("終点側／備考") or "",
+                                            city=r.get("市区町村コード") or ""))
         return results
 
 
@@ -651,11 +714,31 @@ def assign_ways(results, ways_osm):
         if L < ASSIGN_SHARE * wl and L < ASSIGN_METERS:
             continue
         v = seg[i]["values"]
-        if v["konz"] is None and v["me"] is None:
+        narrow = is_narrow(v, w)
+        if v["konz"] is None and v["me"] is None and not narrow:
             continue
-        out[str(wid)] = [round(v["konz"] * 100) if v["konz"] is not None else -1,
-                         round(v["me"] * 10) if v["me"] is not None else -1,
-                         round(v["dt"] * 10) if v["dt"] is not None else -1]
+        values = [round(v["konz"] * 100) if v["konz"] is not None else -1,
+                  round(v["me"] * 10) if v["me"] is not None else -1,
+                  round(v["dt"] * 10) if v["dt"] is not None else -1]
+        if narrow:
+            # ⚠️ 細い区間の道だけ4つ目（車道幅員×10。分からなければ 0）。ほかの道は3つのまま（ファイルを太らせない）
+            values.append(round(v["width"] * 10) if v["width"] is not None else 0)
+        out[str(wid)] = values
+    return out
+
+
+def winter_sections(results):
+    """冬期通行不可の区間（異常気象時等通行規制区分 5〜8）。当たらなかった区間も形なしで返す（調整ツールで手で足す）"""
+    out = []
+    for r in results:
+        code = r["values"]["weather"]
+        if code not in WINTER_CODES:
+            continue
+        matched = r["status"] not in ("目印の間の距離が合わない", "目印の間に入らない") and len(r["line"]) >= 2
+        out.append(dict(id=r["id"], type=r["type"], route=r["route"], name=r["name"], code=code,
+                        label=WINTER_CODES[code], frm=r["frm"], frmNote=r["frm_note"], to=r["to"], toNote=r["to_note"],
+                        city=r["city"], meters=round(r["L"]), status=r["status"],
+                        line=[[round(lo, 6), round(la, 6)] for la, lo in r["line"]] if matched else None))
     return out
 
 
@@ -702,7 +785,13 @@ def main():
         json.dump({"pref": code, "ways": ways,
                    "stats": {k: v for k, v in collections.Counter(r["status"] for r in results).items()}},
                   open(os.path.join(a.work, f"census-ways-{code}.json"), "w"), ensure_ascii=False)
-        print(f"{code} {PREF[code]}: 道 {len(ways)} 本（{time.time() - t0:.0f}秒）")
+        winter = winter_sections(results)
+        json.dump({"pref": code, "prefecture": PREF[code], "osm": os.path.basename(a.pbf),
+                   "built": time.strftime("%Y-%m-%d"), "sections": winter},
+                  open(os.path.join(a.work, f"census-winter-{code}.json"), "w"), ensure_ascii=False)
+        narrow = sum(1 for v in ways.values() if len(v) > 3)
+        print(f"{code} {PREF[code]}: 道 {len(ways)} 本・細い区間の道 {narrow} 本・冬期通行不可 {len(winter)} 区間"
+              f"（{time.time() - t0:.0f}秒）")
         print(report(results))
     # 作業場にある県をすべてまとめる（あとに作った県が先の県の道を上書きする）
     merged, built = {}, []
@@ -714,7 +803,8 @@ def main():
             built.append(m.group(1))
     json.dump({"source": "令和3年度全国道路・街路交通情勢調査（国土交通省）を加工して作成",
                "osm": os.path.basename(a.pbf), "built": time.strftime("%Y-%m-%d"), "prefs": built,
-               "format": "ways: { OSMの道ID: [混雑度×100, 朝夕の旅行速度×10, 昼間の旅行速度×10] }（-1 は値なし）",
+               "format": "ways: { OSMの道ID: [混雑度×100, 朝夕の旅行速度×10, 昼間の旅行速度×10(, 細い区間の車道幅員×10)] }"
+                         "（-1 は値なし。4つ目は車道 5.5m 未満の道だけ・幅が分からなければ 0）",
                "ways": merged}, open(a.out, "w"), ensure_ascii=False, separators=(",", ":"))
     print(f"{a.out}: {len(built)} 県・道 {len(merged)} 本")
 

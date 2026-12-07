@@ -1,0 +1,157 @@
+{
+ "prefecture": "滋賀県",
+ "romaji": "shiga",
+ "builtAt": "2026-12-07T14:08:40.348Z",
+ "count": 2,
+ "source": "census",
+ "sourceUrl": "https://www.mlit.go.jp/road/census/r3/",
+ "attribution": "出典：令和3年度全国道路・街路交通情勢調査（国土交通省）を加工して作成",
+ "osm": "japan.osm.pbf",
+ "candidates": [
+  {
+   "id": "censusw-shiga-25303060010",
+   "prefecture": "滋賀県",
+   "city": "",
+   "sourceRoad": "国道306号",
+   "matchedName": "国道306号",
+   "from": "国道306号",
+   "to": "国道307号",
+   "target": "異常気象時等通行規制区分 6（雨量規制＋冬期通行不可）",
+   "targetLabel": "二輪すべて",
+   "confidence": "センサス",
+   "reason": "道路交通センサス（令和3年度）で「雨量規制＋冬期通行不可」の区間（2区間・区間延長 16.3km） / 期間はセンサスに無い。道路管理者の発表で日付を入れてから登録すること / 閉まるのは区間の一部のことがある。始点・終点をゲートの位置に詰めること",
+   "chainPolyline": "ifzuEior_YeL|X{@n@iB}@kB`BJtEeBt@|CnC_A|CdDdChCfHDpFwCfBdDjF}D`ErBdFoBtBHdCwBnAh@fH{DnDJjEkAr@i@|BwD`B?v@fCm@xB}CnB}@@mCvEwCn@gGzAiDpAw@n@h@eAtJsFlNuGhI_EtBeK~@uOlMsKtEc@pC|AhGqDjPrG`JpApJ|JtSqDdKlA|Fw@hLt@fTOnHlChIWpLdBjPBzFeBhF_GdEgDvEcB`LlBzFlBnRhb@dq@HdBaAnEgBdB_Fc@oHrAlBlQnO`QnIVfB|Ie@dCaP~JwAvDS|Db@|EvDrDlB|LaIvH}ArNQpKcA~E{FzImInEiAhBu@bG~BxKQ`EuRxWqGlGuCzJoIrLoDhKg[xPwAjCaJmD{QwL",
+   "polyline": "ifzuEior_YeL|X{@n@iB}@kB`BJtEeBt@|CnC_A|CdDdChCfHDpFwCfBdDjF}D`ErBdFoBtBHdCwBnAh@fH{DnDJjEkAr@i@|BwD`B?v@fCm@xB}CnB}@@mCvEwCn@gGzAiDpAw@n@h@eAtJsFlNuGhI_EtBeK~@uOlMsKtEc@pC|AhGqDjPrG`JpApJ|JtSqDdKlA|Fw@hLt@fTOnHlChIWpLdBjPBzFeBhF_GdEgDvEcB`LlBzFlBnRhb@dq@HdBaAnEgBdB_Fc@oHrAlBlQnO`QnIVfB|Ie@dCaP~JwAvDS|Db@|EvDrDlB|LaIvH}ArNQpKcA~E{FzImInEiAhBu@bG~BxKQ`EuRxWqGlGuCzJoIrLoDhKg[xPwAjCaJmD{QwL",
+   "lengthMeters": 17054,
+   "geocode": null,
+   "kind": "winterClosure",
+   "minCc": null,
+   "maxCc": null,
+   "activePeriod": null,
+   "activeMonths": null,
+   "activeDays": null,
+   "includesHoliday": false,
+   "activeHours": null,
+   "fragmentCount": 2,
+   "censusSections": [
+    "25303060010",
+    "25303060020"
+   ],
+   "alreadyRegistered": false,
+   "registeredRatio": 0,
+   "registeredName": null,
+   "osmSeasonName": null
+  },
+  {
+   "id": "censusw-shiga-25400340010",
+   "prefecture": "滋賀県",
+   "city": "",
+   "sourceRoad": "多賀永源寺線",
+   "matchedName": "多賀永源寺線",
+   "from": "国道306号",
+   "to": "多賀町・東近江市境",
+   "target": "異常気象時等通行規制区分 6・8（雨量規制＋冬期通行不可・その他の規制＋冬期通行不可）",
+   "targetLabel": "二輪すべて",
+   "confidence": "センサス",
+   "reason": "道路交通センサス（令和3年度）で「雨量規制＋冬期通行不可・その他の規制＋冬期通行不可」の区間（5区間・区間延長 16.1km） / 期間はセンサスに無い。道路管理者の発表で日付を入れてから登録すること / 閉まるのは区間の一部のことがある。始点・終点をゲートの位置に詰めること",
+   "chainPolyline": "e_{uE_xa_YsDbF`ElIhHvDvCzKlBzBxQdExE_AfKhCnFg@rEtA`DQrDkEfAIjAxAAxJlGxHpEiBhC_EGiPcDwRA_OxHeSrA?dAfC`DzBnCcCj@yEvFmDhLe@vDrDfCThAs@l@_FhE}ElCuHnGbAfIu@rAlDCzApEt@xHgDrBwCZuHm@eDxCf@~AfB`EVfH{EnDa@dCqDhCa@JiAk@aAbB_EGkChB_@l@qDhAS~GfBpDqEvD~EzKc@dHlKpAn@pD{LxFoHdPeGtBkGnDeCjETjB`BpBqArC{QfFcFg@_D~@aB|BFtPnJpDkAtC`IpIzArGhEtB|DzD@rG|IxErCxDH~HiCrLdAF{EaC}@Uy@xBoDtBgHsDlAwAi@eBtE_Dh@wCrFyD`BcGmEF_IdDcEj@sE~DoEfAeDBgC`DiG",
+   "polyline": "e_{uE_xa_YsDbF`ElIhHvDvCzKlBzBxQdExE_AfKhCnFg@rEtA`DQrDkEfAIjAxAAxJlGxHpEiBhC_EGiPcDwRA_OxHeSrA?dAfC`DzBnCcCj@yEvFmDhLe@vDrDfCThAs@l@_FhE}ElCuHnGbAfIu@rAlDCzApEt@xHgDrBwCZuHm@eDxCf@~AfB`EVfH{EnDa@dCqDhCa@JiAk@aAbB_EGkChB_@l@qDhAS~GfBpDqEvD~EzKc@dHlKpAn@pD{LxFoHdPeGtBkGnDeCjETjB`BpBqArC{QfFcFg@_D~@aB|BFtPnJpDkAtC`IpIzArGhEtB|DzD@rG|IxErCxDH~HiCrLdAF{EaC}@Uy@xBoDtBgHsDlAwAi@eBtE_Dh@wCrFyD`BcGmEF_IdDcEj@sE~DoEfAeDBgC`DiG",
+   "lengthMeters": 14920,
+   "geocode": null,
+   "kind": "winterClosure",
+   "minCc": null,
+   "maxCc": null,
+   "activePeriod": null,
+   "activeMonths": null,
+   "activeDays": null,
+   "includesHoliday": false,
+   "activeHours": null,
+   "fragmentCount": 5,
+   "censusSections": [
+    "25400340010",
+    "25400340020",
+    "25400340030",
+    "25400340040",
+    "25400340050"
+   ],
+   "alreadyRegistered": false,
+   "registeredRatio": 0,
+   "registeredName": null,
+   "osmSeasonName": null
+  }
+ ],
+ "unmatched": [
+  {
+   "id": "25304210008",
+   "road": "国道421号",
+   "from": "(元)一般国道421号",
+   "to": "商業施設",
+   "meters": 2700,
+   "label": "冬期通行不可",
+   "status": "目印の間に入らない"
+  },
+  {
+   "id": "25304210010",
+   "road": "国道421号",
+   "from": "商業施設",
+   "to": "多賀永源寺線",
+   "meters": 700,
+   "label": "冬期通行不可",
+   "status": "目印の間に入らない"
+  },
+  {
+   "id": "25304210170",
+   "road": "国道421号",
+   "from": "国道421号",
+   "to": "市道",
+   "meters": 2500,
+   "label": "冬期通行不可",
+   "status": "目印の間に入らない"
+  },
+  {
+   "id": "25304210180",
+   "road": "国道421号",
+   "from": "市道",
+   "to": "(元)一般国道421号",
+   "meters": 2000,
+   "label": "冬期通行不可",
+   "status": "目印の間に入らない"
+  },
+  {
+   "id": "25400170050",
+   "road": "多賀醒ヶ井線",
+   "from": "",
+   "to": "彦根市・米原市境",
+   "meters": 4800,
+   "label": "雪の規制＋冬期通行不可",
+   "status": "目印の間に入らない"
+  },
+  {
+   "id": "25400330010",
+   "road": "西浅井余呉線",
+   "from": "国道8号",
+   "to": "",
+   "meters": 3600,
+   "label": "その他の規制＋冬期通行不可",
+   "status": "目印の間に入らない"
+  },
+  {
+   "id": "25400340060",
+   "road": "多賀永源寺線",
+   "from": "多賀町・東近江市境",
+   "to": "国道421号",
+   "meters": 4900,
+   "label": "雨量規制＋冬期通行不可",
+   "status": "目印の間の距離が合わない"
+  },
+  {
+   "id": "25400400070",
+   "road": "山東本巣線",
+   "from": "",
+   "to": "山東本巣線",
+   "meters": 1800,
+   "label": "雪の規制＋冬期通行不可",
+   "status": "目印の間に入らない"
+  }
+ ]
+}

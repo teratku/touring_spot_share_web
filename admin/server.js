@@ -784,6 +784,7 @@ app.post("/api/roads/publish/:romaji", async (req, res) => {
 // 候補   data/restriction-candidates/<romaji>.json … 二普協の一覧から作った下書き
 //        data/restriction-osm/<romaji>.json        … OSM のタグから拾った下書き
 //        data/restriction-osm-season/<romaji>.json … OSM から拾った冬季閉鎖など毎年の閉鎖の下書き
+//        data/restriction-census-winter/<romaji>.json … 道路交通センサスの冬期通行不可の区間（`buildCensusWinterCandidates.js`）
 // 登録   data/road-restrictions/<romaji>.json      … 開発者が確認して確定したもの（配信対象）
 //
 // ⚠️ 候補はそのまま配信しない。ジオコーディングの精度が場所によって大きく違い、
@@ -808,13 +809,16 @@ app.get("/api/restrictions/candidates/:romaji", (req, res) => {
   const osm = readCandidateFile("restriction-osm", romaji);
   // 冬季閉鎖など毎年の閉鎖（`fetchOsmSeasonalClosures.js`）。期間を確かめて登録する
   const season = readCandidateFile("restriction-osm-season", romaji);
+  // 道路交通センサスの冬期通行不可（`buildCensusWinterCandidates.js`・設計書 app repo docs/census-narrow-winter-plan.md 3章）。
+  // ⚠️ 日付は無い。区間全体に付くので、ゲートの位置に詰めてから登録する
+  const censusWinter = readCandidateFile("restriction-census-winter", romaji);
   // ⚠️ **JARTIC は公安委員会の規制そのもの。** 曜日・時間が入っているのはここだけ
   //    （OSM の日本データに曜日は0件・二普協の一覧にも無い）
   const jartic = readCandidateFile("restriction-jartic", romaji);
 
   // ⚠️ 1つしか無くても 404 にしないこと。OSM 側だけがある県（石川・新潟・大阪など）で
   //    「候補が未生成です」と出て、拾えているはずの規制が見えなくなる
-  if (!jmpsa && !osm && !jartic && !season) {
+  if (!jmpsa && !osm && !jartic && !season && !censusWinter) {
     return res.status(404).json({
       error: "候補が未生成です。node fetchJarticRestrictions.js --prefecture <県名>"
            + "（または fetchOsmRestrictions.js / buildRestrictionCandidates.js）を実行してください。",
@@ -822,21 +826,27 @@ app.get("/api/restrictions/candidates/:romaji", (req, res) => {
     });
   }
 
-  const errors = [jmpsa, osm, jartic, season].filter((d) => d && d.error).map((d) => d.error);
+  const errors = [jmpsa, osm, jartic, season, censusWinter].filter((d) => d && d.error).map((d) => d.error);
   res.json({
     prefecture: (jartic && jartic.prefecture) || (jmpsa && jmpsa.prefecture)
-      || (osm && osm.prefecture) || (season && season.prefecture) || "",
+      || (osm && osm.prefecture) || (season && season.prefecture) || (censusWinter && censusWinter.prefecture) || "",
     romaji,
     // ⚠️ **JARTIC を先頭に。** 出どころが公安委員会で、曜日・時間まで入っている。
     //    次が OSM（区間が道なりに繋がっていて確かめやすい）、最後が二普協
     candidates: [...((jartic && jartic.candidates) || []),
                  ...((osm && osm.candidates) || []),
                  ...((season && season.candidates) || []),
+                 ...((censusWinter && censusWinter.candidates) || []),
                  ...((jmpsa && jmpsa.candidates) || [])],
     sourceUrl: jmpsa && jmpsa.sourceUrl,
     sourceFetchedAt: jmpsa && jmpsa.sourceFetchedAt,
     osmBuiltAt: osm && osm.builtAt,
     osmSeasonBuiltAt: season && season.builtAt,
+    censusWinterBuiltAt: censusWinter && censusWinter.builtAt,
+    // ⚠️ **出典の表示が要る**（公共データ利用規約 PDL1.0）
+    censusAttribution: censusWinter && censusWinter.attribution,
+    //: 道筋が当たらず候補にできなかったセンサスの冬期通行不可の区間（名前だけ。手で足す）
+    censusWinterUnmatched: (censusWinter && censusWinter.unmatched) || [],
     osmAttribution: osm && osm.attribution,
     // ⚠️ **出典は必ず一緒に返すこと。** JARTIC の規約が求めている
     jarticAttribution: jartic && jartic.attribution,

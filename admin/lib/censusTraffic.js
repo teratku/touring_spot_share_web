@@ -56,10 +56,15 @@ function load(file = FILE) {
   return ways;
 }
 
-/** [混雑度×100, 朝夕×10, 昼間×10]（-1 は値なし）→ 数字 */
+/**
+ * [混雑度×100, 朝夕×10, 昼間×10(, 細い区間の車道幅員×10)]（-1 は値なし）→ 数字。
+ * 4つ目は**細い区間の道だけ**にある（車道 5.5m 未満。幅が分からなければ 0）。`narrow` が真
+ */
 function valuesOf(v) {
   const n = (x, scale) => (Number.isFinite(x) && x >= 0 ? x / scale : null);
-  return { konz: n(v[0], 100), peakKmh: n(v[1], 10), dayKmh: n(v[2], 10) };
+  const narrow = v.length > 3 && Number.isFinite(v[3]) && v[3] >= 0;
+  return { konz: n(v[0], 100), peakKmh: n(v[1], 10), dayKmh: n(v[2], 10),
+           narrow, narrowWidth: narrow && v[3] > 0 ? v[3] / 10 : null };
 }
 
 /** 平日の朝夕に混みやすい道か */
@@ -133,6 +138,73 @@ function jamRunsOf(edges, ways, cfg = JAM) {
   return runs;
 }
 
+/**
+ * **細い区間**（車道 5.5m 未満＝センサスの「1車線道路」の国道・主要地方道）の決めごと。
+ * 利用者の判断（2026-12-07）「センサスの1の道で細い区間の目印として使いたい」（設計書 app repo
+ * `docs/census-narrow-winter-plan.md`）。ルート候補の札と地図・ナビの音声に使う。**避けない**（避けるのは 125cc の
+ * `narrowRoads.js` だけ）
+ */
+const NARROW = {
+  //: 細い辺の間の短い途切れ（交差点の中の辺・数字の付いていない短い道）はつなぐ
+  joinGapMeters: 150,
+  //: これより短い塊は出さない（橋の手前だけ少し狭い、のような所まで言わない）
+  minRunMeters: 300,
+};
+
+/** 細い区間の道か（`load()` の値） */
+function isNarrow(v) {
+  return !!v && v.narrow === true;
+}
+
+/**
+ * `/trace_attributes` の辺 → 細い区間の塊。
+ * @param edges [{ way_id, length(km), begin_shape_index, end_shape_index }]（番号は経路の線の番号）
+ * @param ways  `load()` の結果
+ * @returns [{ begin, end, meters, widthM }]。`widthM` は塊の中の車道幅員の最小（分からなければ null）
+ */
+function narrowRunsOf(edges, ways, cfg = NARROW) {
+  const runs = [];
+  let cur = null;
+  let gap = null;
+  const close = () => {
+    if (cur && cur.narrowMeters >= cfg.minRunMeters) {
+      runs.push({ begin: cur.begin, end: cur.end, meters: Math.round(cur.meters), widthM: cur.widthM });
+    }
+    cur = null;
+    gap = null;
+  };
+  for (const e of edges || []) {
+    const meters = (Number(e.length) || 0) * 1000;
+    const v = e.way_id != null ? ways.get(String(e.way_id)) : null;
+    if (isNarrow(v)) {
+      if (cur && gap && gap.meters <= cfg.joinGapMeters) {
+        cur.end = gap.end;
+        cur.meters += gap.meters;
+        gap = null;
+      } else if (cur && gap) {
+        close();
+      }
+      if (!cur) cur = { begin: e.begin_shape_index, end: e.end_shape_index, meters: 0, narrowMeters: 0, widthM: null };
+      cur.end = e.end_shape_index;
+      cur.meters += meters;
+      cur.narrowMeters += meters;
+      if (v.narrowWidth != null) cur.widthM = cur.widthM == null ? v.narrowWidth : Math.min(cur.widthM, v.narrowWidth);
+    } else if (cur) {
+      if (!gap) gap = { end: e.end_shape_index, meters: 0 };
+      gap.end = e.end_shape_index;
+      gap.meters += meters;
+      if (gap.meters > cfg.joinGapMeters) close();
+    }
+  }
+  close();
+  return runs;
+}
+
+/** 経路全体の細い区間の合計（m） */
+function narrowSummary(spans) {
+  return { meters: Math.round((spans || []).reduce((m, sp) => m + (sp.meters || 0), 0)) };
+}
+
 /** 経路全体の合計（混みやすい区間の長さと、平日の朝夕に余計にかかりそうな秒） */
 function jamSummary(spans) {
   let meters = 0;
@@ -144,4 +216,4 @@ function jamSummary(spans) {
   return { meters: Math.round(meters), extraSeconds: Math.round(extraSeconds) };
 }
 
-module.exports = { JAM, FILE, load, valuesOf, isJam, jamRunsOf, jamSummary };
+module.exports = { JAM, NARROW, FILE, load, valuesOf, isJam, jamRunsOf, jamSummary, isNarrow, narrowRunsOf, narrowSummary };

@@ -1,0 +1,48 @@
+{
+ "prefecture": "熊本県",
+ "romaji": "kumamoto",
+ "builtAt": "2026-12-07T14:08:40.403Z",
+ "count": 1,
+ "source": "census",
+ "sourceUrl": "https://www.mlit.go.jp/road/census/r3/",
+ "attribution": "出典：令和3年度全国道路・街路交通情勢調査（国土交通省）を加工して作成",
+ "osm": "japan.osm.pbf",
+ "candidates": [
+  {
+   "id": "censusw-kumamoto-43400120030",
+   "prefecture": "熊本県",
+   "city": "",
+   "sourceRoad": "天瀬阿蘇線",
+   "matchedName": "天瀬阿蘇線",
+   "from": "天瀬阿蘇線",
+   "to": "阿蘇公園菊池線",
+   "target": "異常気象時等通行規制区分 7（雪の規制＋冬期通行不可）",
+   "targetLabel": "二輪すべて",
+   "confidence": "センサス",
+   "reason": "道路交通センサス（令和3年度）で「雪の規制＋冬期通行不可」の区間（3区間・区間延長 10.1km） / 期間はセンサスに無い。道路管理者の発表で日付を入れてから登録すること / 閉まるのは区間の一部のことがある。始点・終点をゲートの位置に詰めること / 区間の端の一部は距離で置いた。始点・終点を地図で確かめること",
+   "chainPolyline": "mpqhEmdp~WdMyD`B_Ur@cBhLcCxEb@jGwBd@iBCwM|AkC|G\\|CmBxLs@tFb@|GcCrG?pB`AbCfH~Cl@pLqC|JkFrBTxB|BlFsBnMa@fIqJbCkF@_GyCaYmAaEcQ_P{IaBeG_RqEoEsMoFqC_EkBwGuBec@wGoSt@cM_AkRdEcK`@qDuEkNgBcTpBkRIkKx@}Hm@oJ~AaH",
+   "polyline": "mpqhEmdp~WdMyD`B_Ur@cBhLcCxEb@jGwBd@iBCwM|AkC|G\\|CmBxLs@tFb@|GcCrG?pB`AbCfH~Cl@pLqC|JkFrBTxB|BlFsBnMa@fIqJbCkF@_GyCaYmAaEcQ_P{IaBeG_RqEoEsMoFqC_EkBwGuBec@wGoSt@cM_AkRdEcK`@qDuEkNgBcTpBkRIkKx@}Hm@oJ~AaH",
+   "lengthMeters": 9790,
+   "geocode": null,
+   "kind": "winterClosure",
+   "minCc": null,
+   "maxCc": null,
+   "activePeriod": null,
+   "activeMonths": null,
+   "activeDays": null,
+   "includesHoliday": false,
+   "activeHours": null,
+   "fragmentCount": 3,
+   "censusSections": [
+    "43400120030",
+    "43400120040",
+    "43400120050"
+   ],
+   "alreadyRegistered": false,
+   "registeredRatio": 0,
+   "registeredName": null,
+   "osmSeasonName": null
+  }
+ ],
+ "unmatched": []
+}

@@ -1,0 +1,46 @@
+{
+ "prefecture": "奈良県",
+ "romaji": "nara",
+ "builtAt": "2026-12-07T14:08:40.371Z",
+ "count": 1,
+ "source": "census",
+ "sourceUrl": "https://www.mlit.go.jp/road/census/r3/",
+ "attribution": "出典：令和3年度全国道路・街路交通情勢調査（国土交通省）を加工して作成",
+ "osm": "japan.osm.pbf",
+ "candidates": [
+  {
+   "id": "censusw-nara-29303090010",
+   "prefecture": "奈良県",
+   "city": "",
+   "sourceRoad": "国道309号",
+   "matchedName": "国道309号",
+   "from": "国道169号",
+   "to": "上北山村・天川村境",
+   "target": "異常気象時等通行規制区分 6（雨量規制＋冬期通行不可）",
+   "targetLabel": "二輪すべて",
+   "confidence": "センサス",
+   "reason": "道路交通センサス（令和3年度）で「雨量規制＋冬期通行不可」の区間（1区間・区間延長 10.7km） / 期間はセンサスに無い。道路管理者の発表で日付を入れてから登録すること / 閉まるのは区間の一部のことがある。始点・終点をゲートの位置に詰めること",
+   "chainPolyline": "adroEkgb}XaMaBkKwI{E?oAdBgCxMiA\\{Dg@k@j@qBdV}AnDwQtMiJxMsBRyKpHnAhEXlDm@`CjA~J]bE{BzBnCfB`@jD`BfAhDjQ`BvCJlFlA|Ea@fFf@dDo@hB`BhFOfEd@Il@sGa@uCdAhBbCn@{AxBbBfDlKfBQp@yFpB_BxBr@rDc@~AlB`HxEfAoAxAvD|Ki@~A~@bCHdIzApF{@@iEiERoCaAuBsDl@Yz@eHdErCoMaMItA{FyCmBm@eBeHfAnA}Ji@iAi@pFmAdBGrDtCfArBcArBrBkDjFrFpFqKnDCjBx@rAyCrE`FfC{AtCf@dEzDcAzFERbG}A~DXtApENtFuElBdCcAtQgBlAGtAhH~EbAnErAoCnAo@fEbIaGp_@",
+   "polyline": "adroEkgb}XaMaBkKwI{E?oAdBgCxMiA\\{Dg@k@j@qBdV}AnDwQtMiJxMsBRyKpHnAhEXlDm@`CjA~J]bE{BzBnCfB`@jD`BfAhDjQ`BvCJlFlA|Ea@fFf@dDo@hB`BhFOfEd@Il@sGa@uCdAhBbCn@{AxBbBfDlKfBQp@yFpB_BxBr@rDc@~AlB`HxEfAoAxAvD|Ki@~A~@bCHdIzApF{@@iEiERoCaAuBsDl@Yz@eHdErCoMaMItA{FyCmBm@eBeHfAnA}Ji@iAi@pFmAdBGrDtCfArBcArBrBkDjFrFpFqKnDCjBx@rAyCrE`FfC{AtCf@dEzDcAzFERbG}A~DXtApENtFuElBdCcAtQgBlAGtAhH~EbAnErAoCnAo@fEbIaGp_@",
+   "lengthMeters": 12779,
+   "geocode": null,
+   "kind": "winterClosure",
+   "minCc": null,
+   "maxCc": null,
+   "activePeriod": null,
+   "activeMonths": null,
+   "activeDays": null,
+   "includesHoliday": false,
+   "activeHours": null,
+   "fragmentCount": 1,
+   "censusSections": [
+    "29303090010"
+   ],
+   "alreadyRegistered": false,
+   "registeredRatio": 0,
+   "registeredName": null,
+   "osmSeasonName": null
+  }
+ ],
+ "unmatched": []
+}

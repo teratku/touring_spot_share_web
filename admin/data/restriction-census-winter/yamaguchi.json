@@ -1,0 +1,46 @@
+{
+ "prefecture": "山口県",
+ "romaji": "yamaguchi",
+ "builtAt": "2026-12-07T14:08:40.392Z",
+ "count": 1,
+ "source": "census",
+ "sourceUrl": "https://www.mlit.go.jp/road/census/r3/",
+ "attribution": "出典：令和3年度全国道路・街路交通情勢調査（国土交通省）を加工して作成",
+ "osm": "japan.osm.pbf",
+ "candidates": [
+  {
+   "id": "censusw-yamaguchi-35400250130",
+   "prefecture": "山口県",
+   "city": "",
+   "sourceRoad": "宇部防府線",
+   "matchedName": "宇部防府線",
+   "from": "山口秋穂線",
+   "to": "秋穂港線",
+   "target": "異常気象時等通行規制区分 8（その他の規制＋冬期通行不可）",
+   "targetLabel": "二輪すべて",
+   "confidence": "センサス",
+   "reason": "道路交通センサス（令和3年度）で「その他の規制＋冬期通行不可」の区間（1区間・区間延長 1.4km） / 期間はセンサスに無い。道路管理者の発表で日付を入れてから登録すること / 閉まるのは区間の一部のことがある。始点・終点をゲートの位置に詰めること",
+   "chainPolyline": "{prnEeseaXUlJfFCkKvb@uCh_@",
+   "polyline": "{prnEeseaXUlJfFCkKvb@uCh_@",
+   "lengthMeters": 1365,
+   "geocode": null,
+   "kind": "winterClosure",
+   "minCc": null,
+   "maxCc": null,
+   "activePeriod": null,
+   "activeMonths": null,
+   "activeDays": null,
+   "includesHoliday": false,
+   "activeHours": null,
+   "fragmentCount": 1,
+   "censusSections": [
+    "35400250130"
+   ],
+   "alreadyRegistered": false,
+   "registeredRatio": 0,
+   "registeredName": null,
+   "osmSeasonName": null
+  }
+ ],
+ "unmatched": []
+}

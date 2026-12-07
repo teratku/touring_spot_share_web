@@ -29,6 +29,8 @@ const { extract, score } = require("./lib/funSegments");
 const { simplify, encode, decode: decodePolyline } = require("./lib/polyline");
 const { applyOverrides, deliveredTop } = require("./lib/roadOverrides");
 const { loadTollIndex, applyToll } = require("./lib/roadToll");
+const { narrowWayIds, buildNarrowIndex, applyNarrow } = require("./lib/roadNarrow");
+const censusTraffic = require("./lib/censusTraffic");
 const { blockedSegments } = require("./lib/restrictionOverlap");
 const { loadSurfaces, measureUnpaved, key: surfaceKey } = require("./lib/roadSurface");
 const {
@@ -81,6 +83,8 @@ function contentHash(segments) {
       // ⚠️ **有料の道だけ足す。** 全部の区間に足すと、有料の道が無い県まで指紋が変わり、
       //    配信し直すまでアプリが「新しい版」を落とし直し続ける（`road_recommend/<県>` の contentHash）
       .concat(s.toll ? [`toll:${s.toll}:${s.tollKm ?? ""}`] : [])
+      // ⚠️ 狭い区間（`lib/roadNarrow.js`）も**ある道だけ**足す（有料と同じ理由）
+      .concat(s.narrowKm ? [`narrow:${s.narrowKm}`] : [])
       .join("\u0001")
   ).join("\u0002");
   return crypto.createHash("sha1").update(payload).digest("hex").slice(0, 12);
@@ -379,6 +383,12 @@ async function build() {
     console.log("⚠️ 有料の道のデータ（data/toll-ways.json）がありません。有料の判定をしません。"
       + "作り方は buildTollWays.js の先頭に書いてあります");
   }
+  // ⚠️ **狭い区間**（車道 5.5m 未満の国道・主要地方道。道路交通センサス・`lib/roadNarrow.js`）。
+  //    材料が無ければ付かないだけ（黙らない: 付かないまま配信すると、アプリの「狭い区間」の札が出ない）
+  const narrowIds = narrowWayIds(censusTraffic.load());
+  console.log(narrowIds.size
+    ? `狭い区間の道 ${narrowIds.size.toLocaleString()}本を読みました（道路交通センサス）`
+    : "⚠️ data/census-ways.json に狭い区間の道がありません。狭い区間の札は付きません（buildCensusTraffic.py で作れます）");
 
   // 県ごとに断片を集める。全国を一度に持つとメモリが厳しいので、
   // 対象県が指定されていればそれ以外は捨てる
@@ -489,6 +499,8 @@ async function build() {
     // ⚠️ **有料かどうかは調整を当てたあとの線で測る。** 手で形を直した道・手で足した道も同じ物差しで
     //    （利用者の要望 2026-10-11: 道ごとに有料かどうかを記載。`lib/roadToll.js`）
     adjusted.segments = applyToll(adjusted.segments, tollIndex);
+    // 狭い区間も調整を当てたあとの線で測る（設計書 app repo docs/census-narrow-winter-plan.md 4.2）
+    adjusted.segments = applyNarrow(adjusted.segments, buildNarrowIndex(fragments, narrowIds), decodePolyline);
     if (adjusted.unmatched.length) {
       console.log(`  ⚠️ ${pref}: 当たらなかった調整が ${adjusted.unmatched.length}件` +
                   `（${adjusted.unmatched.slice(0, 3).join(" / ")}${adjusted.unmatched.length > 3 ? " …" : ""}）`);

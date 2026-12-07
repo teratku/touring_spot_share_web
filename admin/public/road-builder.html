@@ -3346,6 +3346,9 @@ async function rLoadPrefecture(romaji) {
     || "";
   R.sourceUrl = cand.sourceUrl || null;
   R.sourceFetchedAt = cand.sourceFetchedAt || null;
+  // 道路交通センサスの冬期通行不可で、道筋が当たらず候補にできなかった区間（名前だけ。手で足す）
+  R.censusUnmatched = cand.censusWinterUnmatched || [];
+  R.censusAttribution = cand.censusAttribution || null;
   R.saved = new Map((saved.restrictions || []).map((r) => [r.id, r]));
   // ⚠️ **保存済みで候補に無いものを一覧へ戻すこと。** 一覧は二普協の候補ファイルから
   //    作っているので、手で足した規制（候補が無い）は再読み込みで消えて見える。
@@ -3428,11 +3431,21 @@ async function rEnsureAllRoads() {
 function rRenderSourceBar() {
   const bar = $("rSourceBar");
   const info = $("rSourceInfo");
-  if (!R.sourceUrl) { bar.style.display = "none"; return; }
+  // ⚠️ センサスの冬期通行不可で道筋が当たらなかった区間は、地図に出せないのでここに名前だけ出す（設計書 app repo
+  //    docs/census-narrow-winter-plan.md 3章）。二普協の元データが無い県でも出す
+  const unmatched = (R.censusUnmatched || []).map((u) =>
+    `${escapeHtml(u.road)} ${escapeHtml(u.from || "?")}→${escapeHtml(u.to || "?")} ${(u.meters / 1000).toFixed(1)}km`);
+  const censusLine = unmatched.length
+    ? `<br>📊 センサスの冬期通行不可で道筋が当たらなかった区間（手で足すか確かめる）: ${unmatched.join("、")}`
+      + (R.censusAttribution ? `<br><span class="muted">${escapeHtml(R.censusAttribution)}</span>` : "")
+    : "";
+  if (!R.sourceUrl && !censusLine) { bar.style.display = "none"; return; }
   bar.style.display = "flex";
   const fetched = R.sourceFetchedAt ? new Date(R.sourceFetchedAt).toISOString().slice(0, 10) : "不明";
-  info.innerHTML = `元データ: <a href="${R.sourceUrl}" target="_blank" rel="noopener">二普協のページを開く ↗</a>` +
-                   `　（取得日 ${fetched}。現地名・実際の距離は必ずここか都道府県警のページで裏取りすること）`;
+  info.innerHTML = (R.sourceUrl
+    ? `元データ: <a href="${R.sourceUrl}" target="_blank" rel="noopener">二普協のページを開く ↗</a>` +
+      `　（取得日 ${fetched}。現地名・実際の距離は必ずここか都道府県警のページで裏取りすること）`
+    : "") + censusLine;
 }
 
 function rRender() {
@@ -3455,7 +3468,9 @@ function rRender() {
     div.innerHTML =
       // 🗺️ は OSM から拾ったもの。区間が道なりに繋がっていて確かめやすい代わりに、
       // 規制の範囲が現地と合っているとは限らない（切れ目は OSM の都合で決まっている）
+      // 📊 は道路交通センサスの冬期通行不可（区間全体に付く。ゲートの位置に詰めて、日付を入れてから登録する）
       `<span class="mark">${done ? "✅" : c.manual ? "✚" : c.confidence === "OSM" ? "🗺️"
+                                       : c.confidence === "センサス" ? "📊"
                                        : c.polyline ? "◻︎" : "✋"}</span>` +
       `<span class="name">${escapeHtml(rNameOf(c) || "(名前なし)")}</span>` +
       // ⚠️ 排気量と時間の**両方**を出す。片方だけだと、原付だけの規制と終日の規制が

@@ -1,0 +1,93 @@
+{
+ "prefecture": "栃木県",
+ "romaji": "tochigi",
+ "builtAt": "2026-12-07T14:08:38.018Z",
+ "count": 1,
+ "source": "census",
+ "sourceUrl": "https://www.mlit.go.jp/road/census/r3/",
+ "attribution": "出典：令和3年度全国道路・街路交通情勢調査（国土交通省）を加工して作成",
+ "osm": "japan.osm.pbf",
+ "candidates": [
+  {
+   "id": "censusw-tochigi-09301200080",
+   "prefecture": "栃木県",
+   "city": "",
+   "sourceRoad": "国道120号",
+   "matchedName": "国道120号",
+   "from": "国道120号",
+   "to": "農林水産施設",
+   "target": "異常気象時等通行規制区分 8（その他の規制＋冬期通行不可）",
+   "targetLabel": "二輪すべて",
+   "confidence": "センサス",
+   "reason": "道路交通センサス（令和3年度）で「その他の規制＋冬期通行不可」の区間（2区間・区間延長 10.6km） / 期間はセンサスに無い。道路管理者の発表で日付を入れてから登録すること / 閉まるのは区間の一部のことがある。始点・終点をゲートの位置に詰めること / 区間の端の一部は距離で置いた。始点・終点を地図で確かめること",
+   "chainPolyline": "osf_FwylrYKdJeAjG?dIyHv^vAxNBnNgC~XuFhK}EfVgNpW}JhNgGfY}BrAqOjBeD|C_@dG`CnUt@dB|CnBLbA}JxOiGtBcHv@uAzAB|EvBzGlCrCIlAiA?gAoD{A_BaEGGoEk@gAiDo@oBhB}@@{CgLsIuBqO@sGqAuW~Hy^fAsJ~Akm@ja@mS~OmNfXkEhPkPbQmBjDcGfS{Im@_QpJsC^wDxCyGmEaKjCsUdA}A|CyAdKbGpON`C}AxHuD^iCzBdB`NiDzCfAjFGbB}B~CeDjMcAzJXrGcCrXx@dBfCRRr@sB|AuCK_@wKm@q@H|GwCrH@rBr@jAtGaAp@vAoDA{DjJuCkBeFNaQ`L",
+   "polyline": "osf_FwylrYKdJeAjG?dIyHv^vAxNBnNgC~XuFhK}EfVgNpW}JhNgGfY}BrAqOjBeD|C_@dG`CnUt@dB|CnBLbA}JxOiGtBcHv@uAzAB|EvBzGlCrCIlAiA?gAoD{A_BaEGGoEk@gAiDo@oBhB}@@{CgLsIuBqO@sGqAuW~Hy^fAsJ~Akm@ja@mS~OmNfXkEhPkPbQmBjDcGfS{Im@_QpJsC^wDxCyGmEaKjCsUdA}A|CyAdKbGpON`C}AxHuD^iCzBdB`NiDzCfAjFGbB}B~CeDjMcAzJXrGcCrXx@dBfCRRr@sB|AuCK_@wKm@q@H|GwCrH@rBr@jAtGaAp@vAoDA{DjJuCkBeFNaQ`L",
+   "lengthMeters": 17588,
+   "geocode": null,
+   "kind": "winterClosure",
+   "minCc": null,
+   "maxCc": null,
+   "activePeriod": null,
+   "activeMonths": null,
+   "activeDays": null,
+   "includesHoliday": false,
+   "activeHours": null,
+   "fragmentCount": 2,
+   "censusSections": [
+    "09301200080",
+    "09301200085"
+   ],
+   "alreadyRegistered": false,
+   "registeredRatio": 0,
+   "registeredName": null,
+   "osmSeasonName": null
+  }
+ ],
+ "unmatched": [
+  {
+   "id": "09301200090",
+   "road": "国道120号",
+   "from": "農林水産施設",
+   "to": "国道120号",
+   "meters": 7000,
+   "label": "その他の規制＋冬期通行不可",
+   "status": "距離で置いた区切りを含む"
+  },
+  {
+   "id": "09304000134",
+   "road": "国道400号",
+   "from": "国道400号",
+   "to": "国道400号",
+   "meters": 1400,
+   "label": "雨量規制＋冬期通行不可",
+   "status": "目印の間の距離が合わない"
+  },
+  {
+   "id": "09400170010",
+   "road": "那須高原線",
+   "from": "",
+   "to": "那須高原線",
+   "meters": 2100,
+   "label": "その他の規制＋冬期通行不可",
+   "status": "目印の間に入らない"
+  },
+  {
+   "id": "09400280010",
+   "road": "大子那須線",
+   "from": "大子那須線",
+   "to": "南方須佐木線",
+   "meters": 2600,
+   "label": "雪の規制＋冬期通行不可",
+   "status": "目印の間に入らない"
+  },
+  {
+   "id": "09400280020",
+   "road": "大子那須線",
+   "from": "南方須佐木線",
+   "to": "",
+   "meters": 2600,
+   "label": "雪の規制＋冬期通行不可",
+   "status": "目印の間に入らない"
+  }
+ ]
+}

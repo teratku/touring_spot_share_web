@@ -82,6 +82,7 @@ function mergeRuns(parts, stopAfter, runs) {
   const steps = [];
   const kindSpans = [];
   const jamSpans = [];
+  const narrowSpans = [];
   const tollCompact = [];
   const wastefulLoopSpans = [];
   let classSpans = [];
@@ -121,6 +122,8 @@ function mergeRuns(parts, stopAfter, runs) {
     kindSpans.push(...(part.kindSpans || []).map((sp) => shift(sp, offset)));
     // 混みやすい区間（平日の朝夕・`lib/censusTraffic.js`）も番号をずらしてつなぐ
     jamSpans.push(...(part.jamSpans || []).map((sp) => shift(sp, offset)));
+    // 細い区間（車道 5.5m 未満・設計書 app repo docs/census-narrow-winter-plan.md 4.1）も同じく
+    narrowSpans.push(...(part.narrowSpans || []).map((sp) => shift(sp, offset)));
     // 高速料金の辺も番号をずらして連ねる（⚠️ まとまりの境に「切れ目」を入れない＝高速の上の切り替えでも1回の走行）
     tollCompact.push(...tollFee.shiftCompact(part.tollCompact || [], offset));
     wastefulLoopSpans.push(...(part.wastefulLoopSpans || []).map((sp) => shift(sp, offset)));
@@ -201,6 +204,8 @@ function mergeRuns(parts, stopAfter, runs) {
     kindSpans,
     jamSpans,
     jamSummary: censusTraffic.jamSummary(jamSpans),
+    narrowSpans,
+    narrowSummary: censusTraffic.narrowSummary(narrowSpans),
     tollFee: tollFee.feeOf(tollCompact),
     tollCompact,
     kindMeters,

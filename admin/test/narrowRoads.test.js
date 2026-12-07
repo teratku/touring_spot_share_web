@@ -98,3 +98,25 @@ test("採らなかった回でも、1割の遅れまでなら次の回へ進む"
   assert.ok(!worthAnotherRound(元, { meters: 95000 * 1.12, seconds: 7255 }));
   assert.ok(!worthAnotherRound(元, { meters: 95000, seconds: 7255 * 1.12 }));
 });
+
+// ---- センサスの細い区間（設計書 app repo docs/census-narrow-winter-plan.md 4.4）----
+
+test("センサスの細い区間の道（車道 5.5m 未満）は、名前のある国道でも細い道に数える", () => {
+  const { valuesOf } = require("../lib/censusTraffic");
+  const census = new Map([["152", valuesOf([-1, -1, -1, 35])], ["4", valuesOf([150, 120, 250])]]);
+  const 国道 = (i, way_id) => ({ ...辺(i, "trunk", ["国道152号"]), way_id });
+  assert.ok(isNarrowEdge(国道(0, 152), NARROW, census), "細い区間の国道を細い道にしていない");
+  assert.ok(!isNarrowEdge(国道(0, 4), NARROW, census), "混みやすいだけの国道を細い道にした");
+  assert.ok(!isNarrowEdge(国道(0, 152)), "センサスを渡していないのに細い道にした");
+  assert.ok(!isNarrowEdge({ ...国道(0, 152), use: "ramp" }, NARROW, census), "ランプを細い道にした");
+  const runs = narrowRunsOf([国道(0, 152), 国道(1, 152), 国道(2, 4), 辺(3, "tertiary")], undefined, census);
+  assert.deepStrictEqual(runs, [{ begin: 0, end: 4, meters: 300 }], "途切れ100mをはさんで名前のない県道とつながる");
+});
+
+test("経路づくりで、細い道の段に道 ID を頼み、センサスの数字を渡している", () => {
+  const fs = require("fs");
+  const path = require("path");
+  const src = fs.readFileSync(path.join(__dirname, "..", "lib", "valhallaRoute.js"), "utf8");
+  assert.ok(src.includes('...(withJam ? [] : ["edge.way_id"])'), "細い道の段で道 ID を頼んでいない");
+  assert.ok(src.includes("undefined, censusTraffic.load())"), "細い道の段にセンサスを渡していない");
+});

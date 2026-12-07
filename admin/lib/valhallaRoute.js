@@ -928,9 +928,12 @@ async function roadClassAndForks(encodedShape, costing, baseUrl, { withForks, wi
                                         "node.intersecting_edge.driveability",
                                         "node.intersecting_edge.road_class",
                                         "node.intersecting_edge.use"] : []),
-                       // ⚠️ 細い道の見分けに名前と用途が要る（`lib/narrowRoads.js`）
-                       ...(withNarrow ? ["edge.names", ...(withForks ? [] : ["edge.use"])] : []),
+                       // ⚠️ 細い道の見分けに名前と用途が要る（`lib/narrowRoads.js`）。
+                       //    センサスの細い区間の道（車道 5.5m 未満）は OSM の道 ID で引く（設計書 app repo docs/census-narrow-winter-plan.md 4.4）
+                       ...(withNarrow ? ["edge.names", ...(withForks ? [] : ["edge.use"]),
+                                         ...(withJam ? [] : ["edge.way_id"])] : []),
                        // ⚠️ 混みやすい区間（`lib/censusTraffic.js`・設計書 1.3 段階A）は OSM の道 ID で引く。速さは「余計にかかる時間」用
+                       //    細い区間（同じ材料の4つ目・設計書 app repo docs/census-narrow-winter-plan.md 4.1）も同じ道 ID で
                        ...(withJam ? ["edge.way_id", "edge.speed"] : [])],
           action: "include",
         },
@@ -993,13 +996,21 @@ async function roadClassAndForks(encodedShape, costing, baseUrl, { withForks, wi
       : [];
     const narrow = withNarrow
       ? narrowRoads.narrowRunsOf(json.edges.map((e) => ({ ...e, begin_shape_index: at(e.begin_shape_index),
-                                                           end_shape_index: at(e.end_shape_index) })))
+                                                           end_shape_index: at(e.end_shape_index) })),
+                                 undefined, censusTraffic.load())
       : [];
     // ⚠️ **混みやすい区間は数字が読めたときだけ**（`census-ways.json` が無ければ空＝出さないだけ）
     const jams = withJam
       ? censusTraffic.jamRunsOf(json.edges.map((e) => ({ ...e, begin_shape_index: at(e.begin_shape_index),
                                                           end_shape_index: at(e.end_shape_index) })),
                                 censusTraffic.load())
+      : [];
+    // ⚠️ **細い区間**（車道 5.5m 未満の国道・主要地方道・設計書 app repo docs/census-narrow-winter-plan.md 4.1）も同じ辺から。
+    //    目印だけで避けない（避けるのは 125cc の細い道の段 `narrowRoads.js`）
+    const censusNarrow = withJam
+      ? censusTraffic.narrowRunsOf(json.edges.map((e) => ({ ...e, begin_shape_index: at(e.begin_shape_index),
+                                                             end_shape_index: at(e.end_shape_index) })),
+                                   censusTraffic.load())
       : [];
     // ⚠️ 高速料金の目安（`lib/tollFee.js`）も同じ辺から（OSM の道 ID は混みやすい区間と同じく `withJam` で取っている）
     //    ⚠️ 一般有料道路の入口・出口（IC の組の料金）は辺の端の座標で決める（`toll-local.json`）。
@@ -1011,7 +1022,7 @@ async function roadClassAndForks(encodedShape, costing, baseUrl, { withForks, wi
                                                        begin_point: matched ? matched[e.begin_shape_index] : null,
                                                        end_point: matched ? matched[e.end_shape_index] : null })))
       : [];
-    return { spans, forks, narrow, jams, tolls };
+    return { spans, forks, narrow, jams, censusNarrow, tolls };
   } catch (e) {
     return null;     // 色が付かないだけ。経路は返す
   }
@@ -1827,6 +1838,8 @@ async function buildResult(trip, opts, costing, variantOptions, 診断) {
   const passedForks = [];
   // ⚠️ 混みやすい区間（平日の朝夕・`lib/censusTraffic.js`）も同じ1回で取る。番号は下で全体の番号へ直す
   const legJams = [];
+  // ⚠️ 細い区間（車道 5.5m 未満・設計書 app repo docs/census-narrow-winter-plan.md 4.1）も同じ1回で。番号の直し方も同じ
+  const legNarrows = [];
   // ⚠️ 高速料金の目安の辺（`lib/tollFee.js`）も同じ1回で取る。区間ごとに控えて、下で全体の番号へ直して連ねる
   const legTolls = [];
   let classSpans = opts.withRoadClass === false ? null
@@ -1836,24 +1849,30 @@ async function buildResult(trip, opts, costing, variantOptions, 診断) {
       // ⚠️ 側道の番号も区間の番号 → 全体の番号へ直す（`spansOverLegs` が begin/end を直すので、それに乗せる）
       for (const f of r.forks) passedForks.push({ legShape: sh, at: f.at, side: f.side, kind: f.kind });
       for (const j of r.jams || []) legJams.push({ legShape: sh, ...j });
+      for (const n of r.censusNarrow || []) legNarrows.push({ legShape: sh, ...n });
       legTolls.push({ legShape: sh, list: r.tolls || [] });
       return r.spans;
     });
   // 区間の番号 → 全体の番号（`spansOverLegs` と同じ直し方。溢れたら末尾）
-  const jamSpans = [];
-  for (let i = 0; i < (trip.legs || []).length; i++) {
-    const at = legMaps[i] || [];
-    const last = at.length ? at[at.length - 1] : 0;
-    const map = (n) => (at[n] !== undefined ? at[n] : last);
-    for (const j of legJams.filter((x) => x.legShape === trip.legs[i].shape)) {
-      const { legShape, ...rest } = j;
-      // ⚠️ 線の範囲に収める（trace は最後の辺に「点の数」を返すことがある・`classSpans` と同じ）
-      const lastIndex = points.length - 1;
-      const begin = Math.max(0, Math.min(map(j.begin), lastIndex));
-      const end = Math.max(0, Math.min(map(j.end), lastIndex));
-      if (end > begin) jamSpans.push({ ...rest, begin, end });
+  const toRouteSpans = (legList) => {
+    const out = [];
+    for (let i = 0; i < (trip.legs || []).length; i++) {
+      const at = legMaps[i] || [];
+      const last = at.length ? at[at.length - 1] : 0;
+      const map = (n) => (at[n] !== undefined ? at[n] : last);
+      for (const j of legList.filter((x) => x.legShape === trip.legs[i].shape)) {
+        const { legShape, ...rest } = j;
+        // ⚠️ 線の範囲に収める（trace は最後の辺に「点の数」を返すことがある・`classSpans` と同じ）
+        const lastIndex = points.length - 1;
+        const begin = Math.max(0, Math.min(map(j.begin), lastIndex));
+        const end = Math.max(0, Math.min(map(j.end), lastIndex));
+        if (end > begin) out.push({ ...rest, begin, end });
+      }
     }
-  }
+    return out;
+  };
+  const jamSpans = toRouteSpans(legJams);
+  const narrowSpans = toRouteSpans(legNarrows);
   // 高速料金の辺: 区間の番号 → 全体の番号。⚠️ 区間の境では「切れ目」を入れない（経由地が高速の上でも1回の走行）
   const tollCompact = [];
   for (let i = 0; i < (trip.legs || []).length; i++) {
@@ -2082,6 +2101,10 @@ async function buildResult(trip, opts, costing, variantOptions, 診断) {
     //  避けない（段階A）。取れなければ空
     jamSpans,
     jamSummary: censusTraffic.jamSummary(jamSpans),
+    //: **細い区間**（車道 5.5m 未満の国道・主要地方道・センサス・設計書 app repo docs/census-narrow-winter-plan.md 4.1）。
+    //  `begin`/`end` は `points` の番号。目印だけで避けない。取れなければ空
+    narrowSpans,
+    narrowSummary: censusTraffic.narrowSummary(narrowSpans),
     //: **高速料金の目安**（`lib/tollFee.js`・設計書 app repo `docs/toll-route-plan.md`）。有料を通らなければ null
     tollFee: tollFee.feeOf(tollCompact),
     //: 区間をつなぐとき（`segmentedRoute.js`）に料金を数え直すための辺の並び（アプリへは送らない）

@@ -4,7 +4,8 @@ const assert = require("node:assert");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { JAM, load, valuesOf, isJam, jamRunsOf, jamSummary } = require("../lib/censusTraffic");
+const { JAM, NARROW, load, valuesOf, isJam, jamRunsOf, jamSummary, isNarrow, narrowRunsOf, narrowSummary } =
+  require("../lib/censusTraffic");
 
 /**
  * ルート候補の「混みやすい区間」（平日の朝夕・道路交通センサス）を数える判断（Valhalla 不要）。
@@ -36,8 +37,10 @@ test("混みやすい道は、混雑度 1.25 以上かつ朝夕の旅行速度 2
 });
 
 test("数字の形は [混雑度×100, 朝夕×10, 昼間×10]（-1 は値なし）", () => {
-  assert.deepStrictEqual(valuesOf([125, 199, 300]), { konz: 1.25, peakKmh: 19.9, dayKmh: 30 });
-  assert.deepStrictEqual(valuesOf([-1, -1, -1]), { konz: null, peakKmh: null, dayKmh: null });
+  assert.deepStrictEqual(valuesOf([125, 199, 300]),
+                         { konz: 1.25, peakKmh: 19.9, dayKmh: 30, narrow: false, narrowWidth: null });
+  assert.deepStrictEqual(valuesOf([-1, -1, -1]),
+                         { konz: null, peakKmh: null, dayKmh: null, narrow: false, narrowWidth: null });
 });
 
 test("混む辺の塊を数え、短い途切れ（150m 以下）はつなぐ・長い途切れでは分ける", () => {
@@ -93,7 +96,7 @@ test("材料のファイルを読む。無ければ空（経路は止めない�
   const file = path.join(dir, "census-ways.json");
   fs.writeFileSync(file, JSON.stringify({ ways: { 123: [150, 120, 250], 456: "壊れた値" } }));
   const got = load(file);
-  assert.deepStrictEqual(got.get("123"), { konz: 1.5, peakKmh: 12, dayKmh: 25 });
+  assert.deepStrictEqual(got.get("123"), { konz: 1.5, peakKmh: 12, dayKmh: 25, narrow: false, narrowWidth: null });
   assert.ok(!got.has("456"));
   assert.strictEqual(load(path.join(dir, "無い.json")).size, 0);
 });
@@ -145,4 +148,61 @@ test("県の切り出しは境の関係を丸ごと入れる（海の上の境�
   const src = fs.readFileSync(path.join(__dirname, "..", "buildCensusTraffic.py"), "utf8");
   assert.ok(src.includes('"-S", "types=boundary", "-S", "tags=admin_level=4,admin_level=7",'),
             "県・市区町村の境を丸ごと入れていない（岩手で主要地方道が全部外れた）");
+});
+
+// ---- 細い区間（設計書 app repo docs/census-narrow-winter-plan.md 4.1）----
+
+test("細い区間の道は4つ目（車道幅員×10）がある道だけ。0 は幅が分からない細い道", () => {
+  assert.deepStrictEqual(valuesOf([-1, -1, -1, 40]),
+                         { konz: null, peakKmh: null, dayKmh: null, narrow: true, narrowWidth: 4 });
+  assert.deepStrictEqual(valuesOf([120, 300, 350, 0]),
+                         { konz: 1.2, peakKmh: 30, dayKmh: 35, narrow: true, narrowWidth: null });
+  assert.ok(isNarrow(valuesOf([-1, -1, -1, 35])));
+  assert.ok(!isNarrow(valuesOf([150, 120, 250])), "3つの道を細いとした");
+  assert.ok(!isNarrow(valuesOf([150, 120, 250, -1])), "-1 を細いとした");
+  assert.ok(!isNarrow(null));
+});
+
+test("細い辺の塊を数え、150m 以下の途切れはつなぎ、300m 未満の塊は出さない。幅は塊の中の最小", () => {
+  const narrowWays = new Map([
+    ["n4", valuesOf([-1, -1, -1, 40])],
+    ["n3", valuesOf([-1, -1, -1, 30])],
+    ["n0", valuesOf([-1, -1, -1, 0])],
+    ["w", valuesOf([100, 300, 400])],
+  ]);
+  const edges = [
+    辺(0, "w", 500),
+    辺(1, "n4", 400), 辺(2, "n3", 200),   // 細い 600m
+    辺(3, "w", 120),                        // 120m の途切れ → つなぐ
+    辺(4, "n4", 300),                       // 細い 300m
+    辺(5, "w", 400),                        // 400m の途切れ → 分ける
+    辺(6, "n0", 250),                       // 細い 250m（300m 未満 → 出さない）
+    辺(7, "w", 1000),
+    辺(8, "n0", 350),                       // 細い 350m（幅が分からない）
+  ];
+  const runs = narrowRunsOf(edges, narrowWays);
+  assert.deepStrictEqual(runs, [
+    { begin: 1, end: 5, meters: 1020, widthM: 3 },
+    { begin: 8, end: 9, meters: 350, widthM: null },
+  ]);
+  assert.deepStrictEqual(narrowSummary(runs), { meters: 1370 });
+  assert.deepStrictEqual(narrowSummary([]), { meters: 0 });
+  assert.strictEqual(NARROW.minRunMeters, 300);
+});
+
+test("途切れの後に細い道が続かなければ、途切れは塊に入れない", () => {
+  const narrowWays = new Map([["n", valuesOf([-1, -1, -1, 40])]]);
+  const runs = narrowRunsOf([辺(0, "n", 500), 辺(1, "w", 100), 辺(2, "w", 100)], narrowWays);
+  assert.deepStrictEqual(runs, [{ begin: 0, end: 1, meters: 500, widthM: 4 }]);
+});
+
+test("細い区間を経路の結果・区間のつなぎ・アプリへの応答に通している", () => {
+  const src = fs.readFileSync(path.join(__dirname, "..", "lib", "valhallaRoute.js"), "utf8");
+  assert.ok(src.includes("for (const n of r.censusNarrow || []) legNarrows.push({ legShape: sh, ...n });"), "区間ごとに控えていない");
+  assert.ok(src.includes("const narrowSpans = toRouteSpans(legNarrows);"), "全体の番号に直していない");
+  assert.ok(src.includes("narrowSpans,\n    narrowSummary: censusTraffic.narrowSummary(narrowSpans),"), "結果に入れていない");
+  const seg = fs.readFileSync(path.join(__dirname, "..", "lib", "segmentedRoute.js"), "utf8");
+  assert.ok(seg.includes("narrowSpans.push(...(part.narrowSpans || []).map((sp) => shift(sp, offset)));"), "区間をつなぐときに番号をずらしていない");
+  const api = fs.readFileSync(path.join(__dirname, "..", "..", "service", "lib", "buildRoute.js"), "utf8");
+  assert.ok(api.includes("narrowSpans: (route.narrowSpans || []).map((sp) => ({"), "アプリへ返していない");
 });

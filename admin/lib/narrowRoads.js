@@ -13,6 +13,11 @@
  *   それでも大きな国道を塞ぐと、近道になる名前のない道を拾う（実測・宇都宮→新座の候補2本目:
  *   出だしの名前のない道 8.5km）。重みで寄せられないので、大きな国道と同じく点で塞いで引き直す。
  *
+ * 【センサスの細い区間】（利用者の判断 2026-12-07「125cc の経路で避ける」・設計書 app repo
+ *   `docs/census-narrow-winter-plan.md` 4.4）: 車道 5.5m 未満の国道・主要地方道（道路交通センサスの「1車線道路」。
+ *   `admin/data/census-ways.json` の4つ目）も、格・名前に関係なく細い道に数える。名前のある国道でも
+ *   すれ違いの難しい酷道は、名前のない県道と同じく避けたい
+ *
  * ⚠️ **出発地・目的地のそばは塞がない。** 家の前の道は細くて当たり前（そこを塞ぐと引けない）。
  * ⚠️ **大きな国道へ戻る引き直しは採らない。** 塞いだ大きな国道の点は残したまま引くが、
  *    塞ぎきれていない所から乗り直すことがある（`acceptDetour` の `maxBigIncreaseMeters`）。
@@ -66,9 +71,17 @@ function metersBetween(a, b) {
   return 2 * R * Math.asin(Math.sqrt(h));
 }
 
-/** その辺（`/trace_attributes` の edge）が細い道か */
-function isNarrowEdge(e, cfg = NARROW) {
+/**
+ * その辺（`/trace_attributes` の edge）が細い道か。
+ * @param census センサスの道ごとの数字（`censusTraffic.load()`）。細い区間の道（車道 5.5m 未満）は格・名前に関係なく細い。
+ *               ⚠️ 辺に `way_id` が要る（`valhallaRoute.js` の `withNarrow` で頼む）
+ */
+function isNarrowEdge(e, cfg = NARROW, census = null) {
   if (!e || (e.use && e.use !== "road")) return false;
+  if (census && e.way_id != null) {
+    const v = census.get(String(e.way_id));
+    if (v && v.narrow === true) return true;
+  }
   if (cfg.narrowClasses.includes(e.road_class)) return true;
   const named = Array.isArray(e.names) && e.names.some((n) => typeof n === "string" && n.trim());
   return cfg.unnamedNarrowClasses.includes(e.road_class) && !named;
@@ -77,13 +90,15 @@ function isNarrowEdge(e, cfg = NARROW) {
 /**
  * 細い道の塊（`{ begin, end, meters }`。begin/end は線の点の番号）。
  * @param edges `/trace_attributes` の edges（begin/end_shape_index は経路の線の番号に直したもの）
+ * @param census センサスの道ごとの数字（`censusTraffic.load()`。`isNarrowEdge` を参照）。無ければ道の格と名前だけで決める
  */
-function narrowRunsOf(edges, cfg = NARROW) {
+function narrowRunsOf(edges, cfg = NARROW, census = null) {
+  cfg = cfg || NARROW;
   const runs = [];
   let gap = Infinity;   // 前の塊の終わりから、細くない道を走った距離
   for (const e of edges || []) {
     const m = Math.round((e.length || 0) * 1000);
-    if (isNarrowEdge(e, cfg)) {
+    if (isNarrowEdge(e, cfg, census)) {
       const last = runs[runs.length - 1];
       if (last && gap < cfg.joinGapMeters) {
         last.end = e.end_shape_index;

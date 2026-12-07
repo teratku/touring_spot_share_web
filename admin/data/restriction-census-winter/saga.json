@@ -1,0 +1,90 @@
+{
+ "prefecture": "佐賀県",
+ "romaji": "saga",
+ "builtAt": "2026-12-07T14:08:40.402Z",
+ "count": 2,
+ "source": "census",
+ "sourceUrl": "https://www.mlit.go.jp/road/census/r3/",
+ "attribution": "出典：令和3年度全国道路・街路交通情勢調査（国土交通省）を加工して作成",
+ "osm": "japan.osm.pbf",
+ "candidates": [
+  {
+   "id": "censusw-saga-41302030290",
+   "prefecture": "佐賀県",
+   "city": "",
+   "sourceRoad": "国道203号",
+   "matchedName": "国道203号",
+   "from": "唐津市・多久市境",
+   "to": "",
+   "target": "異常気象時等通行規制区分 8（その他の規制＋冬期通行不可）",
+   "targetLabel": "二輪すべて",
+   "confidence": "センサス",
+   "reason": "道路交通センサス（令和3年度）で「その他の規制＋冬期通行不可」の区間（2区間・区間延長 3.1km） / 期間はセンサスに無い。道路管理者の発表で日付を入れてから登録すること / 閉まるのは区間の一部のことがある。始点・終点をゲートの位置に詰めること / 区間の端の一部は距離で置いた。始点・終点を地図で確かめること",
+   "chainPolyline": "qehjEau}xWjEuFzBiFvJsh@zPka@{Pja@qHxb@}CjJkYb]}BjEwB~KN|N",
+   "polyline": "qehjEau}xWjEuFzBiFvJsh@zPka@{Pja@qHxb@}CjJkYb]}BjEwB~KN|N",
+   "lengthMeters": 4117,
+   "geocode": null,
+   "kind": "winterClosure",
+   "minCc": null,
+   "maxCc": null,
+   "activePeriod": null,
+   "activeMonths": null,
+   "activeDays": null,
+   "includesHoliday": false,
+   "activeHours": null,
+   "fragmentCount": 2,
+   "censusSections": [
+    "41302030290",
+    "41302030300"
+   ],
+   "alreadyRegistered": false,
+   "registeredRatio": 0,
+   "registeredName": null,
+   "osmSeasonName": null
+  },
+  {
+   "id": "censusw-saga-41302630010",
+   "prefecture": "佐賀県",
+   "city": "",
+   "sourceRoad": "国道263号",
+   "matchedName": "国道263号",
+   "from": "国道263号",
+   "to": "国道263号",
+   "target": "異常気象時等通行規制区分 8（その他の規制＋冬期通行不可）",
+   "targetLabel": "二輪すべて",
+   "confidence": "センサス",
+   "reason": "道路交通センサス（令和3年度）で「その他の規制＋冬期通行不可」の区間（1区間・区間延長 1.9km） / 期間はセンサスに無い。道路管理者の発表で日付を入れてから登録すること / 閉まるのは区間の一部のことがある。始点・終点をゲートの位置に詰めること",
+   "chainPolyline": "irhkEgbezWtb@j\\|U|VhQ`HrHjA",
+   "polyline": "irhkEgbezWtb@j\\|U|VhQ`HrHjA",
+   "lengthMeters": 1843,
+   "geocode": null,
+   "kind": "winterClosure",
+   "minCc": null,
+   "maxCc": null,
+   "activePeriod": null,
+   "activeMonths": null,
+   "activeDays": null,
+   "includesHoliday": false,
+   "activeHours": null,
+   "fragmentCount": 1,
+   "censusSections": [
+    "41302630010"
+   ],
+   "alreadyRegistered": false,
+   "registeredRatio": 0,
+   "registeredName": null,
+   "osmSeasonName": null
+  }
+ ],
+ "unmatched": [
+  {
+   "id": "41302030280",
+   "road": "国道203号",
+   "from": "",
+   "to": "唐津市・多久市境",
+   "meters": 500,
+   "label": "その他の規制＋冬期通行不可",
+   "status": "距離で置いた区切りを含む"
+  }
+ ]
+}

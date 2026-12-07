@@ -1,0 +1,84 @@
+{
+ "prefecture": "京都府",
+ "romaji": "kyoto",
+ "builtAt": "2026-12-07T14:08:40.356Z",
+ "count": 1,
+ "source": "census",
+ "sourceUrl": "https://www.mlit.go.jp/road/census/r3/",
+ "attribution": "出典：令和3年度全国道路・街路交通情勢調査（国土交通省）を加工して作成",
+ "osm": "japan.osm.pbf",
+ "candidates": [
+  {
+   "id": "censusw-kyoto-26400380190",
+   "prefecture": "京都府",
+   "city": "",
+   "sourceRoad": "京都広河原美山線",
+   "matchedName": "京都広河原美山線",
+   "from": "国道477号",
+   "to": "",
+   "target": "異常気象時等通行規制区分 6（雨量規制＋冬期通行不可）",
+   "targetLabel": "二輪すべて",
+   "confidence": "センサス",
+   "reason": "道路交通センサス（令和3年度）で「雨量規制＋冬期通行不可」の区間（2区間・区間延長 14.5km） / 期間はセンサスに無い。道路管理者の発表で日付を入れてから登録すること / 閉まるのは区間の一部のことがある。始点・終点をゲートの位置に詰めること / 区間の端の一部は距離で置いた。始点・終点を地図で確かめること",
+   "chainPolyline": "mq{uE_uu{X}E_@{@bAe@dDwBhAmBe@a@mGoBuBaPx@{AyBiAwEgAu@cHnCcEcAoDnAsCWqBsBWeCwFc@yD{HsBcB{E~CqDuCsNNoa@lM_LbC{HAi@xBvBvEhDxCnDfM`@dJgCfHeGvCiQhCwO~F_GZgEcGgA]mDjBeC|HgHC_CmAwANiBlGqDpBj@rF{DhIyDh@mCnHiCm@wBlAMzGiBtHeOzC_ClI]fH_AjBiG`CqG{DmEhD]bHeA`E}CnFsApHoFzHqBtI}CdB{AvFwBfDoCx@uDlGe@e@tDsG@uByAcBIwBeBoAeB@mAsDy@DdCjGDvDvArAo@`A_CDg@t@RlBqDhABz@~AzANnDy@r@mBEaCnBV|ByBbBZzAy@zA@nB}AG}BxA~@bDgD?gEjBB|AtD`C@rAqG~@iBaBg@VxAhMzD|Ab@xC`C|As@vEaA?~@}DiDG]qCiEnBy@m@m@cDiBbB_BFrBxHiB`CxCzEm@pBlCf@SrD`AxA]hCt@jA~AfKaC^eC}AgEi@uBkB{@j@dApDpBP~GtEnE^v@~AAjDnD`H_CjY|@nE?xLr@jFeAzIaE~O[nE}DzF[lC_F`KaDrAeCzEeD|BgAKqA_CoCaB",
+   "polyline": "mq{uE_uu{X}E_@{@bAe@dDwBhAmBe@a@mGoBuBaPx@{AyBiAwEgAu@cHnCcEcAoDnAsCWqBsBWeCwFc@yD{HsBcB{E~CqDuCsNNoa@lM_LbC{HAi@xBvBvEhDxCnDfM`@dJgCfHeGvCiQhCwO~F_GZgEcGgA]mDjBeC|HgHC_CmAwANiBlGqDpBj@rF{DhIyDh@mCnHiCm@wBlAMzGiBtHeOzC_ClI]fH_AjBiG`CqG{DmEhD]bHeA`E}CnFsApHoFzHqBtI}CdB{AvFwBfDoCx@uDlGe@e@tDsG@uByAcBIwBeBoAeB@mAsDy@DdCjGDvDvArAo@`A_CDg@t@RlBqDhABz@~AzANnDy@r@mBEaCnBV|ByBbBZzAy@zA@nB}AG}BxA~@bDgD?gEjBB|AtD`C@rAqG~@iBaBg@VxAhMzD|Ab@xC`C|As@vEaA?~@}DiDG]qCiEnBy@m@m@cDiBbB_BFrBxHiB`CxCzEm@pBlCf@SrD`AxA]hCt@jA~AfKaC^eC}AgEi@uBkB{@j@dApDpBP~GtEnE^v@~AAjDnD`H_CjY|@nE?xLr@jFeAzIaE~O[nE}DzF[lC_F`KaDrAeCzEeD|BgAKqA_CoCaB",
+   "lengthMeters": 18916,
+   "geocode": null,
+   "kind": "winterClosure",
+   "minCc": null,
+   "maxCc": null,
+   "activePeriod": null,
+   "activeMonths": null,
+   "activeDays": null,
+   "includesHoliday": false,
+   "activeHours": null,
+   "fragmentCount": 2,
+   "censusSections": [
+    "26400380190",
+    "26400380200"
+   ],
+   "alreadyRegistered": false,
+   "registeredRatio": 0,
+   "registeredName": null,
+   "osmSeasonName": null
+  }
+ ],
+ "unmatched": [
+  {
+   "id": "26400610070",
+   "road": "京都京北線",
+   "from": "京都市左京区・京都市北区境",
+   "to": "雲ケ畑下杉坂線",
+   "meters": 3800,
+   "label": "雨量規制＋冬期通行不可",
+   "status": "目印の間の距離が合わない"
+  },
+  {
+   "id": "26400610080",
+   "road": "京都京北線",
+   "from": "雲ケ畑下杉坂線",
+   "to": "京都市北区・京都市右京区境",
+   "meters": 6900,
+   "label": "雨量規制＋冬期通行不可",
+   "status": "目印の間に入らない"
+  },
+  {
+   "id": "26400610100",
+   "road": "京都京北線",
+   "from": "京都市北区・京都市右京区境",
+   "to": "",
+   "meters": 1400,
+   "label": "雨量規制＋冬期通行不可",
+   "status": "目印の間に入らない"
+  },
+  {
+   "id": "26400610120",
+   "road": "京都京北線",
+   "from": "",
+   "to": "国道477号",
+   "meters": 3300,
+   "label": "雨量規制＋冬期通行不可",
+   "status": "目印の間に入らない"
+  }
+ ]
+}
