@@ -24,7 +24,7 @@ OSM の読み仮名（name:ja-Hira・name:ja_kana）から、ナビの音声で�
 ⚠️ 地名は「市・町・村・区」を落とした形も入れる（「〜方面」は「川越市」でなく「川越」と言う。`buildTowardPlaces.py` の spoken）。
    落とすのは読みの終わりが対応するときだけ（市=し・町=まち/ちょう・村=むら/そん・区=く）
 """
-import json, math, re, sys, time, datetime
+import json, math, re, sys, time, datetime, unicodedata
 import osmium
 
 CELL = 0.5
@@ -57,10 +57,37 @@ def plausible(name, reading):
     """名前に見合う長さの読みか。OSM には略称の名前に正式名の読みが付いていることがある
     （「圏央道」に「しゅとけんちゅうおうれんらくじどうしゃどう」・2026-12-07）。1字あたり4音＋2を超えたら捨てる。
     括弧や区切りのある名前も捨てる（読みが名前の一部にしか付いていない）。
+    名前の数字を読んでいない読みも捨てる（`reads_digits`）。
     ⚠️ `lib/spokenReadings.js` の `plausible` と同じ"""
     if SEPARATORS.search(name):
         return False
-    return 0 < len(reading) <= 4 * len(name) + 2
+    return 0 < len(reading) <= 4 * len(name) + 2 and reads_digits(name, reading)
+
+
+# 数字の読み方。桁の読み（じゅう・ひゃく・せん）は 0 と 1 にも入れる。促音・連濁も入れる
+# ⚠️ `lib/spokenReadings.js` の `DIGIT_KANA` と同じ
+DIGIT_KANA = {
+    "0": ["れい", "ぜろ", "まる", "じゅう", "じゅっ", "じっ", "ひゃく", "びゃく", "ぴゃく", "せん", "ぜん", "とお"],
+    "1": ["いち", "いっ", "ひと", "じゅう", "じゅっ", "じっ", "ひゃく", "せん", "とお"],
+    "2": ["に", "ふた", "ふつ", "はた"],
+    "3": ["さん", "ざん", "み"],
+    "4": ["よん", "よっ", "よ", "し"],
+    "5": ["ご", "いつ"],
+    "6": ["ろく", "ろっ", "む"],
+    "7": ["なな", "しち", "なの"],
+    "8": ["はち", "はっ", "ぱち", "や", "よう"],
+    "9": ["きゅう", "く", "ここの"],
+}
+
+
+def reads_digits(name, reading):
+    """名前の数字（全角も）を、読みがどれも読んでいるか。読みに同じ数字がそのまま入っていてもよい。
+    OSM には番号の名前に別の名前の読みが付いていることがある（「環状4号」に「はらじゅくむつうらせん」・
+    「国道107号」に「くちないばいぱす」・全国で39件・2026-12-08）。漢数字は見ない（地名の読みが決まっていない）
+    ⚠️ `lib/spokenReadings.js` の `readsDigits` と同じ"""
+    digits = set(re.findall(r"[0-9]", unicodedata.normalize("NFKC", name)))
+    r = unicodedata.normalize("NFKC", reading or "")
+    return all(d in r or any(k in r for k in DIGIT_KANA[d]) for d in digits)
 
 
 def cell_of(lat, lon):

@@ -43,6 +43,27 @@ test("名前に見合わない長さの読みは使わない（圏央道に正�
   assert.ok(!plausible("京都縦貫自動車道;綾部宮津道路", "きょうとじゅうかんじどうしゃどう"));
 });
 
+test("名前の数字を読んでいない読みは使わない（環状4号に「はらじゅくむつうらせん」が付いていた）", () => {
+  // 本物の OSM にあった取り違え（2026-12-08・全国で39件）
+  assert.ok(!plausible("環状4号", "はらじゅくむつうらせん"));
+  assert.ok(!plausible("国道107号", "くちないばいぱす"));
+  assert.ok(!plausible("国道247号", "こくどうひゃくごじゅうごう"), "別の番号の読み");
+  assert.ok(!plausible("国道9号", "ふるいちばばし"));
+  // 数字を読んでいるもの（促音・連濁・全角・数字のまま）は使う
+  assert.ok(plausible("西新宿1丁目", "にししんじゅく1ちょうめ"));
+  assert.ok(plausible("4条東鷹栖通", "しじょうひがしたかすどおり"));
+  assert.ok(plausible("１６号道路", "じゅうろくごうどうろ"));
+  assert.ok(plausible("10線道路", "じゅっせんどうろ"));
+  assert.ok(plausible("国道300号", "こくどうさんびゃくごう"));
+  assert.ok(plausible("国道800号", "こくどうはっぴゃくごう"));
+  assert.ok(plausible("1線道路", "いっせんどうろ"));
+  // 漢数字は見ない（地名の読みが決まっていない）
+  assert.ok(plausible("九段下", "くだんした"));
+  assert.ok(plausible("八王子", "はちおうじ"));
+  // 場所で引くときも同じ
+  assert.strictEqual(readingAt({ cellDegrees: 0.5, names: { "環状4号": "はらじゅくむつうらせん" } }, "環状4号", 35.5, 139.5), null);
+});
+
 test("指示の名前の欄を全部見る・IC と JCT は前の部分でも引く・漢字の無い名前と英語は見ない", () => {
   const names = namesOfStep({
     roadName: "国道20号", intersectionName: "芝浦4丁目", towardPlaces: ["川越", "Kawagoe"],
