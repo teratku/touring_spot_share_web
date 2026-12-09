@@ -210,13 +210,72 @@ test("案には、アプリが行き先の並びを組み直す材料（入口�
   assert.strictEqual(last.legConditions.length, 6);
 });
 
-test("乗り降りの点のそば（1km 以内）の U ターンだけを拾う", () => {
+test("乗り降りの点のそば（2km 以内）の U ターンだけを拾う", () => {
   const points = [[139.0, 35.0], [139.005, 35.0], [139.05, 35.0]];
   const r = { points, steps: [{ maneuver: "uturnRight", beginIndex: 1 }, { maneuver: "turnLeft", beginIndex: 2 }] };
   // 点 1 から 0.1km の入口 → 拾う。4km 離れた出口 → 拾わない
   assert.deepStrictEqual(ts.uturnsNearStops(r, [[139.006, 35.0], [139.05, 35.0]]), [ts.localKey([35.0, 139.006])]);
   assert.deepStrictEqual(ts.uturnsNearStops({ points, steps: [{ maneuver: "turnLeft", beginIndex: 1 }] }, [[139.006, 35.0]]), []);
-  assert.strictEqual(ts.UTURN_NEAR_KM, 1.0);
+  // ⚠️ 2026-12-09 実機で報告（船子北谷）: 入口の点から 1.18km の U ターンを 1km では拾えなかった
+  const far = [[139.0, 35.0], [139.0, 35.0106], [139.0, 35.03]];
+  const r2 = { points: far, steps: [{ maneuver: "uturnLeft", beginIndex: 0 }] };
+  assert.deepStrictEqual(ts.uturnsNearStops(r2, [[139.0, 35.0106]]), [ts.localKey([35.0106, 139.0])], "1.18km 先の入口を拾わない");
+  assert.deepStrictEqual(ts.uturnsNearStops(r2, [[139.0, 35.03]]), [], "3.3km 先の入口まで拾う");
+  assert.strictEqual(ts.UTURN_NEAR_KM, 2.0);
+});
+
+test("乗り降りの点から離れていても、本命より U ターンが多い案は出さない（設計書 17.2）", async () => {
+  // 東へまっすぐの線（点 0〜20・点の間は約2.7km）。有料は点 2〜18。経由地は点 10。出口 六番（点 6）・入口 十二番（点 12）
+  // ⚠️ 点の間を広く取る（R そのものの乗り降り＝点 2・18 も乗り降りの点。2km 以内だと「そばの U ターン」になる）
+  const lonOf = (i) => Math.round((139 + i * 0.03) * 1e6) / 1e6;
+  const points = Array.from({ length: 21 }, (_, i) => [lonOf(i), 35.005]);
+  const cum = ts.cumKm(points);
+  const make = (mainUturns, planUturnAt) => {
+    const grid = new Map();
+    const put = (rec) => {
+      const k = `${Math.floor(rec.lat / 0.01)}:${Math.floor(rec.lon / 0.01)}`;
+      if (!grid.has(k)) grid.set(k, []);
+      grid.get(k).push(rec);
+    };
+    put({ kind: "exit", lat: 35.005, lon: lonOf(6), brg: 90, local: [35.006, lonOf(6)], name: "六番", smart: false });
+    put({ kind: "entry", lat: 35.005, lon: lonOf(12), brg: 90, local: [35.006, lonOf(12)], name: "十二番", smart: false });
+    const km = (a, b) => {
+      const r = Math.PI / 180, x = (b[1] - a[1]) * r * Math.cos(((a[0] + b[0]) / 2) * r), y = (b[0] - a[0]) * r;
+      return Math.sqrt(x * x + y * y) * 6371;
+    };
+    const R = {
+      points, durationSeconds: 1000, tollFee: { total: { etc: 440, cash: 440 }, unknown: [] },
+      steps: [{ beginIndex: 0, endIndex: 20, durationSeconds: (cum[20] / 90) * 3600 },
+              ...Array.from({ length: mainUturns }, () => ({ maneuver: "uturnRight", beginIndex: 15 }))],
+      tollCompact: [{ w: "x", km: cum[18] - cum[2], b: 2, e: 18 }],
+    };
+    let n = 0;
+    const deps = {
+      ramps: { grid }, feeData: {}, lambdas: [2000],
+      feeOf: (compact) => ({ total: { etc: Math.round(compact.reduce((s, x) => s + (x.km || 0), 0) * 30), cash: 0 }, unknown: [] }),
+      matrix: async (src, dst) => src.map((a) => dst.map((b) => ({ sec: (km(a, b) / 20) * 3600, km: km(a, b) }))),
+      route: async (from, to, o) => {
+        if (o.avoidTolls) {
+          return { points, steps: [{ beginIndex: 0, endIndex: 20, durationSeconds: (cum[20] / 20) * 3600 }], durationSeconds: (cum[20] / 20) * 3600 };
+        }
+        n += 1;
+        // U ターンは点 15。どの乗り降りの点（点 2・6・12・18）からも 8km 以上離れている
+        return {
+          points, durationSeconds: 1500, tollFee: { total: { etc: 270 + n, cash: 0 }, unknown: [] },
+          steps: planUturnAt === null ? [] : [{ maneuver: "uturnRight", beginIndex: planUturnAt }],
+        };
+      },
+    };
+    return { R, deps };
+  };
+  const run = async (mainUturns, planUturnAt) => {
+    const { R, deps } = make(mainUturns, planUturnAt);
+    return ts.suggest(points[0], points[20], { vias: [points[10]] }, R, deps);
+  };
+  assert.ok((await run(0, null)).length >= 1, "材料が悪い: U ターンが無くても案が出ない");
+  assert.strictEqual((await run(0, 15)).length, 0, "本命に無い U ターンをする案を出している");
+  // 本命も同じだけ U ターンするなら出す（案のせいではない）
+  assert.ok((await run(1, 15)).length >= 1, "本命と同じ U ターンで案を落としている");
 });
 
 test("乗り降りの点のそばで U ターンする案は出さず、その点を外して解き直す（実機で報告 2026-12-06・海老名IC）", async () => {

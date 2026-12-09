@@ -48,7 +48,11 @@ const UNKNOWN_YEN_PER_KM = 30;
 //: ⚠️ 実機で報告（2026-12-06）「若干ルートとしては変なルート」: 海老名IC（圏央道の南行き）の入口の点へ、
 //:    県道46号を南から来ると入口を通り過ぎて 400m 先の交差点で 8m の脇道に入って U ターンし、戻って乗っていた
 //:    （入口の点は道の交差点。その向きからはランプへ曲がれない）。そういう入口・出口は外して解き直す
-const UTURN_NEAR_KM = 1.0;
+//: ⚠️ 2026-12-09 に 1.0 → 2.0km。実機で報告「Uターン路が発生してしまっている」: 小金井→熱海の案（厚木西IC→高速）で、
+//:    国道129号を南へ来て船子北谷を右に曲がれず（車でも曲がらない）、130m 先で U ターンして戻り左折していた。
+//:    U ターンの所は厚木西IC の入口の点から 1.18km で、1km では拾えなかった。外して解き直すと伊勢原IC から乗る案
+//:    （同じ 800円・+4分・U ターンなし）になる
+const UTURN_NEAR_KM = 2.0;
 const UTURN_RETRIES = 2;
 
 let cached = null;
@@ -523,6 +527,9 @@ async function suggest(from, to, opts, main, deps = {}) {
     if (!r || r.error || !r.points) return null;
     const uturnAt = uturnsNearStops(r, nv.filter((_, i) => meta[i].kind !== "via"));
     if (uturnAt.length) return { uturnAt };
+    // ⚠️ **乗り降りの点から離れた所でも、本命より U ターンが多い案は出さない**（設計書 17.2「U ターンする案は出さない」。
+    //    別の道筋・行き方違いと同じ決まり＝`segmentedRoute.js`）。そばに無いので、どの点を外せばよいかは分からない
+    if (uturnCount(r) > uturnCount(main)) return { uturnAt: [] };
     // ⚠️ 引いてみたら高速多め（R）と同じだった（同じ料金で時間も3分以内）・有料を通らなかった案は出さない
     const yen = (x) => (x.tollFee ? x.tollFee.total.etc : 0);
     if (yen(r) === yen(main) && Math.abs(r.durationSeconds - main.durationSeconds) < 180) return { uturnAt: [] };
@@ -564,10 +571,13 @@ function uturnsNearStops(r, stops) {
   return [...keys];
 }
 
+/** 経路の U ターンの指示の数 */
+const uturnCount = (r) => (r && r.steps ? r.steps : []).filter((s) => String(s.maneuver || "").startsWith("uturn")).length;
+
 /** 答えの見分け（同じ乗り降りなら同じ） */
 const planKey = (legs) => legs.map((l) => `${l.entry.local.join(",")}>${l.exit.local.join(",")}`).join("|");
 
 module.exports = {
-  LAMBDAS, DIRECT_KM, UTURN_NEAR_KM, UTURN_RETRIES, loadRamps, localKey, uturnsNearStops, cumKm, cumSeconds, sliceCompact, eventsOnRoute, solve, solveLeg, matrix, planKey, yenOf,
+  LAMBDAS, DIRECT_KM, UTURN_NEAR_KM, UTURN_RETRIES, loadRamps, localKey, uturnsNearStops, uturnCount, cumKm, cumSeconds, sliceCompact, eventsOnRoute, solve, solveLeg, matrix, planKey, yenOf,
   viaIndices, suggest,
 };
