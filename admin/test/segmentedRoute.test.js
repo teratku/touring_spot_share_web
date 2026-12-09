@@ -681,3 +681,171 @@ test("実際の経路: 新座→長野原→渋川→赤城大沼（125cc以下�
     assert.strictEqual(alt.steps.filter((s) => s.isLegEnd).length, 3, "立ち寄り先で区間が分かれていない");
   }
 });
+
+// ── 切り替え地点で道が変わるときは、出発を曲がる指示として残す（実機の報告 2026-12-09）──────────────
+// 「走行は271号線だが、音声案内が63号線になっている」: いいとこ取りの「伊勢原IC→高速」で、入口の点（ランプと
+// 県道63号がつながる交差点）からの出発（小田原厚木道路）を手前の「下砂田を左方向です」（相模原大磯線／63）に足していた。
+// 道路名が 63 のまま 28km 続き、アプリは「63号線をあと11キロです」と言い、伊勢原IC の入口の案内も無かった
+
+/** 切り替え地点の材料: 南へ来て、右へ分かれる（線の形は伊勢原IC の入口に似せる） */
+function switchParts({ prevNames, headNames, headKind = "expressway", headToward = [], turnTo = [139.3302, 35.3843] }) {
+  const p1 = { lengthMeters: 160, durationSeconds: 20, points: [[139.3322, 35.3878], [139.3317, 35.3864]],
+    steps: [{ maneuver: "turnLeft", valhallaType: 15, instruction: "下砂田を左方向です。", roadName: prevNames.join("／"),
+              roadNames: prevNames, roadKind: "surface", distanceMeters: 160, durationSeconds: 20, beginIndex: 0, endIndex: 1,
+              passForks: [{ meters: 60, side: "left", kind: "sideRoad" }] },
+            { maneuver: "none", valhallaType: 4, instruction: "目的地に到着しました。", roadKind: "surface",
+              distanceMeters: 0, durationSeconds: 0, beginIndex: 1, endIndex: 1, isLegEnd: true }] };
+  const p2 = { lengthMeters: 26000, durationSeconds: 1390, points: [[139.3317, 35.3864], turnTo, [139.3290, 35.3800]],
+    steps: [{ maneuver: "straight", valhallaType: 1, instruction: "南西方向です。", roadName: headNames.join("／"),
+              roadNames: headNames, roadKind: headKind, towardNames: headToward, distanceMeters: 26000, durationSeconds: 1390,
+              beginIndex: 0, endIndex: 2, passForks: [{ meters: 9386, side: "left", kind: "sideRoad" }] },
+            { maneuver: "none", valhallaType: 4, instruction: "目的地に到着しました。", roadKind: "surface",
+              distanceMeters: 0, durationSeconds: 0, beginIndex: 2, endIndex: 2, isLegEnd: true }] };
+  return [p1, p2];
+}
+
+test("切り替え地点で道が変わるなら、出発を前の指示に足さずに残す（伊勢原IC・Valhalla に聞いた指示）", () => {
+  const parts = switchParts({ prevNames: ["相模原大磯線", "63"], headNames: ["E85", "271", "小田原厚木道路"], headToward: ["小田原"] });
+  const merged = seg.mergeRuns(parts, [false], undefined,
+    [{ at: { type: 18, instruction: "分岐を右方向です。その先小田原方面です。" }, prev: null }]);
+  assertWellFormed(merged);
+  const st = merged.steps;
+  assert.strictEqual(st.length, 3, "入口の指示が無い（出発を手前の指示に足した）");
+  assert.strictEqual(st[0].roadName, "相模原大磯線／63");
+  assert.strictEqual(st[0].distanceMeters, 160, "県道63号の指示に小田原厚木道路の距離を足した（「63号線をあと11キロです」と言う）");
+  assert.deepStrictEqual([st[1].valhallaType, st[1].maneuver, st[1].instruction, st[1].roadName],
+    [18, "rampRight", "分岐を右方向です。その先小田原方面です。", "E85／271／小田原厚木道路"]);
+  assert.deepStrictEqual(st[1].passForks, [{ meters: 9386, side: "left", kind: "sideRoad" }], "入口から先の分かれ道を落とした");
+  assert.ok(Array.isArray(st[1].signalsBefore), "手前の信号を数え直していない");
+});
+
+test("切り替え地点の指示: 一般道から入るのに Valhalla が「出口」と言ったら入口に読み替える", () => {
+  const prev = { roadKind: "surface", roadNames: ["環八通り", "311"] };
+  const head = { roadKind: "expressway", roadNames: ["E1", "東名高速道路"], towardNames: ["横浜", "静岡"] };
+  assert.deepStrictEqual(seg.switchFromProbe({ type: 20, instruction: "右方向、横浜/静岡方面E1出口です。" }, prev, head),
+    { type: 18, instruction: "分岐を右方向です。その先横浜/静岡方面です。" });
+  assert.strictEqual(seg.switchFromProbe({ type: 21, instruction: "" }, prev, head).type, 19);
+  // 高速から降りる本物の出口・一般道どうしの出口（宇都宮環状道路→国道119号。1回で引いても 21）はそのまま
+  assert.deepStrictEqual(seg.switchFromProbe({ type: 21, instruction: "厚木出口です。" }, { ...head }, prev),
+    { type: 21, instruction: "厚木出口です。" });
+  assert.deepStrictEqual(seg.switchFromProbe({ type: 21, instruction: "119出口です。" },
+    { roadKind: "surface", roadNames: ["119", "宇都宮環状道路"] }, { roadKind: "surface", roadNames: ["119"] }),
+    { type: 21, instruction: "119出口です。" });
+  // 同じ道を「直進」「道なり」と言われたら、言うことが無いので足す（今までどおり）
+  assert.strictEqual(seg.switchFromProbe({ type: 8, instruction: "直進です。" }, { roadNames: ["246"] }, { roadNames: ["246", "国道246号"] }), null);
+  assert.strictEqual(seg.switchFromProbe({ type: 22, instruction: "" }, { roadNames: ["246"] }, { roadNames: ["246"] }), null);
+  // 道が変わる「直進」は残す
+  assert.strictEqual(seg.switchFromProbe({ type: 8, instruction: "直進です。その先3です。" }, { roadNames: ["125"] }, { roadNames: ["3"] }).type, 8);
+});
+
+test("切り替え地点の指示: Valhalla に聞けなかったときは、道路名と線の形で決める", () => {
+  const S = seg.SWITCH_STRAIGHT_DEGREES;
+  const surface = (names) => ({ roadKind: "surface", roadNames: names });
+  const expressway = (names) => ({ roadKind: "expressway", roadNames: names });
+  // 下道から高速に入る: 名前が重なっても（国道1号→西湘バイパス）残す。右へ曲がれば 18・左なら 19・まっすぐなら 8
+  assert.strictEqual(seg.switchManeuver(surface(["1"]), expressway(["E84", "1", "西湘バイパス"]), S + 10), 18);
+  assert.strictEqual(seg.switchManeuver(surface(["63"]), expressway(["E85"]), -(S + 10)), 19);
+  assert.strictEqual(seg.switchManeuver(surface(["63"]), expressway(["E85"]), 5), 8);
+  assert.strictEqual(seg.switchManeuver(surface(["63"]), expressway(["E85"]), null), 8);
+  // 道路名が変わって曲がる: 曲がりの大きさで。まっすぐ名前が変わるだけなら足す（聞けていないのに「直進です」と言わない）
+  assert.strictEqual(seg.switchManeuver(surface(["125"]), surface(["3"]), 0), null);
+  assert.strictEqual(seg.switchManeuver(surface(["125"]), surface(["3"]), null), null);
+  assert.strictEqual(seg.switchManeuver(surface(["125"]), surface(["3"]), 45), 9);
+  assert.strictEqual(seg.switchManeuver(surface(["125"]), surface(["3"]), -90), 15);
+  assert.strictEqual(seg.switchManeuver(surface(["125"]), surface(["3"]), 170), 11);
+  // 同じ道が続く・名前の無い道へまっすぐ: 足す（今までどおり）
+  assert.strictEqual(seg.switchManeuver(surface(["246"]), surface(["246", "国道246号"]), 90), null);
+  assert.strictEqual(seg.switchManeuver(expressway(["E1"]), expressway(["E1"]), 0), null);
+  assert.strictEqual(seg.switchManeuver(surface(["125"]), surface([]), 5), null);
+  assert.strictEqual(seg.switchManeuver(surface(["125"]), surface([]), 90), 10, "名前の無い道へ曲がるのに言わない");
+
+  // つなぐとき: 聞けていなければ線の形で決める（材料の線は右へ約40°）
+  const parts = switchParts({ prevNames: ["相模原大磯線", "63"], headNames: ["E85", "271", "小田原厚木道路"], headToward: ["小田原"],
+    turnTo: [139.3313, 35.3862] });
+  const merged = seg.mergeRuns(parts, [false]);
+  assert.strictEqual(merged.steps.length, 3, "聞けなかったら出発を足してしまう");
+  assert.deepStrictEqual([merged.steps[1].valhallaType, merged.steps[1].instruction], [18, "分岐を右方向です。その先小田原方面です。"]);
+});
+
+test("同じ道が続く切り替え地点では、出発を足し、そのあいだの分かれ道も持ち越す", () => {
+  const parts = switchParts({ prevNames: ["246"], headNames: ["246", "国道246号"], headKind: "surface" });
+  const merged = seg.mergeRuns(parts, [false], undefined, [{ at: { type: 8, instruction: "直進です。" }, prev: null }]);
+  assertWellFormed(merged);
+  assert.strictEqual(merged.steps.length, 2, "同じ道の切り替え地点で「直進です」と言う");
+  assert.strictEqual(merged.steps[0].distanceMeters, 26160);
+  assert.deepStrictEqual(merged.steps[0].passForks,
+    [{ meters: 60, side: "left", kind: "sideRoad" }, { meters: 9546, side: "left", kind: "sideRoad" }],
+    "足した出発のあいだの分かれ道を落とした・ずらしていない");
+});
+
+test("実際の経路: 県道63号から伊勢原IC で小田原厚木道路へ入る切り替え地点に「分岐を右方向」が出る（Valhalla）", async (t) => {
+  if (await skipIfDown(t)) return;
+  // 実機の報告 2026-12-09（いいとこ取り「伊勢原IC→高速」）。入口の点は toll-ramps.json の伊勢原の local
+  const from = [139.33842, 35.40198], entry = [139.331668, 35.386296], to = [139.143706, 35.160053];
+  const r = await seg.routeWithValhallaSegmented(from, to, {
+    displacement: "large", avoidFerries: true, vias: [entry], legConditions: [SURFACE, OPEN] });
+  assertWellFormed(r);
+  const i = r.steps.findIndex((s) => /小田原厚木道路/.test(s.roadName || ""));
+  assert.ok(i > 0, "小田原厚木道路の指示が無い");
+  assert.deepStrictEqual([r.steps[i].valhallaType, r.steps[i].maneuver], [18, "rampRight"],
+    `伊勢原IC の入口が「分岐を右方向」になっていない: ${r.steps[i].instruction}`);
+  assert.match(r.steps[i].instruction, /^分岐を右方向です。/);
+  const on63 = r.steps.filter((s) => /相模原大磯線/.test(s.roadName || ""));
+  assert.ok(on63.every((s) => s.distanceMeters < 3000), "県道63号の指示に小田原厚木道路の距離を足している");
+});
+
+test("切り替え地点に指示が無いと Valhalla が答えたら、道路名が変わっても足す（「直進です」と言わない）", () => {
+  // 鹿沼IC の出口の先（4→121）・阪南IC の入口の手前（64→261）: 1回で引くと切り替え地点に指示が無い
+  const parts = switchParts({ prevNames: ["4"], headNames: ["121", "国道121号"], headKind: "surface" });
+  const merged = seg.mergeRuns(parts, [false], undefined, [{ at: null, prev: null }]);
+  assert.strictEqual(merged.steps.length, 2, "指示が無いと答えたのに切り替え地点に指示を足した");
+  // 聞けなかったとき（undefined）は道路名と線の形で決める（材料の線は右へ約40°）
+  const turning = switchParts({ prevNames: ["4"], headNames: ["121", "国道121号"], headKind: "surface", turnTo: [139.3313, 35.3862] });
+  assert.deepStrictEqual(seg.mergeRuns(turning, [false], undefined, [undefined]).steps.map((s) => s.valhallaType), [15, 9, 4]);
+  assert.strictEqual(seg.mergeRuns(turning, [false], undefined, [{ at: null, prev: null }]).steps.length, 2);
+});
+
+test("前のまとまりの最後の「出口」は、聞いた経路が入口と言えば直す（海老名IC）", () => {
+  // 国道129号から海老名IC へ: 前のまとまり（下道）は行き先がランプの上なので「東名/圏央道方面、E1/C4出口です」（21）と言う。
+  // 1回で引くと「E1/C4を東名/圏央道方面です」（19）
+  const parts = switchParts({ prevNames: [], headNames: [], headToward: ["東名", "圏央道"] });
+  parts[0].steps[0] = { ...parts[0].steps[0], maneuver: "rampLeft", valhallaType: 21, instruction: "東名/圏央道方面、E1/C4出口です。" };
+  const probes = [{ at: { type: 18, instruction: "E1/C4を右方向です。その先東名/圏央道方面です。" },
+                    prev: { type: 19, instruction: "E1/C4を東名/圏央道方面です。" } }];
+  const st = seg.mergeRuns(parts, [false], undefined, probes).steps;
+  assert.deepStrictEqual([st[0].valhallaType, st[0].maneuver, st[0].instruction], [19, "rampLeft", "E1/C4を東名/圏央道方面です。"],
+    "入口を「出口」のまま言う（アプリは 20/21 を高速の出口として読む）");
+  assert.strictEqual(st[1].valhallaType, 18);
+  // 本物の出口（聞いた経路も出口と言う）・聞けなかったときは変えない
+  for (const prev of [{ type: 21, instruction: "119出口です。" }, null]) {
+    const kept = seg.mergeRuns(switchParts({ prevNames: [], headNames: [] }).map((p, i) => (i === 0
+      ? { ...p, steps: [{ ...p.steps[0], valhallaType: 21, maneuver: "rampLeft" }, p.steps[1]] } : p)),
+      [false], undefined, [{ at: null, prev }]).steps;
+    assert.strictEqual(kept[0].valhallaType, 21);
+  }
+});
+
+test("実際の経路: 入口の手前・先で余計な指示を足さない（秦野中井IC・阪南IC・Valhalla）", async (t) => {
+  if (await skipIfDown(t)) return;
+  const near = (a, b) => Math.hypot((b[0] - a[0]) * 91000, (b[1] - a[1]) * 111000);
+  // 秦野中井IC: 入口の点はランプに 9m 入った所。前のまとまりの「分岐を右方向です」と同じ指示を、切り替え地点でもう一度言わない
+  // （聞いた指示の始まりを 20m まで同じ所とみなしていたときに起きた）
+  {
+    const entry = [139.236331, 35.353845];
+    const r = await seg.routeWithValhallaSegmented([139.23485, 35.36671], [139.20861, 35.35083], {
+      displacement: "large", avoidFerries: true, vias: [entry], legConditions: [SURFACE, OPEN] });
+    assertWellFormed(r);
+    const around = r.steps.filter((s) => near(r.points[s.beginIndex], entry) < 30);
+    assert.strictEqual(around.length, 1, `入口で指示が ${around.length} つ: ${around.map((s) => s.instruction).join(" / ")}`);
+  }
+  // 阪南IC: 入口の点の 107m 手前で和歌山貝塚線（64）から自然田鳥取線（261）に名前が変わるだけ。1回で引くと入口の点に指示は無い。
+  // 聞いた経路が別の道で先へ向かうと（通るだけの点が無いとき）聞けずに線の形で決め、「直進です」を足していた
+  {
+    const entry = [135.260553, 34.342181];
+    const r = await seg.routeWithValhallaSegmented([135.26807, 34.35276], [135.26959, 34.32136], {
+      displacement: "large", avoidFerries: true, vias: [entry], legConditions: [SURFACE, OPEN] });
+    assertWellFormed(r);
+    const around = r.steps.filter((s) => near(r.points[s.beginIndex], entry) < 10);
+    assert.deepStrictEqual(around.map((s) => s.instruction), [], "名前が変わるだけの所に指示を足した");
+  }
+});
