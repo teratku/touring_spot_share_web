@@ -34,8 +34,8 @@ exports.blogSSR = functions.https.onRequest(async (req, res) => {
     const description = escapeHtml(
       (post.content || "").replace(/[#*`\n]/g, "").substring(0, 160)
     );
-    const image = post.thumbnailUrl || "https://biketeilen.web.app/img/og-default.png";
-    const url = "https://biketeilen.web.app/blog/blog-detail.html?id=" + postId;
+    const image = post.thumbnailUrl || "https://touringspotshare.com/img/og-default.png";
+    const url = "https://touringspotshare.com/blog/blog-detail.html?id=" + postId;
 
     const metaTags = [
       "<title>" + title + " | ツーリングスポットシェア</title>",
@@ -85,7 +85,7 @@ function escapeHtml(str) {
 function shareHtml(o) {
   const t = escapeHtml(o.title || "ツーリングスポットシェア");
   const d = escapeHtml(o.description || "");
-  const img = o.image || "https://biketeilen.web.app/images/ogp.png";
+  const img = o.image || "https://touringspotshare.com/images/ogp.png";
   return [
     '<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8">',
     "<title>" + t + " | ツーリングスポットシェア</title>",
@@ -148,10 +148,10 @@ function logShareClick(req, collection, id) {
 
 exports.spotShare = functions.https.onRequest(async (req, res) => {
   const id = pathId(req);
-  const real = withUtmParams(req, "https://biketeilen.web.app/detail.html?id=" + encodeURIComponent(id));
+  const real = withUtmParams(req, "https://touringspotshare.com/detail.html?id=" + encodeURIComponent(id));
   try {
     let title = "ツーリングスポット";
-    let image = "https://biketeilen.web.app/images/ogp.png";
+    let image = "https://touringspotshare.com/images/ogp.png";
     let desc = "バイクで行きたいツーリングスポット｜ツーリングスポットシェア";
     if (id) {
       logShareClick(req, "imagedownload", id);
@@ -174,10 +174,10 @@ exports.spotShare = functions.https.onRequest(async (req, res) => {
 
 exports.userShare = functions.https.onRequest(async (req, res) => {
   const id = pathId(req);
-  const real = withUtmParams(req, "https://biketeilen.web.app/user.html?id=" + encodeURIComponent(id));
+  const real = withUtmParams(req, "https://touringspotshare.com/user.html?id=" + encodeURIComponent(id));
   try {
     let title = "ユーザー";
-    let image = "https://biketeilen.web.app/images/ogp.png";
+    let image = "https://touringspotshare.com/images/ogp.png";
     let desc = "投稿スポット・ルート・スタンプラリー｜ツーリングスポットシェア";
     if (id) {
       logShareClick(req, "userInfo", id);
@@ -199,10 +199,10 @@ exports.userShare = functions.https.onRequest(async (req, res) => {
 
 exports.routeShare = functions.https.onRequest(async (req, res) => {
   const id = pathId(req);
-  const real = withUtmParams(req, "https://biketeilen.web.app/route-detail.html?id=" + encodeURIComponent(id));
+  const real = withUtmParams(req, "https://touringspotshare.com/route-detail.html?id=" + encodeURIComponent(id));
   try {
     let title = "ツーリングルート";
-    let image = "https://biketeilen.web.app/images/ogp.png";
+    let image = "https://touringspotshare.com/images/ogp.png";
     let desc = "バイクツーリングのルート｜ツーリングスポットシェア";
     if (id) {
       logShareClick(req, "shared_routes", id);
@@ -339,16 +339,16 @@ exports.processReferralReward = onDocumentUpdated("userInfo/{uid}", async (event
 // 以前は public/sitemap.xml が静的10件のみで、ユーザー生成コンテンツが一切
 // インデックスされていなかった（成長施策：SEO対応）。
 const STATIC_SITEMAP_URLS = [
-  { loc: "https://biketeilen.web.app/", changefreq: "daily", priority: "1.0" },
-  { loc: "https://biketeilen.web.app/about.html", changefreq: "monthly", priority: "0.9" },
-  { loc: "https://biketeilen.web.app/support.html", changefreq: "monthly", priority: "0.6" },
-  { loc: "https://biketeilen.web.app/routes.html", changefreq: "daily", priority: "0.8" },
-  { loc: "https://biketeilen.web.app/blog/blog.html", changefreq: "weekly", priority: "0.7" },
-  { loc: "https://biketeilen.web.app/badges/badges.html", changefreq: "monthly", priority: "0.5" },
-  { loc: "https://biketeilen.web.app/conquest/conquest.html", changefreq: "monthly", priority: "0.5" },
-  { loc: "https://biketeilen.web.app/completion/completion.html", changefreq: "monthly", priority: "0.5" },
-  { loc: "https://biketeilen.web.app/privacypolicy/privacypolicy.html", changefreq: "yearly", priority: "0.3" },
-  { loc: "https://biketeilen.web.app/termsofservice/termsofservice.html", changefreq: "yearly", priority: "0.3" },
+  { loc: "https://touringspotshare.com/", changefreq: "daily", priority: "1.0" },
+  { loc: "https://touringspotshare.com/about.html", changefreq: "monthly", priority: "0.9" },
+  { loc: "https://touringspotshare.com/support.html", changefreq: "monthly", priority: "0.6" },
+  { loc: "https://touringspotshare.com/routes.html", changefreq: "daily", priority: "0.8" },
+  { loc: "https://touringspotshare.com/blog/blog.html", changefreq: "weekly", priority: "0.7" },
+  { loc: "https://touringspotshare.com/badges/badges.html", changefreq: "monthly", priority: "0.5" },
+  { loc: "https://touringspotshare.com/conquest/conquest.html", changefreq: "monthly", priority: "0.5" },
+  { loc: "https://touringspotshare.com/completion/completion.html", changefreq: "monthly", priority: "0.5" },
+  { loc: "https://touringspotshare.com/privacypolicy/privacypolicy.html", changefreq: "yearly", priority: "0.3" },
+  { loc: "https://touringspotshare.com/termsofservice/termsofservice.html", changefreq: "yearly", priority: "0.3" },
 ];
 
 // 現状のコーパス規模を把握する手段が無いため、安全側の上限として各コレクション最新5000件に制限。
@@ -385,15 +385,15 @@ exports.sitemapXml = functions.https.onRequest(async (req, res) => {
     const urls = [];
     STATIC_SITEMAP_URLS.forEach((u) => urls.push(sitemapUrlEntry(u.loc, null, u.changefreq, u.priority)));
     blogSnap.forEach((doc) => urls.push(sitemapUrlEntry(
-      "https://biketeilen.web.app/blog/blog-detail.html?id=" + doc.id,
+      "https://touringspotshare.com/blog/blog-detail.html?id=" + doc.id,
       toLastmod(doc.data().createdAt), "weekly", "0.6"
     )));
     spotSnap.forEach((doc) => urls.push(sitemapUrlEntry(
-      "https://biketeilen.web.app/s/" + doc.id,
+      "https://touringspotshare.com/s/" + doc.id,
       toLastmod(doc.data().createTimeTimeStamp), "monthly", "0.5"
     )));
     routeSnap.forEach((doc) => urls.push(sitemapUrlEntry(
-      "https://biketeilen.web.app/r/" + doc.id,
+      "https://touringspotshare.com/r/" + doc.id,
       toLastmod(doc.data().createdAt), "monthly", "0.5"
     )));
 

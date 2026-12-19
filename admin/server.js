@@ -2257,7 +2257,7 @@ app.delete("/api/rally/:id", async (req, res) => {
 });
 
 // ビルダーの「🎨カバー生成」から生成画像を public/images/rallies/{rallyId}.jpg に書き出す（ローカル専用）。
-// 規約: coverImageURL = https://biketeilen.web.app/images/rallies/{rallyId}.jpg
+// 規約: coverImageURL = https://touringspotshare.com/images/rallies/{rallyId}.jpg
 app.post("/api/rally-cover/:rallyId", (req, res) => {
   try {
     const rallyId = String(req.params.rallyId || "");

@@ -2,6 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8" />
+<script>/* 古い住所（biketeilen.web.app）で開いたら同じページの新しい住所へ移す（2026-12-17 touringspotshare.com へ）。/.well-known と /v1/web はページでないので移らない */if(/^biketeilen\.(web\.app|firebaseapp\.com)$/.test(location.hostname))location.replace("https://touringspotshare.com"+location.pathname+location.search+location.hash);</script>
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
@@ -9,7 +10,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>冬季閉鎖 | ツーリングスポットシェア</title>
 <meta name="description" content="スカイラインや峠道の冬季閉鎖の期間を、都道府県ごとに。いま閉鎖中の道・まもなく閉まる道がひと目で分かります。" />
-<link rel="canonical" href="https://biketeilen.web.app/winter-closures.html" />
+<link rel="canonical" href="https://touringspotshare.com/winter-closures.html" />
 <meta name="apple-itunes-app" content="app-id=1466607921" />
 <link rel="stylesheet" href="/site.css?v=6">
 <script defer src="/__/firebase/12.4.0/firebase-app-compat.js"></script>
@@ -22,7 +23,7 @@
 <script src="/roads-lib.js?v=3"></script>
 <script src="/conquest/prefecture-data.js"></script>
 <script defer src="/analytics.js?v=2"></script>
-<script defer src="/app-link.js?v=1"></script>
+<script defer src="/app-link.js?v=2"></script>
 <script defer src="/menu.js?v=9"></script>
 <style>
   /*

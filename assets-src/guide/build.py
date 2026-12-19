@@ -24,7 +24,7 @@ OUT = os.path.join(ROOT, "public", "guide")
 IMG = os.path.join(OUT, "img")
 CSS_V = 1
 JS_V = 3
-SITE = "https://biketeilen.web.app"
+SITE = "https://touringspotshare.com"
 STORE = "https://apps.apple.com/jp/app/id1466607921"
 
 
@@ -647,6 +647,7 @@ HEAD = """<!DOCTYPE html>
 <html lang="ja">
 <head>
   <meta charset="utf-8">
+  <script>/* 古い住所（biketeilen.web.app）で開いたら同じページの新しい住所へ移す（2026-12-17 touringspotshare.com へ）。/.well-known と /v1/web はページでないので移らない */if(/^biketeilen\\.(web\\.app|firebaseapp\\.com)$/.test(location.hostname))location.replace("https://touringspotshare.com"+location.pathname+location.search+location.hash);</script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
   <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
@@ -668,7 +669,7 @@ HEAD = """<!DOCTYPE html>
   <script defer src="/__/firebase/12.4.0/firebase-analytics-compat.js"></script>
   <script defer src="/__/firebase/init.js"></script>
   <script defer src="/analytics.js?v=2"></script>
-  <script defer src="/app-link.js?v=1"></script>
+  <script defer src="/app-link.js?v=2"></script>
   <script defer src="/guide/guide.js?v={js_v}"></script>
 </head>
 """

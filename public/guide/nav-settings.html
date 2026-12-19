@@ -2,6 +2,7 @@
 <html lang="ja">
 <head>
   <meta charset="utf-8">
+  <script>/* 古い住所（biketeilen.web.app）で開いたら同じページの新しい住所へ移す（2026-12-17 touringspotshare.com へ）。/.well-known と /v1/web はページでないので移らない */if(/^biketeilen\.(web\.app|firebaseapp\.com)$/.test(location.hostname))location.replace("https://touringspotshare.com"+location.pathname+location.search+location.hash);</script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
   <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
@@ -13,8 +14,8 @@
   <meta property="og:type" content="article">
   <meta property="og:title" content="ナビの設定とナビの声 — ツーリングスポットシェア 操作ガイド">
   <meta property="og:description" content="案内する距離、信号の数え方、画面の表示（3D・2D・矢印だけ）、電池・渋滞のお知らせ、ずんだもんなどのナビの声。">
-  <meta property="og:image" content="https://biketeilen.web.app/guide/img/navset-01.webp">
-  <link rel="canonical" href="https://biketeilen.web.app/guide/nav-settings.html">
+  <meta property="og:image" content="https://touringspotshare.com/guide/img/navset-01.webp">
+  <link rel="canonical" href="https://touringspotshare.com/guide/nav-settings.html">
   <!-- ⚠️ assets-src/guide/build.py で書き出したファイル。手で直さない -->
   <script src="/menu.js?v=9" defer></script>
   <link rel="stylesheet" href="/site.css?v=6">
@@ -23,7 +24,7 @@
   <script defer src="/__/firebase/12.4.0/firebase-analytics-compat.js"></script>
   <script defer src="/__/firebase/init.js"></script>
   <script defer src="/analytics.js?v=2"></script>
-  <script defer src="/app-link.js?v=1"></script>
+  <script defer src="/app-link.js?v=2"></script>
   <script defer src="/guide/guide.js?v=3"></script>
 </head>
 <body class="ts-page">

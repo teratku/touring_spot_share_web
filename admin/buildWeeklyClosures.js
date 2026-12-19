@@ -25,7 +25,7 @@ const { weeklyClosures, postText } = require("./lib/weeklyClosures");
 const PROJECT_ID = "biketeilen";
 const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const ICON = path.join(__dirname, "..", "public", "icon-512.png");
-const LIST_URL = "biketeilen.web.app/winter-closures.html";
+const LIST_URL = "touringspotshare.com/winter-closures.html";
 /** 投稿に載せる URL。⚠️ 経路の印を付ける（GA4 で X の投稿から来た人を数える・利用者の要望 2026-11-04）。X は URL を長さによらず23文字に数える */
 const POST_URL = `https://${LIST_URL}?utm_source=x&utm_medium=social&utm_campaign=weekly_closures`;
 const MAX_ROWS = 6;

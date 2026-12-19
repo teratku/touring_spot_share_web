@@ -163,7 +163,7 @@ app.post("/v1/route", requireAuth, async (req, res) => {
 
 /**
  * **Web からのルート作成**（サブスクの人だけ。利用者の判断 2026-10-08）。体と応答は `/v1/route` と同じ。
- * ⚠️ ホスティング（biketeilen.web.app）から転送して届く（firebase.json の rewrites `/v1/web/**`）。
+ * ⚠️ ホスティング（touringspotshare.com）から転送して届く（firebase.json の rewrites `/v1/web/**`）。
  *    同じドメインになるので CORS は要らない。⚠️ アプリの `/v1/route` にはサブスクを掛けない
  */
 const { makeRequireSubscription } = require("./lib/webAccess");

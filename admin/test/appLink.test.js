@@ -9,7 +9,7 @@ const path = require("path");
  */
 const L = require("../../public/app-link.js");
 const PUBLIC_DIR = path.join(__dirname, "..", "..", "public");
-const OWN = "biketeilen.web.app";
+const OWN = "touringspotshare.com";
 
 test("来た経路: utm_source が先・X の短縮 URL は x・サイトの中や直接は direct", () => {
   assert.strictEqual(L.landingSource("?utm_source=x&utm_medium=social", "https://t.co/abc", OWN), "x");
@@ -20,6 +20,7 @@ test("来た経路: utm_source が先・X の短縮 URL は x・サイトの中�
   assert.strictEqual(L.landingSource("", "https://www.google.co.jp/", OWN), "google-co-jp");
   assert.strictEqual(L.landingSource("", `https://${OWN}/roads.html`, OWN), "direct", "サイトの中の移動を経路にした");
   assert.strictEqual(L.landingSource("", "", OWN), "direct");
+  assert.strictEqual(L.landingSource("", "https://biketeilen.web.app/roads.html", OWN), "direct", "古い住所から移ってきた人を外から来たと数えた");
   assert.strictEqual(L.landingSource("", "not a url", OWN), "direct");
 });
 

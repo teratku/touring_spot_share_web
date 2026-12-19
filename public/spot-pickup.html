@@ -2,6 +2,7 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
+  <script>/* 古い住所（biketeilen.web.app）で開いたら同じページの新しい住所へ移す（2026-12-17 touringspotshare.com へ）。/.well-known と /v1/web はページでないので移らない */if(/^biketeilen\.(web\.app|firebaseapp\.com)$/.test(location.hostname))location.replace("https://touringspotshare.com"+location.pathname+location.search+location.hash);</script>
   <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
   <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
   <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
@@ -757,7 +758,7 @@
           const name   = this.selectedSpot.displayName;
           const pref   = this.selectedSpot.administrative || this.selectedSpot.locality || '';
           const charm  = this.charmText.trim() || '魅力テキストを入力してください';
-          const url    = `https://biketeilen.web.app/detail.html?id=${this.selectedSpot.id}`;
+          const url    = `https://touringspotshare.com/detail.html?id=${this.selectedSpot.id}`;
 
           return [
             `🗾 本日のおすすめスポット`,
@@ -993,7 +994,7 @@
             }
 
             // ── 右下：URL ──
-            const url = `biketeilen.web.app`;
+            const url = `touringspotshare.com`;
             ctx.fillStyle = 'rgba(255,255,255,0.55)';
             ctx.font = '22px "SF Pro Text", -apple-system, sans-serif';
             const urlW = ctx.measureText(url).width;

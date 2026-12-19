@@ -24,7 +24,7 @@
 ### B. スポット紹介（写真主役・リンクは /s/）
 > 📍{スポット名}（{エリア}）
 > {一言・走って良かった点}
-> 投稿はアプリから / ページ→ https://biketeilen.web.app/s/{spotId}
+> 投稿はアプリから / ページ→ https://touringspotshare.com/s/{spotId}
 > #ツーリングスポット #{エリア}ツーリング #バイクのある風景
 
 ### C. スタンプラリー告知
@@ -36,7 +36,7 @@
 ### D. ルート紹介
 > 🛣 {ルート名}（約{距離}km）
 > {見どころ}
-> ルート→ https://biketeilen.web.app/route-detail.html?id={routeId}
+> ルート→ https://touringspotshare.com/route-detail.html?id={routeId}
 > #ツーリングルート #バイク好きと繋がりたい
 
 ### E. 開発進捗 / ビフォーアフター（個人開発クラスタに効く）

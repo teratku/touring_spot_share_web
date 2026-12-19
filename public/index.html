@@ -2,6 +2,7 @@
 <html lang="ja">
   <head>
     <meta charset="UTF-8">
+    <script>/* 古い住所（biketeilen.web.app）で開いたら同じページの新しい住所へ移す（2026-12-17 touringspotshare.com へ）。/.well-known と /v1/web はページでないので移らない */if(/^biketeilen\.(web\.app|firebaseapp\.com)$/.test(location.hostname))location.replace("https://touringspotshare.com"+location.pathname+location.search+location.hash);</script>
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
@@ -10,7 +11,7 @@
     <meta name="description" content="峠・ワインディング・絶景の道を通るルートを作るバイクのナビ。日本全国のおすすめ道路と冬季閉鎖、ライダーが投稿したスポットを地図から探せます。">
     <meta name="keywords" content="バイク,ナビ,ツーリング,峠,ワインディング,ルート,冬季閉鎖,125cc,原付,ツーリングスポット,道の駅">
     <meta name="robots" content="index, follow">
-    <link rel="canonical" href="https://biketeilen.web.app/">
+    <link rel="canonical" href="https://touringspotshare.com/">
     <meta name="apple-itunes-app" content="app-id=1466607921">
     <script src="/share.js?v=3" defer></script>
 
@@ -18,8 +19,8 @@
     <meta property="og:title" content="ツーリングスポットシェア - 峠や絶景の道を通るバイクのナビ">
     <meta property="og:description" content="日本全国の峠・ワインディング・絶景の道を通るルートを作るバイクのナビ。冬季閉鎖・道の駅・走った道の記録まで。">
     <meta property="og:type" content="website">
-    <meta property="og:url" content="https://biketeilen.web.app/">
-    <meta property="og:image" content="https://biketeilen.web.app/images/ogp.png">
+    <meta property="og:url" content="https://touringspotshare.com/">
+    <meta property="og:image" content="https://touringspotshare.com/images/ogp.png">
     <meta property="og:site_name" content="ツーリングスポットシェア">
     <meta property="og:locale" content="ja_JP">
 
@@ -27,7 +28,7 @@
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="ツーリングスポットシェア - 峠や絶景の道を通るバイクのナビ">
     <meta name="twitter:description" content="日本全国の峠・ワインディング・絶景の道を通るルートを作るバイクのナビ。冬季閉鎖・道の駅・走った道の記録まで。">
-    <meta name="twitter:image" content="https://biketeilen.web.app/images/ogp.png">
+    <meta name="twitter:image" content="https://touringspotshare.com/images/ogp.png">
 
     <!-- 構造化データ (JSON-LD) -->
     <script type="application/ld+json">
@@ -35,7 +36,7 @@
       "@context": "https://schema.org",
       "@type": "WebApplication",
       "name": "ツーリングスポットシェア",
-      "url": "https://biketeilen.web.app",
+      "url": "https://touringspotshare.com",
       "description": "バイクツーリングスポットを地図から探せる共有サービス",
       "applicationCategory": "TravelApplication",
       "operatingSystem": "Web",
@@ -59,7 +60,7 @@
     <script defer src="/__/firebase/12.4.0/firebase-analytics-compat.js"></script>
     <script defer src="/__/firebase/init.js"></script>
     <script defer src="/analytics.js?v=2"></script>
-    <script defer src="/app-link.js?v=1"></script>
+    <script defer src="/app-link.js?v=2"></script>
     <!-- サブスクの状態（プランの上限を決める。2026-10-08） -->
     <script defer src="/subscription.js?v=2"></script>
 

@@ -624,7 +624,7 @@ createApp({
       const rallyId = this.form.rallyId.trim();
       if (!rallyId || !this.form.name.trim()) { this.coverMsg = 'rallyId と 名前 を入力してください'; return; }
       this.coverPreview = this.drawCoverCanvas().toDataURL('image/jpeg', 0.88);
-      this.form.coverImageURL = `https://biketeilen.web.app/images/rallies/${rallyId}.jpg`;
+      this.form.coverImageURL = `https://touringspotshare.com/images/rallies/${rallyId}.jpg`;
       this.coverMsg = 'プレビュー生成。「💾サーバ保存」で public/images/rallies/ に書き出し→デプロイで反映。';
     },
     downloadCover() {
@@ -643,7 +643,7 @@ createApp({
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dataUrl })
         });
         const data = await res.json();
-        if (data.ok) { this.form.coverImageURL = 'https://biketeilen.web.app' + data.path; this.coverMsg = '✅ 保存: public' + data.path + '（firebase deploy で反映）'; }
+        if (data.ok) { this.form.coverImageURL = 'https://touringspotshare.com' + data.path; this.coverMsg = '✅ 保存: public' + data.path + '（firebase deploy で反映）'; }
         else { this.coverMsg = '❌ ' + (data.error || '保存失敗'); }
       } catch (e) { this.coverMsg = '❌ ' + e.message; }
     },

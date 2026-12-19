@@ -2,6 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8" />
+<script>/* 古い住所（biketeilen.web.app）で開いたら同じページの新しい住所へ移す（2026-12-17 touringspotshare.com へ）。/.well-known と /v1/web はページでないので移らない */if(/^biketeilen\.(web\.app|firebaseapp\.com)$/.test(location.hostname))location.replace("https://touringspotshare.com"+location.pathname+location.search+location.hash);</script>
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
@@ -9,7 +10,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>ルートを作る | ツーリングスポットシェア</title>
 <meta name="description" content="ツーリングプランからルートを作り、アプリに送ってそのままナビできます（サブスク限定）。" />
-<link rel="canonical" href="https://biketeilen.web.app/route-maker.html" />
+<link rel="canonical" href="https://touringspotshare.com/route-maker.html" />
 <meta name="robots" content="noindex" />
 <meta name="apple-itunes-app" content="app-id=1466607921" />
 
@@ -29,7 +30,7 @@
 <!-- 県の外接矩形（おすすめ道路を取りに行く県を決める。アプリの PrefectureData と同じ値） -->
 <script src="/conquest/prefecture-data.js"></script>
 <script defer src="/analytics.js?v=2"></script>
-<script defer src="/app-link.js?v=1"></script>
+<script defer src="/app-link.js?v=2"></script>
 <script defer src="/menu.js?v=9"></script>
 <script defer src="https://maps.googleapis.com/maps/api/js?key=AIzaSyCBayWrK7IGm5Ceow4uQ_kt02Y2YJaKdG4&callback=onMapsReady"></script>
 <link rel="stylesheet" href="/site.css?v=6">
