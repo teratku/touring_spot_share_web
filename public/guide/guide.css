@@ -53,6 +53,7 @@ html.gd-next-released .gd-tag--next { display: none; }
 .gd-shot img { display: block; width: 100%; height: auto; border-radius: 22px; box-shadow: 0 0 0 1px var(--ts-line), var(--ts-shadow); background: var(--ts-surface-2); }
 .gd-shot figcaption { margin-top: 6px; font-size: 12px; color: var(--ts-text-2); text-align: center; }
 .gd-pin {
+  z-index: 1; /* 枠（.gd-ring）の線より手前。後ろだと番号が線で隠れる */
   position: absolute; left: var(--x); top: var(--y); transform: translate(-50%, -50%);
   display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%;
   background: #FF7A00; color: #fff; font-size: 12.5px; font-weight: 800; line-height: 1;
