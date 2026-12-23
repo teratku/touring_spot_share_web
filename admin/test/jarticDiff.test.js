@@ -30,6 +30,13 @@ test("決定日に時刻が付いただけなら増減に数えない", () => {
   assert.deepStrictEqual(counts(d), [0, 0, 0]);
 });
 
+test("前の控えが除外を引いていなくても、変わったに出さない", () => {
+  const note = "二輪の自動車・一般原動機付自転車通行止め / 除外車両1：[その他：250cc以下]";
+  const d = diffMonths(month(make({ note, minCc: 0, maxCc: 99999 })),
+    month(make({ note, minCc: 251, maxCc: 99999 })));
+  assert.deepStrictEqual(counts(d), [0, 0, 0]);
+});
+
 test("座標がわずかにずれただけなら増減に数えない", () => {
   const d = diffMonths(month(make()), month(make({ id: "x", points: shift(LINE, 40) })));
   assert.deepStrictEqual(counts(d), [0, 0, 0]);

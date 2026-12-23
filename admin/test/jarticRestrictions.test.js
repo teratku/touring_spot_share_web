@@ -4,7 +4,7 @@ const assert = require("node:assert");
 const fs = require("fs");
 const path = require("path");
 const {
-  toCandidate, motorcycleTarget, vehicleBits, parseHours, parseGeometry,
+  toCandidate, motorcycleTarget, excludedUpToCc, vehicleBits, parseHours, parseGeometry,
   VEHICLE_D, BLOCKING_KINDS, DAY_CODES, NO_MAX,
 } = require("../lib/jarticRestrictions");
 
@@ -236,4 +236,35 @@ test("月に一度の取り込みの手順が置いてある", () => {
   assert.ok(/--all/.test(shBody), "全県を取り込む形になっていない");
   const plistBody = fs.readFileSync(plist, "utf8");
   assert.ok(/StartCalendarInterval/.test(plistBody), "実行時刻の指定が無い");
+});
+
+test("「○cc以下は除外」を、排気量の下限に入れる", () => {
+  // 実データの3つの書き方
+  assert.strictEqual(excludedUpToCc("二輪の自動車・一般原動機付自転車通行止め / 除外車両1：[その他：250cc以下]"), 250);
+  assert.strictEqual(excludedUpToCc("規制時間1：[規制時間：自動二輪]　除外時間1：[除外時間：２５０ｃｃ以下]"), 250);
+  assert.strictEqual(excludedUpToCc("車両の通行禁止（一般道） / 125ｃｃ以下を除く"), 125);
+  // 排気量でない除外と、対象のほうの「以下」は読まない
+  assert.strictEqual(excludedUpToCc("車両通行止め / 除外車両1：[その他：区間内居住者車両]"), null);
+  assert.strictEqual(excludedUpToCc("対象車両1：[その他：125cc以下]"), null);
+  assert.strictEqual(excludedUpToCc(null), null);
+
+  const c = toCandidate({ ...REAL_ROW, "規制条件": "除外車両1：[その他：250cc以下]" });
+  assert.strictEqual(c.minCc, 251);
+  assert.strictEqual(c.maxCc, NO_MAX);
+});
+
+test("除外を引くと誰にも当たらない規制は、候補にしない", () => {
+  const moped = { ...REAL_ROW, "対象車両コード1_D": "1000", "規制条件": "除外車両1：[その他：50cc以下]" };
+  assert.ok(toCandidate({ ...moped, "規制条件": "" }));
+  assert.strictEqual(toCandidate(moped), null);
+});
+
+test("登録済みの JARTIC の規制が、除外された排気量に当たっていない", (t) => {
+  const dir = path.join(__dirname, "..", "data", "road-restrictions");
+  if (!fs.existsSync(dir)) return t.skip("登録の無い環境");
+  const wrong = fs.readdirSync(dir).filter((f) => f.endsWith(".json"))
+    .flatMap((f) => JSON.parse(fs.readFileSync(path.join(dir, f), "utf8")).restrictions || [])
+    .filter((r) => excludedUpToCc(r.note) != null && !(r.minCc > excludedUpToCc(r.note)))
+    .map((r) => r.id);
+  assert.deepStrictEqual(wrong, []);
 });

@@ -14,6 +14,7 @@
  *   3. 変わった: 形がほぼ同じで条件が違う／ID が同じで場所が近い（区間の変更）
  * 残りが、増えた・消えた。
  */
+const { minCcAfterExclusion } = require("./jarticRestrictions");
 const { distanceToLine } = require("./restrictionOverlap");
 
 /**
@@ -31,13 +32,17 @@ const SAME_ID_METERS = 300;
  */
 const dayOf = (s) => String(s || "").trim().split(/\s+/)[0] || null;
 
-/** 規制の条件。⚠️ 名前と備考は入れない（路線名の付け方は月で揺れる） */
+/**
+ * 規制の条件。⚠️ 名前と備考は入れない（路線名の付け方は月で揺れる）
+ * ⚠️ 排気量の下限は、備考の「○cc以下は除外」を引いてから比べる。2026-10 までの控えは
+ *    引かずに書いてあり、そのまま比べると翌月に32件が「変わった」に出る。
+ */
 function conditionKey(c) {
   const j = c.jartic || {};
   return JSON.stringify([
     c.kind, c.activeMonths || null, c.activeDays || null, Boolean(c.includesHoliday),
     c.activeHours ? [c.activeHours.from, c.activeHours.to] : null,
-    c.minCc, c.maxCc, j.kindName || null, j.vehicles || null, dayOf(j.decidedAt),
+    minCcAfterExclusion(c.minCc, c.note), c.maxCc, j.kindName || null, j.vehicles || null, dayOf(j.decidedAt),
   ]);
 }
 

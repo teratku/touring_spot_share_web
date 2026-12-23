@@ -121,6 +121,29 @@ function motorcycleTarget(row, index) {
 }
 
 /**
+ * 備考に書かれた「○cc以下は除外」を読む。`250` か、書かれていなければ `null`。
+ *
+ * ⚠️ **除外の排気量は、コードの列には入っていない。** `除外車両コード1_D` は「その他」としか
+ *    言わず、数字は文にだけある（全国で32件・2026年10月分）。読まないと、125cc の人まで
+ *    通れない扱いになる（埼玉で登録済みの20件がそうなっていた）。
+ * 実測の書き方は3つ:
+ *   除外車両1：[その他：250cc以下] ／ 除外時間1：[除外時間：２５０ｃｃ以下] ／ 125ｃｃ以下を除く
+ * ⚠️ 「除外」の付かない「○cc以下」は対象のほうを指すので、読まないこと。
+ */
+function excludedUpToCc(note) {
+  const s = String(note || "").normalize("NFKC");
+  const m = s.match(/除外(?:車両|時間)\d*\s*:\s*\[(?:その他|除外時間)\s*:\s*(\d+)\s*cc以下\]/i)
+    || s.match(/(\d+)\s*cc以下を除く/i);
+  return m ? Number(m[1]) : null;
+}
+
+/** 除外を引いたあとの排気量の下限 */
+function minCcAfterExclusion(minCc, note) {
+  const upTo = excludedUpToCc(note);
+  return upTo == null ? minCc : Math.max(minCc || 0, upTo + 1);
+}
+
+/**
  * 時間。`"2200"` `"600"` → `{ from: "22:00", to: "06:00" }`
  * ⚠️ **終日は `null`。** `0`〜`2400` は「いつでも」であって時間指定ではない。
  *    `restrictionTime.normalizeHours` も from===to を null にしている（同じ考え方）。
@@ -179,6 +202,11 @@ function toCandidate(row, opts = {}) {
     const points = parseGeometry(row["規制場所の経度緯度"]);
     if (points.length < 2) return null;          // 線にならないものは地図で確かめられない
 
+    const note = [row["県別規制種別名称"], row["規制条件"], row["規制内容"], row["備考"]]
+      .map((x) => String(x || "").trim()).filter(Boolean).join(" / ") || null;
+    const minCc = minCcAfterExclusion(target.minCc, note);
+    if (minCc > target.maxCc) continue;          // 除外を引くと、二輪には誰にも当たらない
+
     const dayCode = String(row[`規制曜日コード${i}`] || "").trim();
     const day = DAY_CODES[dayCode] || null;
 
@@ -190,13 +218,12 @@ function toCandidate(row, opts = {}) {
       name: String(row["路線名(代表)"] || row["交差点名称(踏切名含む)"] || "").trim() || null,
       prefecture: opts.prefecture || null,
       points,
-      note: [row["県別規制種別名称"], row["規制条件"], row["規制内容"], row["備考"]]
-        .map((x) => String(x || "").trim()).filter(Boolean).join(" / ") || null,
+      note,
       activeMonths: null,
       activeDays: day ? day.days : null,
       includesHoliday: day ? day.holiday : false,
       activeHours: parseHours(row[`規制時間${i}_開始`], row[`規制時間${i}_終了`]),
-      minCc: target.minCc,
+      minCc,
       maxCc: target.maxCc,
       // 人が確かめるための手がかり
       jartic: {
@@ -213,6 +240,6 @@ function toCandidate(row, opts = {}) {
 }
 
 module.exports = {
-  toCandidate, motorcycleTarget, vehicleBits, parseHours, parseGeometry,
+  toCandidate, motorcycleTarget, excludedUpToCc, minCcAfterExclusion, vehicleBits, parseHours, parseGeometry,
   VEHICLE_D, BLOCKING_KINDS, DAY_CODES, NO_MAX,
 };
