@@ -19,3 +19,6 @@ generated/weekly-closures/
 
 # 未知のスポットの候補（buildUnknownSpots.py が OSM から作る・約11MB・作り直せる）
 data/unknown-spots.json
+
+# 「道の環境」の元データ（buildRoadEnv.py。約25分で作り直せる。段の物差し data/road-env-levels.json は git に入れる）
+data/census-env/

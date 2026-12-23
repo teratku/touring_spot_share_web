@@ -296,6 +296,70 @@ app.get("/api/roads/segments/:romaji", (req, res) => {
   catch (e) { res.status(500).json({ error: e.message, segments: [] }); }
 });
 
+/**
+ * 道の環境（車道の幅・空き具合・信号・曲がり）。`lib/roadEnv.js`・設計書は app repo `docs/road-environment-plan.md`。
+ *
+ * ⚠️ **調整ツールだけのもの。** 配信ファイルには入れない（2026-12-24 の判断: 作るのは調整ツールまで）
+ * ⚠️ データを作り直したら読み直す（ファイルの更新時刻を指紋にする）
+ */
+const roadEnv = require("./lib/roadEnv");
+let roadEnvCache = { sig: null, store: null, levels: null, byPref: new Map() };
+function roadEnvData() {
+  const stamp = (f) => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } };
+  const sig = [roadEnv.DATA_DIR, path.join(roadEnv.DATA_DIR, "index.json"), roadEnv.LEVELS_FILE].map(stamp).join("|");
+  if (roadEnvCache.sig !== sig) {
+    roadEnvCache = { sig, store: new roadEnv.RoadEnvStore(), levels: roadEnv.loadLevels(), byPref: new Map() };
+  }
+  return roadEnvCache;
+}
+
+/** 1県ぶんの要約（一覧の並べ替え・印に使う）。グラフ用の並びは `measure` で1本ずつ取る */
+app.get("/api/roads/env/:romaji", (req, res) => {
+  const { romaji } = req.params;
+  const file = path.join(roadDir("road-recommend"), `${romaji}.json`);
+  if (!fs.existsSync(file)) return res.status(404).json({ ready: false, items: {} });
+  const env = roadEnvData();
+  if (!env.store.codes().length) return res.json({ ready: false, items: {}, source: roadEnv.SOURCE });
+  try {
+    const key = `${romaji}:${fs.statSync(file).mtimeMs}`;
+    if (!env.byPref.has(key)) {
+      const doc = JSON.parse(fs.readFileSync(file, "utf8"));
+      const items = {};
+      for (const seg of doc.segments || []) {
+        const m = roadEnv.measureRoad({ ...seg, prefecture: doc.prefecture }, env.store, env.levels);
+        if (m) items[seg.id] = m;
+      }
+      env.byPref.set(key, items);
+    }
+    res.json({ ready: true, source: roadEnv.SOURCE, items: env.byPref.get(key) });
+  } catch (e) { res.status(500).json({ ready: false, error: e.message, items: {} }); }
+});
+
+/** 線を渡して測る（選んだ道のグラフ・手で直した形・足す前の道） */
+app.post("/api/roads/env/measure", (req, res) => {
+  const { items, detail } = req.body || {};
+  const env = roadEnvData();
+  if (!env.store.codes().length) return res.json({ ready: false, results: {} });
+  const results = {};
+  try {
+    for (const it of items || []) {
+      if (!it || !it.key || !it.shape) continue;
+      const m = roadEnv.measureRoad({ polyline: it.shape, name: it.name, ref: it.ref, highway: it.highway,
+                                      prefecture: it.prefecture }, env.store, env.levels, { detail: !!detail });
+      if (m) results[it.key] = m;
+    }
+    res.json({ ready: true, source: roadEnv.SOURCE, results });
+  } catch (e) { res.status(500).json({ ready: false, error: e.message, results: {} }); }
+});
+
+/** 道の近く（500m 以内）の投稿の写真。投稿の一覧は `/api/spots` と同じ控えを使う（1週間） */
+app.post("/api/roads/env/photos", async (req, res) => {
+  const points = decodePolylineServer((req.body && req.body.shape) || "");
+  try {
+    res.json({ photos: roadEnv.photosAlong(points, await allAppSpots()) });
+  } catch (e) { res.status(500).json({ error: e.message, photos: [] }); }
+});
+
 /** 重み調整用。ポリラインを含まないので全県まとめて返しても軽い */
 app.get("/api/roads/tuning", (_req, res) => {
   const dir = roadDir("road-tuning");

@@ -650,7 +650,9 @@ class Matcher:
                 mid = (along + L / 2) / scale
                 along += L
                 s = j
-                while s < i - 1 and mid > cum[s + 1]:
+                # ⚠️ `mid` は目印 j からの道のり、`cum` は鎖の先頭からの和。そろえずに比べると、鎖の途中の目印の間は
+                #    全部が最初の区間に入り、残りの区間が空になっていた（2026-12-24 に見つけて直した）
+                while s < i - 1 and mid > cum[s + 1] - cum[j]:
                     s += 1
                 per[s - j][wid] += L
                 pts = line[s - j]

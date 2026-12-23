@@ -152,6 +152,32 @@
   .osm-ctl .osm-note { color:var(--muted); margin-top:3px; font-variant-numeric:tabular-nums; }
   .osm-ctl .osm-hover { margin-top:3px; color:#222; font-weight:600; }
   .osm-ctl .osm-hover:empty { display:none; }
+
+  /* 道の環境 */
+  .envBox { border:1px solid var(--line); border-radius:8px; background:#fff; padding:8px 10px; font-size:12px; }
+  .envRow { display:flex; justify-content:space-between; gap:8px; margin-top:7px; }
+  .envRow:first-child { margin-top:0; }
+  .envRow span { color:var(--muted); font-size:11px; text-align:right; }
+  .envBar { display:flex; gap:3px; align-items:center; margin-top:2px; }
+  .envBar i { flex:1; height:6px; border-radius:2px; }
+  .envBar em { flex:0 0 62px; white-space:nowrap; text-align:right; font-style:normal; font-size:10px; color:var(--muted); font-variant-numeric:tabular-nums; }
+  .envPale { margin-top:6px; font-size:11px; color:#c2410c; }
+  .envFlag { display:inline-block; margin:0 4px 4px 0; padding:1px 7px; border-radius:999px; background:#fff4e6; color:#c2410c; font-size:11px; }
+  .envMark { display:inline-block; margin-right:2px; padding:0 3px; border-radius:3px; background:#fff4e6; color:#c2410c; font-size:10px; font-weight:600; }
+  .envChart { display:block; margin-top:8px; cursor:crosshair; touch-action:none; }
+  .envChart .envLabel { font-size:10px; fill:#444; }
+  .envChart .envTick { font-size:9px; fill:var(--muted); font-variant-numeric:tabular-nums; }
+  .envRead { min-height:32px; margin-top:4px; font-size:11px; color:#444; font-variant-numeric:tabular-nums; }
+  .envPhotos { display:flex; gap:6px; overflow-x:auto; margin-top:6px; }
+  .envPhotos button { flex:0 0 auto; padding:0; border:0; background:none; text-align:left; width:84px; white-space:normal; }
+  .envPhotos img { width:84px; height:63px; object-fit:cover; border-radius:6px; display:block; background:#eef2f5; }
+  .envPhotos span { display:block; font-size:10px; color:var(--muted); line-height:1.3; margin-top:2px; max-height:2.6em; overflow:hidden; }
+  #view-curate { position:relative; }
+  /* 道を足す欄を開くと左の列が画面より長くなり、ページ全体がずれる。列の中で送れるようにする */
+  #view-curate #list { overflow-y:auto; }
+  #view-curate #rows { flex:1 0 180px; }
+  #envWide { position:absolute; left:330px; right:320px; bottom:0; background:#fff; border-top:1px solid var(--line);
+             box-shadow:0 -2px 8px rgba(0,0,0,.12); padding:8px 14px 10px; z-index:5; }
 </style>
 </head>
 <body>
@@ -257,6 +283,21 @@
         <option value="length">長さ順</option>
         <option value="curviness">曲率順</option>
         <option value="name">名前順</option>
+        <optgroup label="道の環境（平日の調べ）">
+          <option value="envWidth">車道の広い順</option>
+          <option value="envEmpty">空いている順</option>
+          <option value="envFlow">信号の少ない順</option>
+          <option value="envTrucks">大型車の多い順</option>
+        </optgroup>
+      </select>
+      <select id="envFilter" title="道の環境の印で絞る（上の絞り込みと重ねて効く）">
+        <option value="">環境: 絞らない</option>
+        <option value="narrow">狭い所がある</option>
+        <option value="busy">混む</option>
+        <option value="trucks">大型車が多い</option>
+        <option value="signals">信号が多い</option>
+        <option value="clean">印なし</option>
+        <option value="unknown">数字なし・路線の平均だけ</option>
       </select>
     </div>
     <div class="warn" id="unmatched" style="display:none"></div>
@@ -267,6 +308,8 @@
   </div>
 
   <div id="map"></div>
+
+  <div id="envWide" style="display:none"></div>
 
   <div id="editor"><div class="empty">左の一覧か地図の線を選ぶと<br>ここで手直しできます<br><br><kbd>↑</kbd><kbd>↓</kbd> で選択を移動</div></div>
 </main>
@@ -328,6 +371,7 @@
   </tr></thead><tbody id="tuneRows"></tbody></table>
 </div>
 
+<script src="/road-env.js"></script>
 <script>
 const state = {
   romaji: null, prefName: "", segments: [], overrides: {}, selected: null,
@@ -352,6 +396,9 @@ const state = {
   // ⚠️ 画面で計算しないこと。点数の式は `lib/funSegments.js` にあり、重みでも動く。
   //    写しを置くと本物と食い違い「ツールでは62点、配信は48点」になる
   measured: {},
+  // 道の環境（`lib/roadEnv.js`）。env=県の要約（区間id→）・envMeasured=手で直した形と足した道（鍵→）・
+  // envDetail=選んだ道のグラフ用（線→）。⚠️ どれも読むだけで、調整にも配信にも入れない
+  env: { ready: null, source: "", items: {} }, envMeasured: {}, envDetail: new Map(), envWide: false, envMarker: null,
   dirty: 0, map: null, lines: new Map(), weights: null, normalizers: null,
   classRank: null, tuning: null, defaults: null, filter: "all", visible: [],
   // 形を直すときの地図クリック待ちと、線の上に出す掴める点
@@ -615,6 +662,7 @@ async function loadPrefecture(romaji, { keepView = false } = {}) {
     loadFeedback(),
     loadPace(),
   ]);
+  if (state.romaji !== romaji) return;   // 待っている間に別の県を選んだ
   state.segments = seg.segments || [];
   state.prefName = seg.prefecture || "";
   state.overrides = o.overrides || {};
@@ -623,8 +671,13 @@ async function loadPrefecture(romaji, { keepView = false } = {}) {
   // ⚠️ 読み込みのたびに測り直すこと。控えが空のままだと、前に直した道の距離が
   //    元の値で出る（画面を開き直すと直っていないように見える）
   state.measured = {};
+  state.envMeasured = {};
+  state.env = { ready: null, source: "", items: {} };
+  loadEnv(romaji);   // ⚠️ 待たない（はじめの1回は数秒かかる）。届いたら描き直す
   cancelAddRoad();
   state.selected = null;
+  hideEnvMarker();
+  renderEditor();
   clearEndMarkers();
   setDirty(0);
   drawAll();
@@ -669,6 +722,35 @@ async function loadRestricted(romaji) {
   } catch {
     state.restricted = {};
   }
+}
+
+/**
+ * 道の環境（車道の幅・空き具合・信号）の県の要約。取れなくても画面を止めない。
+ */
+async function loadEnv(romaji) {
+  let r;
+  try { r = await (await fetch(`/api/roads/env/${romaji}`)).json(); }
+  catch { r = { ready: false }; }
+  if (state.romaji !== romaji) return;
+  state.env = { ready: !!r.ready, source: r.source || "", items: r.items || {} };
+  render();
+  if (state.selected) renderEditor();
+}
+
+/** その道の環境。手で直した形・足した道は測り直した方を使う */
+const envOf = (seg) => state.envMeasured[overrideKey(seg)] || (seg.added || ov(seg).shape ? null : state.env.items[seg.id]) || null;
+
+const envRequest = (seg) => ({ key: overrideKey(seg), shape: shapeOf(seg), name: seg.name, ref: seg.ref,
+                               highway: seg.highway, prefecture: state.prefName });
+
+/** 線を渡して測る。測れなければ空 */
+async function fetchEnv(items, detail) {
+  try {
+    const r = await (await fetch("/api/roads/env/measure", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items, detail }),
+    })).json();
+    return r.results || {};
+  } catch { return {}; }
 }
 
 async function loadFeedback({ refresh = false } = {}) {
@@ -727,6 +809,12 @@ async function measureShapes(items) {
       body: JSON.stringify({ items: wanted }),
     })).json();
     Object.assign(state.measured, r.results || {});
+    // 環境も同じ線で測り直す（元の形の数字を出し続けない）
+    const segs = allSegments();
+    Object.assign(state.envMeasured, await fetchEnv(wanted.map((w) => {
+      const seg = segs.find((s) => overrideKey(s) === w.key);
+      return { ...(seg ? envRequest(seg) : {}), key: w.key, shape: w.shape, highway: w.highway, prefecture: state.prefName };
+    }), false));
   } catch (e) {
     // ⚠️ 測れなくても画面は動かす。ただし黙って元の値を出すので、その旨を出す
     setStatus("測り直せませんでした（元の距離を出しています）: " + (e.message || e));
@@ -852,6 +940,24 @@ function renderBulk(list) {
   $("bulkClear").onclick = () => { state.checked = new Set(); state.lastPick = null; render(); };
 }
 
+/** 環境の数字で並べる比べ方。⚠️ 数字の無い道は、どちら向きでも後ろに置く */
+function envCompare(key, sign) {
+  const value = (r) => { const m = envOf(r.seg); return m ? m.summary[key] : null; };
+  return (a, b) => {
+    const x = value(a), y = value(b);
+    if (x == null || y == null) return (x == null) - (y == null) || b.score - a.score;
+    return sign * (x - y) || b.score - a.score;
+  };
+}
+
+/** 環境で並べているときに、長さの代わりに行に出す数字 */
+const ENV_SUB = {
+  envWidth: (s) => s.width == null ? "—" : `${s.width.toFixed(1)}m`,
+  envEmpty: (s) => s.vol24 == null ? "—" : `${Math.round(s.vol24).toLocaleString("ja-JP")}台`,
+  envFlow: (s) => s.signals == null ? "—" : RoadEnvUI.signalText(s.signals),
+  envTrucks: (s) => s.heavy == null ? "—" : `大型${Math.round(s.heavy)}%`,
+};
+
 /**
  * 札がまだ1つも付いていない道（「札なし」の絞り込み。利用者の要望 2026-10-12）。
  * ⚠️ 非表示にした道は出さない。「一覧に出す道に札を付け終えたか」を見るためのもので、
@@ -883,12 +989,25 @@ function render() {
 
   if (q) list = list.filter((r) => r.seg.name.includes(q) || (r.o.title || "").includes(q));
 
+  // 道の環境の印。⚠️ 数字の無い道・路線の平均しか無い道を「印なし」に混ぜない（調べていないだけかもしれない）
+  const envWant = $("envFilter").value;
+  if (envWant) {
+    list = list.filter((r) => {
+      const m = envOf(r.seg), known = RoadEnvUI.measured(m);
+      if (envWant === "unknown") return !known;
+      if (envWant === "clean") return known && !m.flags.length;
+      return !!m && m.flags.some((f) => f.id === envWant);
+    });
+  }
+
   const sort = $("sort").value;
   const cmp = {
     score: (a, b) => b.score - a.score,
     length: (a, b) => b.seg.lengthKm - a.seg.lengthKm,
     curviness: (a, b) => b.seg.curviness - a.seg.curviness,
     name: (a, b) => a.seg.name.localeCompare(b.seg.name, "ja"),
+    envWidth: envCompare("width", -1), envEmpty: envCompare("vol24", 1),
+    envFlow: envCompare("signals", 1), envTrucks: envCompare("heavy", -1),
   }[sort];
   list.sort(cmp);
   state.visible = list.map((r) => r.seg);
@@ -920,13 +1039,17 @@ function render() {
     // 走った人の声（人数）。⚠️ 札は人が採用する。ここでは「声がある」ことだけ見せる
     const fb = feedbackOf(r.seg);
     const voiceMark = fb ? `<span class="verdict" title="走った人の声 ${fb.total}人">🗣${fb.total}</span>` : "";
+    const envM = envOf(r.seg);
+    const envMarks = envM ? RoadEnvUI.flagMarks(envM.flags) : "";
+    const envText = ENV_SUB[sort] && envM ? ENV_SUB[sort](envM.summary) : "—";
+    const sub = ENV_SUB[sort] ? (envText !== "—" && !RoadEnvUI.measured(envM) ? "約" : "") + envText : `${metricsOf(r.seg).lengthKm.toFixed(0)}km`;
     const key = overrideKey(r.seg);
     div.innerHTML =
       `<input type="checkbox" class="pick" title="まとめて手直しする道に選ぶ（Shift で範囲）"${state.checked.has(key) ? " checked" : ""}>` +
       `<span class="rank">${i + 1}</span>` +
       `<span class="name">${escapeHtml(r.o.title || r.seg.name)}</span>` +
-      `<span class="mark">${bannedMark}${verdictMark}${voiceMark}${tollMark}${unpavedMark}${marks.join("")}</span>` +
-      `<span class="sub">${metricsOf(r.seg).lengthKm.toFixed(0)}km</span>` +
+      `<span class="mark">${envMarks}${bannedMark}${verdictMark}${voiceMark}${tollMark}${unpavedMark}${marks.join("")}</span>` +
+      `<span class="sub">${sub}</span>` +
       `<span class="score">${r.score.toFixed(1)}</span>`;
     div.onclick = () => select(r.seg);
     const pick = div.querySelector(".pick");
@@ -976,6 +1099,7 @@ function select(seg, { pan = true } = {}) {
   clearShapeHandles();
   clearExtendPreview();
   state.selected = seg;
+  hideEnvMarker();
   drawEndMarkers(seg);
   render();
   if (pan) panTo(seg);
@@ -2187,9 +2311,11 @@ function renderAddPanel() {
       </select>
       <button class="primary" id="addCommit" ${d.shape ? "" : "disabled"}>足す</button>
     </div>
+    <div id="addEnv">${draftEnvHtml(d)}</div>
     <div class="muted" style="font-size:11px; padding:0 8px 6px">
       距離・曲率・点数は線から測り直します。保存したあと、配信するには再生成が要ります。
     </div>`;
+  measureDraftEnv(d);
   $("addCancel").onclick = () => { cancelAddRoad(); setStatus("やめました"); };
   $("addCsvToggle").onclick = () => { state.csvShow = !state.csvShow; drawCsvRoads(); };
   if (state.csvPicked) {
@@ -2390,7 +2516,11 @@ function bearing(a, b) {
  *    こちらで決められる `streetview.html` を開く。
  */
 function openStreetView(seg) {
-  const spot = streetViewSpot(seg, state.svEnd);
+  openStreetViewAt(seg, streetViewSpot(seg, state.svEnd));
+}
+
+/** 決めた所（`{ at, heading }`）で開く。道の環境のグラフで押した所にも使う */
+function openStreetViewAt(seg, spot) {
   if (!spot) { setStatus("この区間は形が取れないのでストリートビューを開けません"); return; }
   const o = ov(seg);
   const heading = Math.round(spot.heading);
@@ -2438,6 +2568,142 @@ function googleStreetViewUrl(panoId, latLng, heading, sizePercent) {
     + `%26panoid%3D${panoId}%26yaw%3D${heading}`;
   return `https://www.google.com/maps/@${lat},${lng},3a,75y,${heading}h,90t/data=`
     + `!3m10!1e1!3m8!1s${panoId}!2e0!6s${thumb}!7i13312!8i6656!9m2!1b1!2i${sizePercent}`;
+}
+
+// ---------- 道の環境 ----------
+/**
+ * 選んだ道の環境（4本の棒・道に沿ったグラフ・近くの投稿の写真）。
+ *
+ * 利用者の要望（2026-12-23）「車幅、荒さ、走りやすさ、混み具合などを数値化して…選定するときに指標として使いたい、
+ * 視覚的にグラフや、写真などあるとなお良い」。数字は `lib/roadEnv.js`、見せ方は `road-env.js`。
+ *
+ * ⚠️ グラフの並びと写真は選んだ道だけ取る（県の全部を取ると重い）。線ごとに控える
+ * ⚠️ 荒さは使えるデータが無い。走った人の感想の「路面が荒い」の人数だけを出す（2026-12-24 の判断）
+ */
+function renderEnv(seg) {
+  const box = $("e-env"), wide = $("envWide");
+  if (!seg) { wide.style.display = "none"; return; }
+  if (!box) return;
+  if (state.env.ready === false) {
+    box.innerHTML = `<span class="muted">データがまだありません（admin/buildRoadEnv.py で作ります）</span>`;
+    wide.style.display = "none";
+    return;
+  }
+  const shape = shapeOf(seg);
+  const d = state.envDetail.get(shape);
+  if (!d) {
+    box.innerHTML = `<span class="muted">測っています…</span>`;
+    loadEnvDetail(seg, shape);
+    return;
+  }
+  if (!d.env) { box.innerHTML = `<span class="muted">この線は測れませんでした</span>`; wide.style.display = "none"; return; }
+  const fb = feedbackOf(seg), rough = fb && fb.cautions && fb.cautions.rough;
+  const photos = d.photos || [];
+  box.innerHTML = `
+    <div>${RoadEnvUI.flagChips(d.env.flags)}</div>
+    ${RoadEnvUI.bars(d.env)}
+    <div class="envRow"><b>荒さ</b><span>${fb ? `走った人 ${fb.total}人のうち「路面が荒い」${rough || 0}人` : "走った人の声はまだありません"}</span></div>
+    <div class="muted" style="margin-top:6px">${escapeHtml(RoadEnvUI.facts(d.env.summary))}</div>
+    <div id="e-env-chart"></div>
+    <div class="svRow" style="margin-top:4px"><span class="spacer"></span>
+      <button id="e-env-wide">グラフを${state.envWide ? "小さく" : "大きく"}</button>
+    </div>
+    <div class="muted" style="margin-top:6px">${escapeHtml(RoadEnvUI.coverage(d.env.summary))}</div>
+    <div class="muted" style="margin-top:6px">${d.photos === null ? "近くの写真を読めませんでした"
+      : !d.photos ? "近くの写真を探しています…"
+      : photos.length ? `近くの投稿の写真（500m以内・${photos.length}件）` : "500m以内に投稿の写真はありません"}</div>
+    ${photos.length ? `<div class="envPhotos">${photos.slice(0, 30).map((p, i) =>
+      `<button data-env-photo-go="${i}" title="地図でここを見る"><img loading="lazy" src="${escapeHtml(p.imageURL)}" alt="">
+        <span>${(p.at / 1000).toFixed(1)}km ${escapeHtml(p.name)}</span></button>`).join("")}</div>` : ""}
+    <div class="muted" style="margin-top:8px; font-size:10px">2021年秋の平日の調べです。休日の混み方は分かりません。<br>出典：${escapeHtml(state.env.source)}</div>`;
+  $("e-env-wide").onclick = () => { state.envWide = !state.envWide; renderEnv(seg); };
+  mountEnvChart($("e-env-chart"), seg, d, { width: box.clientWidth - 22 });
+  box.querySelectorAll("[data-env-photo-go]").forEach((b) => {
+    b.onclick = () => { showEnvMarker(seg, photos[Number(b.dataset.envPhotoGo)].at, true); };
+  });
+  wide.style.display = state.envWide ? "" : "none";
+  if (state.envWide) {
+    const o = ov(seg);
+    wide.innerHTML = `<div class="svRow"><b>${escapeHtml(o.title || seg.name)}</b>
+      <span class="muted">薄い色は路線の平均・斜線はデータなし・オレンジの点は投稿の写真</span><span class="spacer"></span>
+      <button id="envWideClose">閉じる</button></div><div id="envWideChart"></div>`;
+    $("envWideClose").onclick = () => { state.envWide = false; renderEnv(seg); };
+    mountEnvChart($("envWideChart"), seg, d, { width: wide.clientWidth - 28, panel: 60 });
+  }
+}
+
+/** 選んだ道のグラフ用の数字と写真を取る。⚠️ 写真は投稿の一覧を読むので待たない（はじめの1回は数秒） */
+async function loadEnvDetail(seg, shape) {
+  const entry = { env: null, photos: undefined };
+  const id = seg.id;
+  const current = () => state.selected && state.selected.id === id && shapeOf(state.selected) === shape;
+  const req = envRequest(seg);
+  entry.env = (await fetchEnv([req], true))[req.key] || null;
+  state.envDetail.set(shape, entry);
+  if (current()) renderEnv(state.selected);
+  try {
+    const r = await (await fetch("/api/roads/env/photos", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ shape }),
+    })).json();
+    entry.photos = r.error ? null : r.photos || [];
+  } catch { entry.photos = null; }
+  if (current()) renderEnv(state.selected);
+}
+
+/** グラフを置き、なぞると数字と地図の印・押すとストリートビュー */
+function mountEnvChart(host, seg, d, opt) {
+  host.innerHTML = RoadEnvUI.chart({ ...d.env, totalMeters: d.env.totalMeters }, { ...opt, photos: d.photos || [] })
+    + `<div class="envRead"></div>`;
+  const hint = "なぞると数字と地図の印、押すとそこのストリートビュー";
+  const svg = host.querySelector("svg"), read = host.querySelector(".envRead"), cursor = svg.querySelector(".envCursor");
+  const left = Number(svg.dataset.left), plot = Number(svg.dataset.plot), total = Number(svg.dataset.total);
+  const at = (e) => RoadEnvUI.metersAt(e.clientX - svg.getBoundingClientRect().left, left, plot, total);
+  svg.onpointermove = (e) => {
+    const m = at(e), x = left + m / total * plot;
+    cursor.style.display = ""; cursor.setAttribute("x1", x); cursor.setAttribute("x2", x);
+    read.textContent = RoadEnvUI.readout(d.env, m);
+    showEnvMarker(seg, m);
+  };
+  read.textContent = hint;
+  svg.onpointerleave = () => { cursor.style.display = "none"; read.textContent = hint; hideEnvMarker(); };
+  svg.onclick = (e) => {
+    const spot = RoadEnvUI.pointAt(decodePolyline(shapeOf(seg)), at(e));
+    if (spot) openStreetViewAt(seg, spot);
+  };
+}
+
+/** 地図の、道の始点から `at` m の所に印を出す */
+function showEnvMarker(seg, at, pan = false) {
+  const spot = RoadEnvUI.pointAt(decodePolyline(shapeOf(seg)), at);
+  if (!spot) return;
+  if (!state.envMarker) {
+    state.envMarker = new google.maps.Marker({
+      zIndex: 400, clickable: false,
+      icon: { path: google.maps.SymbolPath.CIRCLE, scale: 8, fillColor: "#1c7ed6", fillOpacity: 1, strokeColor: "#fff", strokeWeight: 3 },
+    });
+  }
+  state.envMarker.setPosition(spot.at);
+  state.envMarker.setMap(state.map);
+  if (pan) { state.map.panTo(spot.at); if (state.map.getZoom() < 14) state.map.setZoom(14); }
+}
+function hideEnvMarker() { if (state.envMarker) state.envMarker.setMap(null); }
+
+/** 足す前の道の環境（「足す」の判断の材料）。線が決まったら測って、足す欄に出す */
+async function measureDraftEnv(d) {
+  const shape = d.shape;
+  if (!shape || d.envShape === shape) return;
+  d.envShape = shape; d.env = null;
+  const r = await fetchEnv([{ key: "draft", shape, name: d.name || "", ref: "", highway: d.highway || "secondary",
+                              prefecture: state.prefName }], false);
+  if (state.addDraft !== d || d.shape !== shape) return;
+  d.env = r.draft || null;
+  const host = $("addEnv");
+  if (host) host.innerHTML = draftEnvHtml(d);
+}
+function draftEnvHtml(d) {
+  if (!d.shape || !d.env) return "";
+  return `<div class="envBox" style="margin:0 8px 8px"><div>${RoadEnvUI.flagChips(d.env.flags)}</div>${RoadEnvUI.bars(d.env)}
+    <div class="muted" style="margin-top:6px">${escapeHtml(RoadEnvUI.coverage(d.env.summary))}（平日の調べ）</div></div>`;
 }
 
 // ---------- アプリの評価 ----------
@@ -2554,6 +2820,7 @@ function renderEditor() {
   const box = $("editor");
   const seg = state.selected;
   if (!seg) {
+    renderEnv(null);
     box.innerHTML = `<div class="empty">左の一覧か地図の線を選ぶと<br>ここで手直しできます<br><br><kbd>↑</kbd><kbd>↓</kbd> で選択を移動</div>`;
     return;
   }
@@ -2569,6 +2836,9 @@ function renderEditor() {
       ${unpavedDetail(seg)}
       ${tollDetail(seg, o)}
     </div>
+
+    <label>道の環境</label>
+    <div class="envBox" id="e-env"></div>
 
     <label>ストリートビュー</label>
     <div class="svRow">
@@ -2649,6 +2919,7 @@ function renderEditor() {
     </div>
     <div class="muted" style="margin-top:10px">変更はすぐ反映されます。<kbd>S</kbd> で保存。</div>`;
 
+  renderEnv(seg);
   $("e-trim").onclick = () => beginTrim(seg);
   $("e-extend-head").onclick = () => beginExtend(seg, "head");
   $("e-extend-tail").onclick = () => beginExtend(seg, "tail");
@@ -2658,6 +2929,7 @@ function renderEditor() {
       delete state.overrides[key].shape;
       // ⚠️ 控えを消さないと、元に戻したのに手直し後の距離が出たままになる
       delete state.measured[key];
+      delete state.envMeasured[key];
       touch();
     }
     drawAll(); render(); renderEditor();
@@ -2844,6 +3116,7 @@ async function renderTuning() {
 $("pref").onchange = (e) => loadPrefecture(e.target.value);
 $("q").oninput = render;
 $("sort").onchange = render;
+$("envFilter").onchange = render;
 $("save").onclick = save;
 $("tunePref").onchange = renderTuning;
 $("resetWeights").onclick = () => { state.weights = { ...state.defaults }; renderSliders(); renderTuning(); };
