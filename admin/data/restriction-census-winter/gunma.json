@@ -1,7 +1,7 @@
 {
  "prefecture": "群馬県",
  "romaji": "gunma",
- "builtAt": "2026-12-07T14:08:38.763Z",
+ "builtAt": "2026-12-23T23:14:47.055Z",
  "count": 6,
  "source": "census",
  "sourceUrl": "https://www.mlit.go.jp/road/census/r3/",
@@ -123,7 +123,7 @@
    "target": "異常気象時等通行規制区分 6（雨量規制＋冬期通行不可）",
    "targetLabel": "二輪すべて",
    "confidence": "センサス",
-   "reason": "道路交通センサス（令和3年度）で「雨量規制＋冬期通行不可」の区間（3区間・区間延長 17.1km） / 期間はセンサスに無い。道路管理者の発表で日付を入れてから登録すること / 閉まるのは区間の一部のことがある。始点・終点をゲートの位置に詰めること / 登録済みの「志賀草津道路」と重なっている（93%・二重登録に注意） / 区間の端の一部は距離で置いた。始点・終点を地図で確かめること",
+   "reason": "道路交通センサス（令和3年度）で「雨量規制＋冬期通行不可」の区間（5区間・区間延長 18.1km） / 期間はセンサスに無い。道路管理者の発表で日付を入れてから登録すること / 閉まるのは区間の一部のことがある。始点・終点をゲートの位置に詰めること / 登録済みの「志賀草津道路」と重なっている（93%・二重登録に注意） / 区間の端の一部は距離で置いた。始点・終点を地図で確かめること",
    "chainPolyline": "adq~E{_{lYqDfAsEfLaKlCaBtBH~AhE|@b@bAyHxP_AfGf@RrBkDr@BOfDkBhCRt@t@EzBwDvDaOjDmCxATLzAcBhHeC`Eb@fG~BAf@l@cBhIdF~GpEQr@xAaA|B}Az@gIWq@zDdD`HfDd@dE|BI~@gC?Yh@~B~JW~F~@dChDfAOl@{AMD|@pGpAdCfJc@xA}AmAo@qBi@Bs@vLzAvGgBjEXdBjA[j@yAX_Jt@FIjJyCrPxCnNm@R}D}BuEdGqBaEmEv@rDmNm@sDsD_IaAHm@pAzAzE]zAkJzE_GuAu@^tDtIxBr@`DMTl@oCtB_ArLkDx@wDhI_AfHrC{GzBMqBpCmA`OeA^mCcDw@LpGxGlEiLl@F}@pCgArMy@ZyCcA{Av@EfCjCfFE`AmElHaDPa@n@E`G|@lHsBtN{CrJg@xUkBzA_BnFNvFk@XwAeBqCu@_BdD?~B{Bp@oAtBtDbHgArEWtHmAbAe@WDiMoCyGmAmH_D|@yGc@yCoBqHr@qJ{@_GXgJkGwGmJa@_DgD_DqJjAyA}AoAoFSjEr@rCm@^cB_Mj@{JYmBsFB_I_H_PaDeCv@sDjFyChAUnA",
    "polyline": "adq~E{_{lYqDfAsEfLaKlCaBtBH~AhE|@b@bAyHxP_AfGf@RrBkDr@BOfDkBhCRt@t@EzBwDvDaOjDmCxATLzAcBhHeC`Eb@fG~BAf@l@cBhIdF~GpEQr@xAaA|B}Az@gIWq@zDdD`HfDd@dE|BI~@gC?Yh@~B~JW~F~@dChDfAOl@{AMD|@pGpAdCfJc@xA}AmAo@qBi@Bs@vLzAvGgBjEXdBjA[j@yAX_Jt@FIjJyCrPxCnNm@R}D}BuEdGqBaEmEv@rDmNm@sDsD_IaAHm@pAzAzE]zAkJzE_GuAu@^tDtIxBr@`DMTl@oCtB_ArLkDx@wDhI_AfHrC{GzBMqBpCmA`OeA^mCcDw@LpGxGlEiLl@F}@pCgArMy@ZyCcA{Av@EfCjCfFE`AmElHaDPa@n@E`G|@lHsBtN{CrJg@xUkBzA_BnFNvFk@XwAeBqCu@_BdD?~B{Bp@oAtBtDbHgArEWtHmAbAe@WDiMoCyGmAmH_D|@yGc@yCoBqHr@qJ{@_GXgJkGwGmJa@_DgD_DqJjAyA}AoAoFSjEr@rCm@^cB_Mj@{JYmBsFB_I_H_PaDeCv@sDjFyChAUnA",
    "lengthMeters": 18214,
@@ -136,10 +136,12 @@
    "activeDays": null,
    "includesHoliday": false,
    "activeHours": null,
-   "fragmentCount": 3,
+   "fragmentCount": 5,
    "censusSections": [
     "10302920050",
+    "10302920060",
     "10302920070",
+    "10302920080",
     "10302920090"
    ],
    "alreadyRegistered": true,
@@ -223,24 +225,6 @@
    "meters": 16500,
    "label": "その他の規制＋冬期通行不可",
    "status": "目印の間に入らない"
-  },
-  {
-   "id": "10302920060",
-   "road": "国道292号",
-   "from": "草津町・嬬恋村境",
-   "to": "牧干俣線",
-   "meters": 700,
-   "label": "雨量規制＋冬期通行不可",
-   "status": "距離で置いた区切りを含む"
-  },
-  {
-   "id": "10302920080",
-   "road": "国道292号",
-   "from": "嬬恋村・草津町境",
-   "to": "草津町・中之条町境",
-   "meters": 300,
-   "label": "雨量規制＋冬期通行不可",
-   "status": "距離で置いた区切りを含む"
   },
   {
    "id": "10304050020",

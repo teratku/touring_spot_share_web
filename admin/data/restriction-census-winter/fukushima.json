@@ -1,7 +1,7 @@
 {
  "prefecture": "福島県",
  "romaji": "fukushima",
- "builtAt": "2026-12-07T14:08:37.998Z",
+ "builtAt": "2026-12-23T23:14:46.435Z",
  "count": 14,
  "source": "census",
  "sourceUrl": "https://www.mlit.go.jp/road/census/r3/",
@@ -259,9 +259,9 @@
    "targetLabel": "二輪すべて",
    "confidence": "センサス",
    "reason": "道路交通センサス（令和3年度）で「その他の規制＋冬期通行不可」の区間（2区間・区間延長 7.4km） / 期間はセンサスに無い。道路管理者の発表で日付を入れてから登録すること / 閉まるのは区間の一部のことがある。始点・終点をゲートの位置に詰めること / 区間の端の一部は距離で置いた。始点・終点を地図で確かめること",
-   "chainPolyline": "_ascFabotYcEhRiIrh@sH~~AnBhh@qB`KVrGyAzFnBpIfB~@EbB_H`HqEe@kExCaEbKsAh@_DhG_EnDaGtWo@KlA{E[k@u@jDiDjFNdBxDOb@d@cG`BEx@tDq@j@dAqKlYmEnFaGjL@xGgChCn@zDdCjBeIj@kKuCi@f@XvCe@LuQcD}@PtAzA}B{@y@Z`IxFrE~ArEkAtBfApBaArDbAjNRzLvAt@tCe@rA{InA{AbB_@pCx@lErHtFpCpE",
-   "polyline": "_ascFabotYcEhRiIrh@sH~~AnBhh@qB`KVrGyAzFnBpIfB~@EbB_H`HqEe@kExCaEbKsAh@_DhG_EnDaGtWo@KlA{E[k@u@jDiDjFNdBxDOb@d@cG`BEx@tDq@j@dAqKlYmEnFaGjL@xGgChCn@zDdCjBeIj@kKuCi@f@XvCe@LuQcD}@PtAzA}B{@y@Z`IxFrE~ArEkAtBfApBaArDbAjNRzLvAt@tCe@rA{InA{AbB_@pCx@lErHtFpCpE",
-   "lengthMeters": 10370,
+   "chainPolyline": "_ascFabotYcEhRiIrh@sH~~AnBhh@qB`KVrGyAzFnBpIfB~@EbB_H`HqEe@kExCaEbKsAh@_DhG_EnDaGtWo@KlA{E[k@u@jDiDjFNdBxDOb@d@cG`BEx@tDq@j@dAqKlYmEnFaGjL@xGgChCn@zDdCjBeIj@kKuCi@f@XvCe@LsSqCvA`A",
+   "polyline": "_ascFabotYcEhRiIrh@sH~~AnBhh@qB`KVrGyAzFnBpIfB~@EbB_H`HqEe@kExCaEbKsAh@_DhG_EnDaGtWo@KlA{E[k@u@jDiDjFNdBxDOb@d@cG`BEx@tDq@j@dAqKlYmEnFaGjL@xGgChCn@zDdCjBeIj@kKuCi@f@XvCe@LsSqCvA`A",
+   "lengthMeters": 8120,
    "geocode": null,
    "kind": "winterClosure",
    "minCc": null,
@@ -358,7 +358,7 @@
    "target": "異常気象時等通行規制区分 6（雨量規制＋冬期通行不可）",
    "targetLabel": "二輪すべて",
    "confidence": "センサス",
-   "reason": "道路交通センサス（令和3年度）で「雨量規制＋冬期通行不可」の区間（1区間・区間延長 1.8km） / 期間はセンサスに無い。道路管理者の発表で日付を入れてから登録すること / 閉まるのは区間の一部のことがある。始点・終点をゲートの位置に詰めること / 区間の端の一部は距離で置いた。始点・終点を地図で確かめること",
+   "reason": "道路交通センサス（令和3年度）で「雨量規制＋冬期通行不可」の区間（2区間・区間延長 2.0km） / 期間はセンサスに無い。道路管理者の発表で日付を入れてから登録すること / 閉まるのは区間の一部のことがある。始点・終点をゲートの位置に詰めること / 区間の端の一部は距離で置いた。始点・終点を地図で確かめること",
    "chainPolyline": "}{ucF{p_tY_@nAeHiCi@d@l@pAUb@cI_AwCrAb@jBwAfJqCj@`CdDcAfI_HlLwAx@yB}@d@vBcB~C}FJMnCrAjC",
    "polyline": "}{ucF{p_tY_@nAeHiCi@d@l@pAUb@cI_AwCrAb@jBwAfJqCj@`CdDcAfI_HlLwAx@yB}@d@vBcB~C}FJMnCrAjC",
    "lengthMeters": 2042,
@@ -371,9 +371,10 @@
    "activeDays": null,
    "includesHoliday": false,
    "activeHours": null,
-   "fragmentCount": 1,
+   "fragmentCount": 2,
    "censusSections": [
-    "07400530045"
+    "07400530045",
+    "07400530050"
    ],
    "alreadyRegistered": false,
    "registeredRatio": 0,
@@ -391,10 +392,10 @@
    "target": "異常気象時等通行規制区分 7（雪の規制＋冬期通行不可）",
    "targetLabel": "二輪すべて",
    "confidence": "センサス",
-   "reason": "道路交通センサス（令和3年度）で「雪の規制＋冬期通行不可」の区間（6区間・区間延長 28.7km） / 期間はセンサスに無い。道路管理者の発表で日付を入れてから登録すること / 閉まるのは区間の一部のことがある。始点・終点をゲートの位置に詰めること / 登録済みの「磐梯吾妻スカイライン」と重なっている（88%・二重登録に注意） / 区間の端の一部は距離で置いた。始点・終点を地図で確かめること",
-   "chainPolyline": "iqkeFcdfwYGjAzH`B]n@kGw@Br@vE|@jB|ASf@sFS]nAjB?xCdBhAdCxErCjFvY`J|KlDtAbCfJuDkFm@X~CnJhBEdErG`F~B`HmDjELu@jN|DbB~AjDpC_C|AEdAv@xD_@UtJqCdMt@rHnAlDxFlA~DuBzKqAhCxDc@iK^a@tDpPf@Us@uBMqC\\m@`@vCpBpCjH`Dl@|DzMpCdCpFb@hHr@vAdFvAhCGjMiElI}ApEFnHtGhErHf@jGkAfJn@hBzEw@bIr@fU@jLaCjXcBbN`FhLK|C`Fn@vVsA|HGlJaBrEPp@nCaIN_HhBaHRu`@lArJXdZ]pMyA`IvCjFl@dHtCnHJlEf@oBo@iJpBmNxBm@tI~@xDoCk@|BgMfGXrGtC`ElMt@dWfJhOw@tDiFNwGn@sB`LmGsBgE_CmAIcIm@iBX_@^f@nA|Ib@NoAiOx@uGm@|Dl@}D^BE|Bt@M@gEhAgBc@_CXmCnC}FnCaBXaDhAqA|Ch@~AvJbEmAjCsCJgC{CcFTiFpDoAmB{CMwBjDo@xAsBdCm@d@yAmBaCP}AdDaJxBgDxBo@",
-   "polyline": "iqkeFcdfwYGjAzH`B]n@kGw@Br@vE|@jB|ASf@sFS]nAjB?xCdBhAdCxErCjFvY`J|KlDtAbCfJuDkFm@X~CnJhBEdErG`F~B`HmDjELu@jN|DbB~AjDpC_C|AEdAv@xD_@UtJqCdMt@rHnAlDxFlA~DuBzKqAhCxDc@iK^a@tDpPf@Us@uBMqC\\m@`@vCpBpCjH`Dl@|DzMpCdCpFb@hHr@vAdFvAhCGjMiElI}ApEFnHtGhErHf@jGkAfJn@hBzEw@bIr@fU@jLaCjXcBbN`FhLK|C`Fn@vVsA|HGlJaBrEPp@nCaIN_HhBaHRu`@lArJXdZ]pMyA`IvCjFl@dHtCnHJlEf@oBo@iJpBmNxBm@tI~@xDoCk@|BgMfGXrGtC`ElMt@dWfJhOw@tDiFNwGn@sB`LmGsBgE_CmAIcIm@iBX_@^f@nA|Ib@NoAiOx@uGm@|Dl@}D^BE|Bt@M@gEhAgBc@_CXmCnC}FnCaBXaDhAqA|Ch@~AvJbEmAjCsCJgC{CcFTiFpDoAmB{CMwBjDo@xAsBdCm@d@yAmBaCP}AdDaJxBgDxBo@",
-   "lengthMeters": 20515,
+   "reason": "道路交通センサス（令和3年度）で「雪の規制＋冬期通行不可」の区間（6区間・区間延長 28.7km） / 期間はセンサスに無い。道路管理者の発表で日付を入れてから登録すること / 閉まるのは区間の一部のことがある。始点・終点をゲートの位置に詰めること / 登録済みの「磐梯吾妻スカイライン」と重なっている（90%・二重登録に注意） / 区間の端の一部は距離で置いた。始点・終点を地図で確かめること",
+   "chainPolyline": "gmleFwejwY~Ar@AoEzEmDfGtDEtBaEnBg@fAv@|@rBuB~DhCe@rAmCl@x@bDq@vI_DbDaBoBeD?oFcCwDvAcDM?|@fGnChCcA|A^tElMi@J_DqDeDTcE{CqE`N}BcBuDtAT`BrD\\bDbE`Aa@nB}DdEn@n@dAo@z@aC?uBbFmBfAgKt@I`NjC`FTg@uAoDnBsDtM{@ElAkFnBW`Ax@n@|Ds@BnAiD`@OlA|E`A|AzBs@b@eEq@_AtAHpA`Bp@hCeBdFEzDsAFzAyD~AUjAr@r@zB_BbAJa@bC\\jDiAzBdCxEtBJpIgDrKlFYn@qHo@D`A|HrBgGa@_@z@vE|@jB|ASf@sFS]nAjB?xCdBhAdCxErCjFvY`J|KlDtAbCfJuDkFm@X~CnJhBEdErG`F~B`HmDjELu@jN|DbB~AjDpC_C|AEdAv@xD_@UtJqCdMt@rHnAlDxFlA~DuBzKqAhCxDc@iK^a@tDpPf@Us@uBMqC\\m@`@vCpBpCjH`Dl@|DzMpCdCpFb@hHr@vAdFvAhCGjMiElI}ApEFnHtGhErHf@jGkAfJn@hBzEw@bIr@fU@jLaCjXcBbN`FhLK|C`Fn@vVsA|HGlJaBrEPp@nCaIN_HhBaHRu`@lArJXdZ]pMyA`IvCjFl@dHtCnH?fEr@cAo@oKpBmNxBm@tI~@xDoCk@|BgMfGXrGtC`ElMt@dWfJhOw@tDiFNwGn@sB`LmGsBgE_CmAIcIm@iBX_@^f@nA|Ib@NoAiOx@uGm@|Dl@}D^BE|Bt@M@gEhAgBc@_CXmCnC}FnCaBXaDhAqA|Ch@~AvJbEmAjCsCJgC{CcFTiFpDoAmB{CMwBjDo@xAsBdCm@d@yAmBaCP}AdDaJxBgDxBo@",
+   "polyline": "gmleFwejwY~Ar@AoEzEmDfGtDEtBaEnBg@fAv@|@rBuB~DhCe@rAmCl@x@bDq@vI_DbDaBoBeD?oFcCwDvAcDM?|@fGnChCcA|A^tElMi@J_DqDeDTcE{CqE`N}BcBuDtAT`BrD\\bDbE`Aa@nB}DdEn@n@dAo@z@aC?uBbFmBfAgKt@I`NjC`FTg@uAoDnBsDtM{@ElAkFnBW`Ax@n@|Ds@BnAiD`@OlA|E`A|AzBs@b@eEq@_AtAHpA`Bp@hCeBdFEzDsAFzAyD~AUjAr@r@zB_BbAJa@bC\\jDiAzBdCxEtBJpIgDrKlFYn@qHo@D`A|HrBgGa@_@z@vE|@jB|ASf@sFS]nAjB?xCdBhAdCxErCjFvY`J|KlDtAbCfJuDkFm@X~CnJhBEdErG`F~B`HmDjELu@jN|DbB~AjDpC_C|AEdAv@xD_@UtJqCdMt@rHnAlDxFlA~DuBzKqAhCxDc@iK^a@tDpPf@Us@uBMqC\\m@`@vCpBpCjH`Dl@|DzMpCdCpFb@hHr@vAdFvAhCGjMiElI}ApEFnHtGhErHf@jGkAfJn@hBzEw@bIr@fU@jLaCjXcBbN`FhLK|C`Fn@vVsA|HGlJaBrEPp@nCaIN_HhBaHRu`@lArJXdZ]pMyA`IvCjFl@dHtCnH?fEr@cAo@oKpBmNxBm@tI~@xDoCk@|BgMfGXrGtC`ElMt@dWfJhOw@tDiFNwGn@sB`LmGsBgE_CmAIcIm@iBX_@^f@nA|Ib@NoAiOx@uGm@|Dl@}D^BE|Bt@M@gEhAgBc@_CXmCnC}FnCaBXaDhAqA|Ch@~AvJbEmAjCsCJgC{CcFTiFpDoAmB{CMwBjDo@xAsBdCm@d@yAmBaCP}AdDaJxBgDxBo@",
+   "lengthMeters": 28634,
    "geocode": null,
    "kind": "winterClosure",
    "minCc": null,
@@ -414,7 +415,7 @@
     "07400700110"
    ],
    "alreadyRegistered": true,
-   "registeredRatio": 0.88,
+   "registeredRatio": 0.9,
    "registeredName": "磐梯吾妻スカイライン",
    "osmSeasonName": null
   },
@@ -532,15 +533,6 @@
    "meters": 9600,
    "label": "雪の規制＋冬期通行不可",
    "status": "目印の間に入らない"
-  },
-  {
-   "id": "07400530050",
-   "road": "会津高田柳津線",
-   "from": "会津若松三島線",
-   "to": "会津若松三島線",
-   "meters": 200,
-   "label": "雨量規制＋冬期通行不可",
-   "status": "距離で置いた区切りを含む"
   },
   {
    "id": "07400590130",

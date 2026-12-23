@@ -1,7 +1,7 @@
 {
  "prefecture": "山形県",
  "romaji": "yamagata",
- "builtAt": "2026-12-07T14:08:37.278Z",
+ "builtAt": "2026-12-23T23:14:45.832Z",
  "count": 18,
  "source": "census",
  "sourceUrl": "https://www.mlit.go.jp/road/census/r3/",
@@ -88,7 +88,7 @@
    "target": "異常気象時等通行規制区分 6（雨量規制＋冬期通行不可）",
    "targetLabel": "二輪すべて",
    "confidence": "センサス",
-   "reason": "道路交通センサス（令和3年度）で「雨量規制＋冬期通行不可」の区間（3区間・区間延長 20.4km） / 期間はセンサスに無い。道路管理者の発表で日付を入れてから登録すること / 閉まるのは区間の一部のことがある。始点・終点をゲートの位置に詰めること / 区間の端の一部は距離で置いた。始点・終点を地図で確かめること",
+   "reason": "道路交通センサス（令和3年度）で「雨量規制＋冬期通行不可」の区間（4区間・区間延長 22.1km） / 期間はセンサスに無い。道路管理者の発表で日付を入れてから登録すること / 閉まるのは区間の一部のことがある。始点・終点をゲートの位置に詰めること / 区間の端の一部は距離で置いた。始点・終点を地図で確かめること",
    "chainPolyline": "_|lfF}vqtY_GvJwCbAeC~CoDf@wAxACfAbCCv@fBhBW_CpIeEgB}AdAqACkBlDqAJmDaJBsCbBqBwDwE_@\\EvEaBZ{@zC{Bx@mBnCkGwEsC_@MdA|Bv@xA|Ev@vHnA~AMnA_ACuAsCiCUeCzCkCuAy@PY~GmBtCuPAoDo@QjC{BpBk@hCaLfIoPhWoAzFqDnAiBvCyFk@mEhCmGh@{Fo@cG_DeFc@gGmC_E}JgEiB}AsEuAw@qTnFUjDiFbDuCaAgCRoGfQoCbBeAdDmDJ}GxDeChGyJfAkFbFkBfNtDxKq@lH}BzEFxH{AjJcA~Wi@jA{EdBiLxXsLhTeDdDmGfB_S~@wDfEaDb@cf@{Pi^mTuJAuQzF}SuBuNgMmFl@eIlPo@fQoDzJqGnhAkA~HgHtPgKzMiCvGyJpLuAxLyDjCmAvHwC~CuJ`TwHhFmEjHe@zVkEfKmDzB{UhDkg@bA{ZmBqT}ImL]iCcC",
    "polyline": "_|lfF}vqtY_GvJwCbAeC~CoDf@wAxACfAbCCv@fBhBW_CpIeEgB}AdAqACkBlDqAJmDaJBsCbBqBwDwE_@\\EvEaBZ{@zC{Bx@mBnCkGwEsC_@MdA|Bv@xA|Ev@vHnA~AMnA_ACuAsCiCUeCzCkCuAy@PY~GmBtCuPAoDo@QjC{BpBk@hCaLfIoPhWoAzFqDnAiBvCyFk@mEhCmGh@{Fo@cG_DeFc@gGmC_E}JgEiB}AsEuAw@qTnFUjDiFbDuCaAgCRoGfQoCbBeAdDmDJ}GxDeChGyJfAkFbFkBfNtDxKq@lH}BzEFxH{AjJcA~Wi@jA{EdBiLxXsLhTeDdDmGfB_S~@wDfEaDb@cf@{Pi^mTuJAuQzF}SuBuNgMmFl@eIlPo@fQoDzJqGnhAkA~HgHtPgKzMiCvGyJpLuAxLyDjCmAvHwC~CuJ`TwHhFmEjHe@zVkEfKmDzB{UhDkg@bA{ZmBqT}ImL]iCcC",
    "lengthMeters": 22273,
@@ -101,10 +101,11 @@
    "activeDays": null,
    "includesHoliday": false,
    "activeHours": null,
-   "fragmentCount": 3,
+   "fragmentCount": 4,
    "censusSections": [
     "06400080070",
     "06400080080",
+    "06400080090",
     "06400080100"
    ],
    "alreadyRegistered": false,
@@ -218,6 +219,43 @@
    "osmSeasonName": null
   },
   {
+   "id": "censusw-yamagata-06303470150",
+   "prefecture": "山形県",
+   "city": "",
+   "sourceRoad": "国道347号",
+   "matchedName": "国道347号",
+   "from": "国道13号(尾花沢新庄道路)",
+   "to": "国道347号",
+   "target": "異常気象時等通行規制区分 6（雨量規制＋冬期通行不可）",
+   "targetLabel": "二輪すべて",
+   "confidence": "センサス",
+   "reason": "道路交通センサス（令和3年度）で「雨量規制＋冬期通行不可」の区間（5区間・区間延長 17.8km） / 期間はセンサスに無い。道路管理者の発表で日付を入れてから登録すること / 閉まるのは区間の一部のことがある。始点・終点をゲートの位置に詰めること / 区間の端の一部は距離で置いた。始点・終点を地図で確かめること",
+   "chainPolyline": "srsjFq`zwYqb@q_B{AqIk@}KbIm_BtIib@jAaN|J{gEyBcS}@kl@f@eNn@cGvUyc@jO_R|Na\\|T}]z@mOaEgPzFmZc@yL_EgHzDyZtBwBbAkFuB{KhAkEb@{HtEsGs@yI`@{FiDwGfAkFe@sY~Ii`@sDoJwO{@eCkCeDu@_BaHoGwE{Ir@}CgHgDgCwCiBuJaBSsBl@uA|MeEbD{F^wDsBqHaFkEc@uPsEaFoCcN}F_NqAoO",
+   "polyline": "srsjFq`zwYqb@q_B{AqIk@}KbIm_BtIib@jAaN|J{gEyBcS}@kl@f@eNn@cGvUyc@jO_R|Na\\|T}]z@mOaEgPzFmZc@yL_EgHzDyZtBwBbAkFuB{KhAkEb@{HtEsGs@yI`@{FiDwGfAkFe@sY~Ii`@sDoJwO{@eCkCeDu@_BaHoGwE{Ir@}CgHgDgCwCiBuJaBSsBl@uA|MeEbD{F^wDsBqHaFkEc@uPsEaFoCcN}F_NqAoO",
+   "lengthMeters": 17809,
+   "geocode": null,
+   "kind": "winterClosure",
+   "minCc": null,
+   "maxCc": null,
+   "activePeriod": null,
+   "activeMonths": null,
+   "activeDays": null,
+   "includesHoliday": false,
+   "activeHours": null,
+   "fragmentCount": 5,
+   "censusSections": [
+    "06303470150",
+    "06303470160",
+    "06303470170",
+    "06303470180",
+    "06303470190"
+   ],
+   "alreadyRegistered": false,
+   "registeredRatio": 0,
+   "registeredName": null,
+   "osmSeasonName": null
+  },
+  {
    "id": "censusw-yamagata-06400290020",
    "prefecture": "山形県",
    "city": "",
@@ -247,42 +285,6 @@
     "06400290030",
     "06400290040",
     "06400290050"
-   ],
-   "alreadyRegistered": false,
-   "registeredRatio": 0,
-   "registeredName": null,
-   "osmSeasonName": null
-  },
-  {
-   "id": "censusw-yamagata-06303470160",
-   "prefecture": "山形県",
-   "city": "",
-   "sourceRoad": "国道347号",
-   "matchedName": "国道347号",
-   "from": "国道13号",
-   "to": "国道347号",
-   "target": "異常気象時等通行規制区分 6（雨量規制＋冬期通行不可）",
-   "targetLabel": "二輪すべて",
-   "confidence": "センサス",
-   "reason": "道路交通センサス（令和3年度）で「雨量規制＋冬期通行不可」の区間（4区間・区間延長 17.3km） / 期間はセンサスに無い。道路管理者の発表で日付を入れてから登録すること / 閉まるのは区間の一部のことがある。始点・終点をゲートの位置に詰めること",
-   "chainPolyline": "k~sjFa`{wY{WkcAeBeSbIm_BtIib@jAaN|J{gEyBcS}@kl@f@eNn@cGvUyc@jO_R|Na\\|T}]z@mOaEgPzFmZc@yL_EgHzDyZtBwBbAkFuB{KhAkEb@{HtEsGs@yI`@{FiDwGfAkFe@sY~Ii`@sDoJwO{@eCkCeDu@_BaHoGwE{Ir@}CgHgDgCwCiBuJaBSsBl@uA|MeEbD{F^wDsBqHaFkEc@uPsEaFoCcN}F_NqAoO",
-   "polyline": "k~sjFa`{wY{WkcAeBeSbIm_BtIib@jAaN|J{gEyBcS}@kl@f@eNn@cGvUyc@jO_R|Na\\|T}]z@mOaEgPzFmZc@yL_EgHzDyZtBwBbAkFuB{KhAkEb@{HtEsGs@yI`@{FiDwGfAkFe@sY~Ii`@sDoJwO{@eCkCeDu@_BaHoGwE{Ir@}CgHgDgCwCiBuJaBSsBl@uA|MeEbD{F^wDsBqHaFkEc@uPsEaFoCcN}F_NqAoO",
-   "lengthMeters": 17324,
-   "geocode": null,
-   "kind": "winterClosure",
-   "minCc": null,
-   "maxCc": null,
-   "activePeriod": null,
-   "activeMonths": null,
-   "activeDays": null,
-   "includesHoliday": false,
-   "activeHours": null,
-   "fragmentCount": 4,
-   "censusSections": [
-    "06303470160",
-    "06303470170",
-    "06303470180",
-    "06303470190"
    ],
    "alreadyRegistered": false,
    "registeredRatio": 0,
@@ -601,10 +603,10 @@
    "target": "異常気象時等通行規制区分 6（雨量規制＋冬期通行不可）",
    "targetLabel": "二輪すべて",
    "confidence": "センサス",
-   "reason": "道路交通センサス（令和3年度）で「雨量規制＋冬期通行不可」の区間（2区間・区間延長 13.5km） / 期間はセンサスに無い。道路管理者の発表で日付を入れてから登録すること / 閉まるのは区間の一部のことがある。始点・終点をゲートの位置に詰めること / 登録済みの「蔵王エコーライン」と重なっている（81%・二重登録に注意） / 区間の端の一部は距離で置いた。始点・終点を地図で確かめること",
-   "chainPolyline": "kzugFetcxYcBvBsClLrFnSnD~A`L}DdBlBy@tCaNrII~@fDAtMpCnEW|@hAMnBaKvLShBl@hBvD^fMqHdKkAPdAmCzA{AhEj@rCxBf@xHeH|DmHv@VuBzI}FbKcCnIeHnJf@j@zD{BtCS`I`BNhAiEVePpJgNpBa@~AzIxCdJmAdFfBvHUdChAn@tBi@^wAgAoGdCoIf@oBlCkKzEqHa@Pz@`Fj@jFnNnFvE_A`CgDSoHnAsA~Bi@|DdAfHrHlG`ApBuD~_@VfD`ChCLlAwBfRuCxDbAlArEwAf@~@aGzEiFtA\\l@`EVlC_ALpAuDhBwBlEaBj@mBe@wAz@Px@|ASnAlApCXfA]vAcCj@JEdA}DjGqFReIkAoFiF}L_@@|B~HlH[t@yBOe@v@lCrDS~FcAPs@sEqBc@}@hAqAjJ",
-   "polyline": "kzugFetcxYcBvBsClLrFnSnD~A`L}DdBlBy@tCaNrII~@fDAtMpCnEW|@hAMnBaKvLShBl@hBvD^fMqHdKkAPdAmCzA{AhEj@rCxBf@xHeH|DmHv@VuBzI}FbKcCnIeHnJf@j@zD{BtCS`I`BNhAiEVePpJgNpBa@~AzIxCdJmAdFfBvHUdChAn@tBi@^wAgAoGdCoIf@oBlCkKzEqHa@Pz@`Fj@jFnNnFvE_A`CgDSoHnAsA~Bi@|DdAfHrHlG`ApBuD~_@VfD`ChCLlAwBfRuCxDbAlArEwAf@~@aGzEiFtA\\l@`EVlC_ALpAuDhBwBlEaBj@mBe@wAz@Px@|ASnAlApCXfA]vAcCj@JEdA}DjGqFReIkAoFiF}L_@@|B~HlH[t@yBOe@v@lCrDS~FcAPs@sEqBc@}@hAqAjJ",
-   "lengthMeters": 13907,
+   "reason": "道路交通センサス（令和3年度）で「雨量規制＋冬期通行不可」の区間（2区間・区間延長 13.5km） / 期間はセンサスに無い。道路管理者の発表で日付を入れてから登録すること / 閉まるのは区間の一部のことがある。始点・終点をゲートの位置に詰めること / 登録済みの「蔵王エコーライン」と重なっている（83%・二重登録に注意） / 区間の端の一部は距離で置いた。始点・終点を地図で確かめること",
+   "chainPolyline": "kzugFetcxYcBvBsClLrFnSnD~A`L}DdBlBy@tCaNrII~@fDAtMpCnEW|@hAMnBaKvLShBl@hBvD^fMqHdKkAPdAmCzA{AhEj@rCxBf@xHeH|DmHv@VuBzI}FbKcCnIeHnJf@j@zD{BtCS`I`BNhAiEVePpJgNpBa@~AzIxCdJmAdFfBvHUdChAn@dBi@n@wAgAoGdCoIf@oBlCkKzEqHa@Pz@`Fj@jFnNnFvE_A`CgDSoHnAsA~Bi@|DdAfHrHlG`ApBuD~_@VfD`ChCLlAwBfRuCxDvAnA~DyAj@n@eGjFiFtA\\l@`EVlC_ALpAuDhBwBlEaBj@mBe@wAz@Px@|ASnAlApCX`EaDBpAwCpFwGl@eIkAoFiF}Ky@m@r@NbB~HlH[t@yBOe@v@lCrD_@pGiAUm@kE{BG",
+   "polyline": "kzugFetcxYcBvBsClLrFnSnD~A`L}DdBlBy@tCaNrII~@fDAtMpCnEW|@hAMnBaKvLShBl@hBvD^fMqHdKkAPdAmCzA{AhEj@rCxBf@xHeH|DmHv@VuBzI}FbKcCnIeHnJf@j@zD{BtCS`I`BNhAiEVePpJgNpBa@~AzIxCdJmAdFfBvHUdChAn@dBi@n@wAgAoGdCoIf@oBlCkKzEqHa@Pz@`Fj@jFnNnFvE_A`CgDSoHnAsA~Bi@|DdAfHrHlG`ApBuD~_@VfD`ChCLlAwBfRuCxDvAnA~DyAj@n@eGjFiFtA\\l@`EVlC_ALpAuDhBwBlEaBj@mBe@wAz@Px@|ASnAlApCX`EaDBpAwCpFwGl@eIkAoFiF}Ky@m@r@NbB~HlH[t@yBOe@v@lCrD_@pGiAUm@kE{BG",
+   "lengthMeters": 13704,
    "geocode": null,
    "kind": "winterClosure",
    "minCc": null,
@@ -620,7 +622,7 @@
     "06400120030"
    ],
    "alreadyRegistered": true,
-   "registeredRatio": 0.81,
+   "registeredRatio": 0.83,
    "registeredName": "蔵王エコーライン",
    "osmSeasonName": null
   }
@@ -643,15 +645,6 @@
    "meters": 3700,
    "label": "雨量規制＋冬期通行不可",
    "status": "目印の間に入らない"
-  },
-  {
-   "id": "06303470150",
-   "road": "国道347号",
-   "from": "国道13号(尾花沢新庄道路)",
-   "to": "国道13号",
-   "meters": 500,
-   "label": "雨量規制＋冬期通行不可",
-   "status": "距離で置いた区切りを含む"
   },
   {
    "id": "06400030180",
@@ -679,15 +672,6 @@
    "meters": 2000,
    "label": "その他の規制＋冬期通行不可",
    "status": "目印の間に入らない"
-  },
-  {
-   "id": "06400080090",
-   "road": "川西小国線",
-   "from": "玉川沼沢線",
-   "to": "玉川沼沢線",
-   "meters": 1700,
-   "label": "雨量規制＋冬期通行不可",
-   "status": "距離で置いた区切りを含む"
   },
   {
    "id": "06400130080",

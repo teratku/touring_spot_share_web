@@ -36,8 +36,8 @@ CSV に座標は無く、位置の手がかりは「路線番号・起点側／�
 
 使い方（OSM の焼き直しのたびに作り直す。センサスの CSV は国交省のサイトから落とす）:
   ~/Documents/OSM道路データ更新/osm-env/bin/python admin/buildCensusTraffic.py \\
-      ~/Documents/OSM道路データ更新/valhalla/japan_files/japan.osm.pbf <kasyoNN.csv の置き場> [--prefs 13,14]
-  （pyosmium・shapely・osmium コマンドが要る。東京で約5分）
+      ~/Documents/OSM道路データ更新/valhalla/japan_files/japan.osm.pbf <kasyoNN.csv の置き場> [--prefs 13,14] [--jobs 6]
+  （pyosmium・shapely・osmium コマンドが要る。東京で約5分・全国は --jobs 6 で約25分）
   県ごとの結果は作業場（--work）に残し、最後に全部をまとめて `admin/data/census-ways.json` に書く。
 
 形: { source, osm, built, prefs: [...], ways: { "<OSM の道 ID>": [混雑度×100, 朝夕の旅行速度×10, 昼間の旅行速度×10(, 細い区間の車道幅員×10)] } }
@@ -51,6 +51,7 @@ CSV に座標は無く、位置の手がかりは「路線番号・起点側／�
 """
 import argparse
 import collections
+import concurrent.futures
 import csv
 import heapq
 import io
@@ -757,11 +758,34 @@ def report(results):
     return "\n".join(lines)
 
 
+def build(job):
+    """1県ぶんを作って作業場に書く（並べて走らせるので、受け渡しは1つの組にする）"""
+    pbf_all, csv_path, code, work, prefectures = job
+    t0 = time.time()
+    rows = read_census(csv_path)
+    with tempfile.TemporaryDirectory(dir=work) as tmp:
+        pbf = extract_prefecture(pbf_all, code, prefectures, tmp)
+        osm = load_osm(pbf)
+    results = Matcher(osm, code).run(rows)
+    ways = assign_ways(results, osm["ways"])
+    json.dump({"pref": code, "ways": ways,
+               "stats": {k: v for k, v in collections.Counter(r["status"] for r in results).items()}},
+              open(os.path.join(work, f"census-ways-{code}.json"), "w"), ensure_ascii=False)
+    winter = winter_sections(results)
+    json.dump({"pref": code, "prefecture": PREF[code], "osm": os.path.basename(pbf_all),
+               "built": time.strftime("%Y-%m-%d"), "sections": winter},
+              open(os.path.join(work, f"census-winter-{code}.json"), "w"), ensure_ascii=False)
+    narrow = sum(1 for v in ways.values() if len(v) > 3)
+    return (f"{code} {PREF[code]}: 道 {len(ways)} 本・細い区間の道 {narrow} 本・冬期通行不可 {len(winter)} 区間"
+            f"（{time.time() - t0:.0f}秒）\n{report(results)}")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("pbf")
     ap.add_argument("census_dir", help="kasyoNN.csv の置き場")
     ap.add_argument("--prefs", default="", help="作る県の番号（例 13,14）。省略すると置き場にある CSV すべて")
+    ap.add_argument("--jobs", type=int, default=1, help="並べて作る県の数（1つで約2GB使う）")
     ap.add_argument("--work", default=os.path.expanduser("~/Documents/OSM道路データ更新/census-work"))
     here = os.path.dirname(os.path.abspath(__file__))
     ap.add_argument("--prefectures", default=os.path.join(here, "data", "japan-prefectures.geojson"))
@@ -777,24 +801,20 @@ def main():
     for code in prefs:
         if code not in files:
             sys.exit(f"{code} の CSV が無い（{a.census_dir}）")
-        t0 = time.time()
-        rows = read_census(files[code])
-        with tempfile.TemporaryDirectory(dir=a.work) as tmp:
-            pbf = extract_prefecture(a.pbf, code, a.prefectures, tmp)
-            osm = load_osm(pbf)
-        results = Matcher(osm, code).run(rows)
-        ways = assign_ways(results, osm["ways"])
-        json.dump({"pref": code, "ways": ways,
-                   "stats": {k: v for k, v in collections.Counter(r["status"] for r in results).items()}},
-                  open(os.path.join(a.work, f"census-ways-{code}.json"), "w"), ensure_ascii=False)
-        winter = winter_sections(results)
-        json.dump({"pref": code, "prefecture": PREF[code], "osm": os.path.basename(a.pbf),
-                   "built": time.strftime("%Y-%m-%d"), "sections": winter},
-                  open(os.path.join(a.work, f"census-winter-{code}.json"), "w"), ensure_ascii=False)
-        narrow = sum(1 for v in ways.values() if len(v) > 3)
-        print(f"{code} {PREF[code]}: 道 {len(ways)} 本・細い区間の道 {narrow} 本・冬期通行不可 {len(winter)} 区間"
-              f"（{time.time() - t0:.0f}秒）")
-        print(report(results))
+    # 大きい県から始める（最後に大きい県だけ残って待つのを避ける）
+    prefs.sort(key=lambda p: -os.path.getsize(files[p]))
+    failed = []
+    with concurrent.futures.ProcessPoolExecutor(max_workers=max(1, a.jobs)) as pool:
+        futures = {pool.submit(build, (a.pbf, files[p], p, a.work, a.prefectures)): p for p in prefs}
+        for f in concurrent.futures.as_completed(futures):
+            try:
+                print(f.result(), flush=True)
+            except Exception as e:   # 1県が落ちても、ほかの県は続ける
+                failed.append(futures[f])
+                print(f"❌ {futures[f]}: {type(e).__name__}: {e}", flush=True)
+    if failed:
+        # ⚠️ まとめを書かない。作業場に残る前の結果と混ざって、気づかずに配信してしまう
+        sys.exit(f"作れなかった県: {','.join(sorted(failed))}（まとめは書いていない）")
     # 作業場にある県をすべてまとめる（あとに作った県が先の県の道を上書きする）
     merged, built = {}, []
     for f in sorted(os.listdir(a.work)):

@@ -1,8 +1,8 @@
 {
  "prefecture": "宮城県",
  "romaji": "miyagi",
- "builtAt": "2026-12-07T14:08:36.547Z",
- "count": 4,
+ "builtAt": "2026-12-23T23:14:45.238Z",
+ "count": 5,
  "source": "census",
  "sourceUrl": "https://www.mlit.go.jp/road/census/r3/",
  "attribution": "出典：令和3年度全国道路・街路交通情勢調査（国土交通省）を加工して作成",
@@ -35,6 +35,40 @@
    "fragmentCount": 1,
    "censusSections": [
     "04303470010"
+   ],
+   "alreadyRegistered": false,
+   "registeredRatio": 0,
+   "registeredName": null,
+   "osmSeasonName": null
+  },
+  {
+   "id": "censusw-miyagi-04303980470",
+   "prefecture": "宮城県",
+   "city": "",
+   "sourceRoad": "国道398号",
+   "matchedName": "国道398号",
+   "from": "鎌内林道と接続",
+   "to": "国道398号",
+   "target": "異常気象時等通行規制区分 8（その他の規制＋冬期通行不可）",
+   "targetLabel": "二輪すべて",
+   "confidence": "センサス",
+   "reason": "道路交通センサス（令和3年度）で「その他の規制＋冬期通行不可」の区間（2区間・区間延長 14.4km） / 期間はセンサスに無い。道路管理者の発表で日付を入れてから登録すること / 閉まるのは区間の一部のことがある。始点・終点をゲートの位置に詰めること / 区間の端の一部は距離で置いた。始点・終点を地図で確かめること",
+   "chainPolyline": "ueelF}rfzYqErC|BzDiFStDdAL|@cIrDh@|B`C|Ag@n@cD_CNjAxBnBc@f@iCmApBlDaCi@{JdPgF`D_EnH`EtHxI{@|@p@?xCiApA]lDsIFv@fGpB~CkArJh@`PiHeBmDxC}Il@}M`L{GlA_F~J_KbGmGbNmMbLuBHiGqBuLGmBt@sBtIcFdHgGtDsDtI{HxAcGnHIfAh@d@tEaBn@l@wHvJgBJkCkCkKdBmFsAsDtAqCaDmA?}Md\\}B~@wF]eFxI_EzBs@s@JsG}AwDs@qGjBsD`@eE{@a@qFb@_M|KcHbBkDpGbAzGUdB{@t@yEBsCbHoDfBkA]c@oAjA{FCuF}@uAmGn@_DjCkK|AsDkDcL}A{FvKaJwDwDdEyFbBeDpCcEcA{Aj@cPxKqGtP",
+   "polyline": "ueelF}rfzYqErC|BzDiFStDdAL|@cIrDh@|B`C|Ag@n@cD_CNjAxBnBc@f@iCmApBlDaCi@{JdPgF`D_EnH`EtHxI{@|@p@?xCiApA]lDsIFv@fGpB~CkArJh@`PiHeBmDxC}Il@}M`L{GlA_F~J_KbGmGbNmMbLuBHiGqBuLGmBt@sBtIcFdHgGtDsDtI{HxAcGnHIfAh@d@tEaBn@l@wHvJgBJkCkCkKdBmFsAsDtAqCaDmA?}Md\\}B~@wF]eFxI_EzBs@s@JsG}AwDs@qGjBsD`@eE{@a@qFb@_M|KcHbBkDpGbAzGUdB{@t@yEBsCbHoDfBkA]c@oAjA{FCuF}@uAmGn@_DjCkK|AsDkDcL}A{FvKaJwDwDdEyFbBeDpCcEcA{Aj@cPxKqGtP",
+   "lengthMeters": 14333,
+   "geocode": null,
+   "kind": "winterClosure",
+   "minCc": null,
+   "maxCc": null,
+   "activePeriod": null,
+   "activeMonths": null,
+   "activeDays": null,
+   "includesHoliday": false,
+   "activeHours": null,
+   "fragmentCount": 2,
+   "censusSections": [
+    "04303980470",
+    "04303980490"
    ],
    "alreadyRegistered": false,
    "registeredRatio": 0,
@@ -142,24 +176,6 @@
   }
  ],
  "unmatched": [
-  {
-   "id": "04303980470",
-   "road": "国道398号",
-   "from": "鎌内林道と接続",
-   "to": "",
-   "meters": 6800,
-   "label": "その他の規制＋冬期通行不可",
-   "status": "距離で置いた区切りを含む"
-  },
-  {
-   "id": "04303980490",
-   "road": "国道398号",
-   "from": "",
-   "to": "国道398号",
-   "meters": 7600,
-   "label": "その他の規制＋冬期通行不可",
-   "status": "距離で置いた区切りを含む"
-  },
   {
    "id": "04400420050",
    "road": "築館栗駒公園線",

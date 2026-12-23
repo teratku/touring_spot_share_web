@@ -1,7 +1,7 @@
 {
  "prefecture": "島根県",
  "romaji": "shimane",
- "builtAt": "2026-12-07T14:08:40.382Z",
+ "builtAt": "2026-12-23T23:14:48.316Z",
  "count": 7,
  "source": "census",
  "sourceUrl": "https://www.mlit.go.jp/road/census/r3/",
@@ -150,11 +150,11 @@
    "sourceRoad": "邑南飯南線",
    "matchedName": "邑南飯南線",
    "from": "邑南町・美郷町境",
-   "to": "邑南美郷線",
+   "to": "国道375号",
    "target": "異常気象時等通行規制区分 5（冬期通行不可）",
    "targetLabel": "二輪すべて",
    "confidence": "センサス",
-   "reason": "道路交通センサス（令和3年度）で「冬期通行不可」の区間（1区間・区間延長 9.7km） / 期間はセンサスに無い。道路管理者の発表で日付を入れてから登録すること / 閉まるのは区間の一部のことがある。始点・終点をゲートの位置に詰めること / 区間の端の一部は距離で置いた。始点・終点を地図で確かめること",
+   "reason": "道路交通センサス（令和3年度）で「冬期通行不可」の区間（2区間・区間延長 9.9km） / 期間はセンサスに無い。道路管理者の発表で日付を入れてから登録すること / 閉まるのは区間の一部のことがある。始点・終点をゲートの位置に詰めること / 区間の端の一部は距離で置いた。始点・終点を地図で確かめること",
    "chainPolyline": "k`htEm`fhXmEaEc@aDFyEbB}JcBmNK_g@cAgLqAiAcPu@kPoLwD}EsGoCuAyG{@iIzFsWlBkNs@yAxBgDBuAgJt@qIcBgZhCuJuBqBqCwEqAuCkGDkEqCqDcAcFcEgDoMgGoNoKoBoHFkC}AkAs@wB{DoCi@gE}Fg@iCvAqDoAYsFyIOf@aE{@wDn@uBpBgDlDw@v@aBeG}F",
    "polyline": "k`htEm`fhXmEaEc@aDFyEbB}JcBmNK_g@cAgLqAiAcPu@kPoLwD}EsGoCuAyG{@iIzFsWlBkNs@yAxBgDBuAgJt@qIcBgZhCuJuBqBqCwEqAuCkGDkEqCqDcAcFcEgDoMgGoNoKoBoHFkC}AkAs@wB{DoCi@gE}Fg@iCvAqDoAYsFyIOf@aE{@wDn@uBpBgDlDw@v@aBeG}F",
    "lengthMeters": 8158,
@@ -167,9 +167,10 @@
    "activeDays": null,
    "includesHoliday": false,
    "activeHours": null,
-   "fragmentCount": 1,
+   "fragmentCount": 2,
    "censusSections": [
-    "32400550020"
+    "32400550020",
+    "32400550030"
    ],
    "alreadyRegistered": false,
    "registeredRatio": 0,
@@ -270,15 +271,6 @@
    "meters": 2300,
    "label": "冬期通行不可",
    "status": "目印の間に入らない"
-  },
-  {
-   "id": "32400550030",
-   "road": "邑南飯南線",
-   "from": "邑南美郷線",
-   "to": "国道375号",
-   "meters": 200,
-   "label": "冬期通行不可",
-   "status": "距離で置いた区切りを含む"
   }
  ]
 }
