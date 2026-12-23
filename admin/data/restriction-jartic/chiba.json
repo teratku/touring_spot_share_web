@@ -1,12 +1,12 @@
 {
   "prefecture": "千葉県",
   "romaji": "chiba",
-  "attribution": "出典：「交通規制情報」（公益財団法人日本道路交通情報センター）（https://www.jartic.or.jp/service/opendata/）（2026-10-24に利用）を加工して作成",
+  "attribution": "出典：「交通規制情報」（公益財団法人日本道路交通情報センター）（https://www.jartic.or.jp/service/opendata/）（2026-12-23に利用）を加工して作成",
   "sourceUrl": "https://www.jartic.or.jp/service/opendata/",
-  "targetMonth": "2026年08月",
-  "releaseDay": "2026年10月01日",
-  "fetchedAt": "2026-10-24T12:17:02.435Z",
-  "totalRows": 115777,
+  "targetMonth": "2026年10月",
+  "releaseDay": "2026年12月01日",
+  "fetchedAt": "2026-12-23T09:54:05.742Z",
+  "totalRows": 115728,
   "candidates": [
     {
       "id": "jartic-13000000000000000000000000008932",
@@ -4131,6 +4131,146 @@
       "reason": "車両通行止め / 07:00〜08:30 / 意思決定 1987/08/10"
     },
     {
+      "id": "jartic-13000000000000000000000000009452",
+      "kind": "noMotorcycle",
+      "name": null,
+      "prefecture": "千葉県",
+      "points": [
+        [
+          139.964338038345,
+          35.820416841597
+        ],
+        [
+          139.963969072238,
+          35.8204858236021
+        ],
+        [
+          139.963680099217,
+          35.820532810521
+        ],
+        [
+          139.963455120253,
+          35.8205688004281
+        ],
+        [
+          139.963319133267,
+          35.8205857950048
+        ],
+        [
+          139.963172147608,
+          35.8205997897643
+        ],
+        [
+          139.962791185992,
+          35.8206167789168
+        ],
+        [
+          139.96265519995,
+          35.820618775621
+        ],
+        [
+          139.962375226094,
+          35.8206637630617
+        ],
+        [
+          139.961688288391,
+          35.8208027282587
+        ],
+        [
+          139.960847366758,
+          35.8209386905623
+        ]
+      ],
+      "note": "車両通行止め",
+      "activeMonths": null,
+      "activeDays": null,
+      "includesHoliday": false,
+      "activeHours": {
+        "from": "07:00",
+        "to": "08:30"
+      },
+      "minCc": 0,
+      "maxCc": 50,
+      "jartic": {
+        "kindCode": "5",
+        "kindName": "車両通行止め",
+        "vehicles": [
+          "原付"
+        ],
+        "dayLabel": null,
+        "decidedAt": "1987/08/10"
+      },
+      "source": "jartic",
+      "nameSource": null,
+      "chainPolyline": "sdsyEcxguYa@jEEbC_AhJ",
+      "sourceRoad": "(名前が引けず)",
+      "matchedName": "",
+      "city": "",
+      "from": "",
+      "to": "",
+      "targetLabel": "原付",
+      "confidence": "JARTIC",
+      "reason": "車両通行止め / 07:00〜08:30 / 意思決定 1987/08/10"
+    },
+    {
+      "id": "jartic-13000000000000000000000000009466",
+      "kind": "noMotorcycle",
+      "name": null,
+      "prefecture": "千葉県",
+      "points": [
+        [
+          139.960825367246,
+          35.82096668614
+        ],
+        [
+          139.961019316544,
+          35.82144662287
+        ],
+        [
+          139.96057235026,
+          35.8216415857119
+        ],
+        [
+          139.960166379565,
+          35.821838549231
+        ],
+        [
+          139.959827410446,
+          35.8219025329115
+        ]
+      ],
+      "note": "車両通行止め",
+      "activeMonths": null,
+      "activeDays": null,
+      "includesHoliday": false,
+      "activeHours": {
+        "from": "07:00",
+        "to": "08:30"
+      },
+      "minCc": 0,
+      "maxCc": 50,
+      "jartic": {
+        "kindCode": "5",
+        "kindName": "車両通行止め",
+        "vehicles": [
+          "原付"
+        ],
+        "dayLabel": null,
+        "decidedAt": "2000/09/21"
+      },
+      "source": "jartic",
+      "nameSource": null,
+      "chainPolyline": "ahsyEebguY_Be@mAhDKbA",
+      "sourceRoad": "(名前が引けず)",
+      "matchedName": "",
+      "city": "",
+      "from": "",
+      "to": "",
+      "targetLabel": "原付",
+      "confidence": "JARTIC",
+      "reason": "車両通行止め / 07:00〜08:30 / 意思決定 2000/09/21"
+    },
+    {
       "id": "jartic-13000000000000000000000000009475",
       "kind": "noMotorcycle",
       "name": null,
@@ -5038,72 +5178,6 @@
       "targetLabel": "原付",
       "confidence": "JARTIC",
       "reason": "車両通行止め / 07:00〜08:30 / 意思決定 2004/10/22"
-    },
-    {
-      "id": "jartic-13000000000000000000000000009566",
-      "kind": "noMotorcycle",
-      "name": null,
-      "prefecture": "千葉県",
-      "points": [
-        [
-          140.281696473669,
-          35.6613075740756
-        ],
-        [
-          140.281132519691,
-          35.6614215692339
-        ],
-        [
-          140.280618561283,
-          35.6615245648213
-        ],
-        [
-          140.279926617097,
-          35.6616555604383
-        ],
-        [
-          140.279374661527,
-          35.6617605573161
-        ],
-        [
-          140.278949695707,
-          35.6618325556739
-        ],
-        [
-          140.278624721652,
-          35.6618995532154
-        ]
-      ],
-      "note": "車両通行止め",
-      "activeMonths": null,
-      "activeDays": null,
-      "includesHoliday": false,
-      "activeHours": {
-        "from": "07:00",
-        "to": "08:30"
-      },
-      "minCc": 0,
-      "maxCc": 50,
-      "jartic": {
-        "kindCode": "5",
-        "kindName": "車両通行止め",
-        "vehicles": [
-          "原付"
-        ],
-        "dayLabel": null,
-        "decidedAt": "2002/08/22"
-      },
-      "source": "jartic",
-      "nameSource": null,
-      "chainPolyline": "ebtxEswewYuBfR",
-      "sourceRoad": "(名前が引けず)",
-      "matchedName": "",
-      "city": "",
-      "from": "",
-      "to": "",
-      "targetLabel": "原付",
-      "confidence": "JARTIC",
-      "reason": "車両通行止め / 07:00〜08:30 / 意思決定 2002/08/22"
     },
     {
       "id": "jartic-13000000000000000000000000009584",

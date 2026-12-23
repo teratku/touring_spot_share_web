@@ -34,6 +34,7 @@
  *   node fetchJarticRestrictions.js --list                  # 何月ぶんが出ているか見る
  *   node fetchJarticRestrictions.js --prefecture 神奈川県
  *   node fetchJarticRestrictions.js --all                   # 47県（時間がかかる）
+ *   node fetchJarticRestrictions.js --diff                  # 取りに行かず、手元の控えの増減だけ出す
  */
 "use strict";
 
@@ -43,6 +44,7 @@ const path = require("path");
 const { execFileSync } = require("child_process");
 const { ROMAJI } = require("./lib/prefectureRomaji");
 const { toCandidate } = require("./lib/jarticRestrictions");
+const { diffMonths } = require("./lib/jarticDiff");
 const { roadsAtPoint } = require("./lib/roadsAtPoint");
 const { encode: encodePolyline, simplify } = require("./lib/polyline");
 
@@ -79,6 +81,8 @@ const NAME_RADIUS_METERS = 80;
 const args = process.argv.slice(2);
 const argVal = (n) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined; };
 const LIST_ONLY = args.includes("--list");
+/** 取りに行かず、手元の控えのいちばん新しい月と前の月の増減だけを出す */
+const DIFF_ONLY = args.includes("--diff");
 const ALL = args.includes("--all");
 const ONLY = argVal("--prefecture");
 
@@ -237,32 +241,49 @@ function reportDiff(currentMonth) {
     const out = new Map();
     for (const f of fs.readdirSync(dir).filter((x) => x.endsWith(".json"))) {
       try {
-        for (const c of JSON.parse(fs.readFileSync(path.join(dir, f), "utf8")).candidates || []) {
-          out.set(c.id, c);
-        }
-      } catch (e) { /* 壊れた県は飛ばす */ }
+        const built = JSON.parse(fs.readFileSync(path.join(dir, f), "utf8"));
+        out.set(built.prefecture, built.candidates || []);
+      } catch (e) { /* 壊れた県は飛ばす（比べなかった県として下に出る） */ }
     }
     return out;
   };
 
-  const before = read(previous);
-  const after = read(currentMonth);
-  const added = [...after.keys()].filter((id) => !before.has(id));
-  const gone = [...before.keys()].filter((id) => !after.has(id));
+  // ⚠️ ID では比べない（県によっては毎月変わる。lib/jarticDiff.js の説明を読むこと）
+  const { gone, added, changed, skipped } = diffMonths(read(previous), read(currentMonth));
+  const line = (c) => `${(c.name || "(名前なし)").padEnd(18)} ${c.prefecture}  ${c.reason || ""}`
+    + `  [${c.points[0][1].toFixed(5)}, ${c.points[0][0].toFixed(5)}]  ${c.id}`;
 
-  console.log(`\n${previous} → ${currentMonth} の増減`);
-  console.log(`  増えた ${added.length}件 / 消えた ${gone.length}件`);
+  console.log(`\n${previous} → ${currentMonth} の増減（ID ではなく、場所と条件で比べた数）`);
+  console.log(`  増えた ${added.length}件 / 消えた ${gone.length}件 / 変わった ${changed.length}件`);
+  // ⚠️ 途中で省かない。省くと、解除された規制に気づけない
   if (gone.length) {
     console.log(`  ⚠️ **消えた規制は解除された可能性がある。** 登録済みなら外すか確かめること:`);
-    for (const id of gone.slice(0, 20)) {
-      const c = before.get(id);
-      console.log(`     ${(c.name || "(名前なし)").padEnd(18)} ${c.prefecture}  ${c.reason || ""}`);
+    for (const c of gone) console.log(`     ${line(c)}`);
+  }
+  if (changed.length) {
+    console.log(`  変わった規制（区間・時間など）。登録済みなら直すか確かめること:`);
+    for (const { before, after } of changed) {
+      console.log(`     前 ${line(before)}`);
+      console.log(`     今 ${line(after)}`);
     }
-    if (gone.length > 20) console.log(`     …ほか ${gone.length - 20}件`);
+  }
+  if (added.length) {
+    console.log(`  増えた規制:`);
+    for (const c of added) console.log(`     ${line(c)}`);
+  }
+  if (skipped.length) {
+    console.log(`  ⚠️ 片方の月の控えが無く、比べなかった県: ${skipped.join("・")}`);
   }
 }
 
 (async () => {
+  if (DIFF_ONLY) {
+    const latest = fs.existsSync(HISTORY_DIR)
+      ? fs.readdirSync(HISTORY_DIR).filter((d) => /^\d{4}-\d{2}$/.test(d)).sort().pop() : null;
+    if (latest) reportDiff(latest); else console.log("月ごとの控えがありません");
+    return;
+  }
+
   const catalog = await fetchCatalog();
   const typeD = catalog.find((g) => g.type === "typeD");
   if (!typeD) throw new Error("交通規制情報（typeD）が一覧にありません");
