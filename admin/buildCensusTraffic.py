@@ -25,7 +25,9 @@ CSV に座標は無く、位置の手がかりは「路線番号・起点側／�
    - バイパスの分かれ目（同じ路線の区間番号）: 路線の本線が3本以上集まる所
 3. 区切りを1つずつ決めず、**路線に沿って並べたときに「目印の間の道のり」と「区間延長の和」の差が小さい組み合わせ**を選ぶ
    （外れた目印は罰つきで飛ばす）。目印の無い区切りは区間延長の比で置く
-4. 区間の道筋が通る OSM の道に、その区間の数字を付ける（道の長さの半分以上か 300m 以上を占める区間）
+4. **区間の市区町村（CSV の市区町村コード）から 2km より外れた区間がある鎖は、近くの目印だけで当て直す**
+   （`Matcher.run`。それでも外れるものは捨てる）。目印の間の道のりは、たまたま別の町でも合う
+5. 区間の道筋が通る OSM の道に、その区間の数字を付ける（道の長さの半分以上か 300m 以上を占める区間）
 
 ⚠️ 国道の道は **路線リレーション（`network=JP:national`）＋ `ref` が合う trunk** に絞る。`ref` だけだと
    同じ番号の県道（神奈川県道6号など）が混ざり、国道6号が川崎に飛んだ（2026-12-06 実測）
@@ -99,12 +101,28 @@ CORRIDOR_CELL = 0.003
 #: 区間の数字を道に付ける: 道の長さのこの割合か、この長さ（m）を区間の道筋が通れば付ける
 ASSIGN_SHARE = 0.5
 ASSIGN_METERS = 300.0
+#: 区間の市区町村の境からこの広さ（度＝約2km）までは「その市区町村」とみなす
+CITY_MARGIN = 0.02
+#: 当てなかった区間の状態（数字を付けない）
+UNUSED = ("目印の間の距離が合わない", "目印の間に入らない", "市区町村がちがう")
 
 
 def hav(a, b):
     la1, lo1, la2, lo2 = map(math.radians, (a[0], a[1], b[0], b[1]))
     h = math.sin((la2 - la1) / 2) ** 2 + math.cos(la1) * math.cos(la2) * math.sin((lo2 - lo1) / 2) ** 2
     return 2 * 6371000 * math.asin(math.sqrt(h))
+
+
+def middle(line):
+    """線（[(緯度, 経度)…]）の道のりの真ん中の点"""
+    steps = [hav(a, b) for a, b in zip(line, line[1:])]
+    left = sum(steps) / 2
+    for (a, b), d in zip(zip(line, line[1:]), steps):
+        if left <= d:
+            t = left / d if d else 0
+            return (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
+        left -= d
+    return line[-1]
 
 
 def refs_of(ref):
@@ -175,7 +193,7 @@ def segment_values(r):
         # ⚠️ 車線数は**上下の合計**（一方通行の区間はその向きだけ）。「1」は車道幅員 5.5m 未満の「1車線道路」
         #    （センサスの説明 kasyorep.pdf (39)）。屈折車線・登坂車線は数えない
         "lanes": num(r.get("車線数")),
-        #: 一方通行フラグ 1・2 が一方通行（0 は両方向）
+        #: 一方通行フラグ 1・2 が一方通行（0 は両方向）。⚠️ 区間まるごとの印なので細い区間の判断には使わない（`is_narrow`）
         "oneway": (r.get("一方通行フラグ") or "").strip() in ("1", "2"),
         #: 車道幅員（m）。区間の代表の断面
         "width": num(r.get("幅員構成／車道幅員（ｍ）")),
@@ -198,13 +216,16 @@ def osm_width(s):
 
 
 def is_narrow(v, w):
-    """細い区間の道か: センサスで両方向の「1車線道路」（車道 5.5m 未満）で、OSM が広いと言っていないもの。
+    """細い区間の道か: センサスの「1車線道路」（車道 5.5m 未満）で、OSM が両方向・広くないとしているもの。
 
     ⚠️ **OSM が車線2以上・幅 5.5m 以上なら細いと言わない。** センサスは区間の代表の断面1か所（2021年）で、
        区間の一部だけが細い・その後に広げた道がある。OSM の道ごとの札のほうが細かい
-    ⚠️ 一方通行の区間・OSM で一方通行の道は外す（上下線が分かれた道の片側は細い道ではない）
+    ⚠️ **一方通行かどうかは OSM の道ごとの札で決める**（一方通行の道は外す。上下線が分かれた道の片側は細い道ではない）。
+       センサスの一方通行フラグは見ない。区間のどこかが一方通行なら区間まるごとに付くので、麓の約150m だけが
+       一方通行の暗峠（国道308号・大阪側 2.1km）で、両方向の峠道まで細い区間から外れていた（利用者 2026-12-24）
+    ⚠️ OSM は一方通行の登録が抜けている道がある。センサスが一方通行の区間は、警察の規制でも一方通行なら外す（`PoliceOneways`）
     """
-    if v["oneway"] or v["lanes"] != 1:
+    if v["lanes"] != 1:
         return False
     if v["width"] is not None and v["width"] >= NARROW_MAX_WIDTH:
         return False
@@ -217,6 +238,61 @@ def is_narrow(v, w):
     if width is not None and width >= NARROW_MAX_WIDTH:
         return False
     return True
+
+
+class PoliceOneways:
+    """警察の規制データ（JARTIC・`data/jartic-oneways.json`）の一方通行の線。道がその上にあるかを見る。
+
+    OSM に一方通行の登録が無くても、センサスと警察の両方が一方通行としている道（大阪の八尾茨木線など約1.4km）を
+    細い区間にしないため。⚠️ 向きは県で違うので見ない（`lib/jarticOneways.js`）
+    """
+    CELL = 0.002
+    #: 線からの近さ（m）・向きの差（cos。30°）・道のこの割合が重なれば一方通行とみなす
+    NEAR, COS, SHARE = 12.0, 0.866, 0.5
+
+    def __init__(self, lines):
+        self.grid = collections.defaultdict(list)
+        for line in lines:
+            for a, b in zip(line, line[1:]):
+                xs, ys = sorted((a[0], b[0])), sorted((a[1], b[1]))
+                for cx in range(int(xs[0] // self.CELL) - 1, int(xs[1] // self.CELL) + 2):
+                    for cy in range(int(ys[0] // self.CELL) - 1, int(ys[1] // self.CELL) + 2):
+                        self.grid[(cx, cy)].append((a, b))
+
+    @classmethod
+    def load(cls, path, prefecture):
+        doc = json.load(open(path, encoding="utf-8"))
+        return cls([line for o in doc["oneways"] if o["prefecture"] == prefecture for line in o["lines"]])
+
+    def on(self, at, d):
+        """点 at（経度, 緯度）のそばに、向き d の線があるか"""
+        k = 111320 * math.cos(math.radians(at[1]))
+        for a, b in self.grid.get((int(at[0] // self.CELL), int(at[1] // self.CELL)), ()):
+            ax, ay, bx, by = (a[0] - at[0]) * k, (a[1] - at[1]) * 110540, (b[0] - at[0]) * k, (b[1] - at[1]) * 110540
+            ex, ey = bx - ax, by - ay
+            q = math.hypot(ex, ey)
+            if q < 1:
+                continue
+            t = max(0.0, min(1.0, -(ax * ex + ay * ey) / (q * q)))
+            if math.hypot(ax + t * ex, ay + t * ey) < self.NEAR and abs(ex * d[0] + ey * d[1]) / q > self.COS:
+                return True
+        return False
+
+    def covers(self, pts):
+        """道（[(節ID, 緯度, 経度)…]）の半分以上が一方通行の線の上にあるか"""
+        total = hit = 0
+        for (_, la, lo), (_, lb, lob) in zip(pts, pts[1:]):
+            dx, dy = (lob - lo) * 111320 * math.cos(math.radians(la)), (lb - la) * 110540
+            length = math.hypot(dx, dy)
+            if length < 0.1:
+                continue
+            n = max(1, int(length // 10))
+            for i in range(n):
+                t = (i + 0.5) / n
+                total += length / n
+                if self.on((lo + (lob - lo) * t, la + (lb - la) * t), (dx / length, dy / length)):
+                    hit += length / n
+        return total > 0 and hit >= self.SHARE * total
 
 
 # ---------------------------------------------------------------- OSM を読む
@@ -329,6 +405,9 @@ def corridor_cell(p):
 
 
 class Matcher:
+    #: 市区町村コード → 形。`run` が1回目の結果から決める。空なら目印を絞らない
+    areas = {}
+
     def __init__(self, osm, pref_code):
         self.d = osm
         self.W = osm["ways"]
@@ -575,6 +654,68 @@ class Matcher:
         lines = [[(p[1], p[2]) for p in W[w]["pts"]] for w in ws]
         return self.cluster(list(shared) + self.crossings(rt, lines)), "交わる道(" + how + ")"
 
+    # -------- 市区町村
+    def city_polygons(self):
+        """[(市区町村の名前, 形)]。形は OSM の行政界（admin_level=7。東京23区は区、政令市は市）"""
+        from shapely.geometry import LineString
+        from shapely.ops import polygonize, unary_union
+        out = []
+        for name, lvl, members in self.d["bounds"]:
+            if lvl != "7":
+                continue
+            lines = [LineString([(lo, la) for la, lo in g]) for g in (self.d["bgeom"].get(w) for w in members) if g and len(g) > 1]
+            if not lines:
+                continue
+            area = unary_union(list(polygonize(unary_union(lines))))
+            if not area.is_empty:
+                out.append((name, area))
+        return out
+
+    def city_areas(self, results):
+        """市区町村コード → その市区町村の形（`CITY_MARGIN` 広げたもの）。決められないコードは入れない。
+
+        CSV にはコードしか無い。①「○○市・△△市境」の区切りにいちばん多く出る名前、②当たった区間がいちばん多く
+        入っている市区町村、の順で決める（政令市は区のコードだが、形は市。区の名前では見つからず②になる）
+        """
+        from shapely.geometry import Point
+        from shapely.prepared import prep
+        from shapely.strtree import STRtree
+        polygons = self.city_polygons()
+        if not polygons:
+            return {}
+        tree = STRtree([a for _, a in polygons])
+        by_name = collections.defaultdict(list)
+        for i, (name, _) in enumerate(polygons):
+            by_name[name].append(i)
+        labels, votes = collections.defaultdict(collections.Counter), collections.defaultdict(collections.Counter)
+        for r in results:
+            for label in (r["frm"], r["to"]):
+                m = re.match(r"(.+?)・(.+?)境", label or "")
+                if m:
+                    labels[r["city"]].update(m.groups())
+            if r["status"] not in UNUSED and r["line"]:
+                la, lo = middle(r["line"])
+                votes[r["city"]].update(int(i) for i in tree.query(Point(lo, la), predicate="intersects"))
+        out = {}
+        for code in set(labels) | set(votes):
+            i = None
+            top = labels[code].most_common(2)
+            if top and (len(top) == 1 or top[0][1] > top[1][1]) and len(by_name.get(top[0][0], ())) == 1:
+                i = by_name[top[0][0]][0]
+            elif votes[code]:
+                best, n = votes[code].most_common(1)[0]
+                if n >= 3 and n * 2 > sum(votes[code].values()):
+                    i = best
+            if i is not None:
+                out[code] = prep(polygons[i][1].buffer(CITY_MARGIN))
+        return out
+
+    def in_city(self, city, p):
+        """点 p（緯度, 経度）が市区町村（コード）の中か、すぐ近くか。市区町村が分からなければ真"""
+        from shapely.geometry import Point
+        area = self.areas.get(city)
+        return area is None or area.intersects(Point(p[1], p[0]))
+
     # -------- 鎖を当てる
     def match_chain(self, rt, chain):
         """鎖（区間の列）を当てる。区間ごとに (状態, [(道ID, 通った長さ m)], 道筋の点 [(緯度, 経度)]) を返す"""
@@ -589,6 +730,9 @@ class Matcher:
                 cands.append(([], "OSM に路線なし"))
                 continue
             c, how = self.anchors(rt, r[side + "／接続区分"], r[side + "／交通調査基本区間番号"], r[side + "／路線名等"])
+            if self.areas:
+                # ⚠️ 数を絞る（MAX_CANDIDATES）前に落とす。遠い候補で埋まると、正しい候補が残らない
+                c = [n for n in c if self.in_city(r.get("市区町村コード") or "", self.pos[n])]
             cands.append((c[:MAX_CANDIDATES], how))
         A = [i for i, (c, _) in enumerate(cands) if c]
         best, back, cache = {}, {}, {}
@@ -666,8 +810,41 @@ class Matcher:
         return out
 
     def run(self, rows):
-        """県の区間すべて → (区間の数字, 状態, 通った道)"""
+        """県の区間すべて → (区間の数字, 状態, 通った道)。
+
+        1回目は目印だけで当て、その結果から市区町村コードの場所を決める。別の市区町村に付いた区間か、当たらなかった
+        区間がある鎖だけを、市区町村の近くの目印だけで当て直す（2026-12-24。前はあきる野市の都道7号の区間が武蔵野市の
+        井ノ頭通りに付くなど、国道・主要地方道の延長の 1.2% が別の市区町村にあった）
+        """
+        self.areas = {}
+        chains = [(rt, chain, self.results_of(rt, chain)) for rt, chain in self.chains(rows)]
+        self.areas = self.city_areas([r for _, _, rs in chains for r in rs])
         results = []
+        for rt, chain, first in chains:
+            if any(r["status"] in UNUSED or not self.placed(r) for r in first):
+                first = self.results_of(rt, chain)
+            for r in first:
+                if not self.placed(r):
+                    r.update(status="市区町村がちがう", ways=[], line=[])
+                results.append(r)
+        return results
+
+    def placed(self, r):
+        """当てた区間の真ん中が、その区間の市区町村にあるか（当たっていない区間は真）"""
+        return r["status"] in UNUSED or not r["line"] or self.in_city(r["city"], middle(r["line"]))
+
+    def results_of(self, rt, chain):
+        return [dict(id=r["交通調査基本区間番号"], type=r["道路種別"], route=r["路線番号"],
+                     L=(num(r["区間延長（ｋｍ）"]) or 0) * 1000,
+                     values=segment_values(r), status=status, ways=ways, line=line,
+                     name=r.get("路線名") or "",
+                     frm=r.get("起点側／路線名等") or "", frm_note=r.get("起点側／備考") or "",
+                     to=r.get("終点側／路線名等") or "", to_note=r.get("終点側／備考") or "",
+                     city=r.get("市区町村コード") or "")
+                for r, (status, ways, line) in zip(chain, self.match_chain(rt, chain))]
+
+    def chains(self, rows):
+        """(路線, 区間の鎖) を順に出す"""
         for road_type in ROAD_TYPES:
             by_route = collections.defaultdict(list)
             for r in rows:
@@ -686,23 +863,15 @@ class Matcher:
                 if cur:
                     chains.append(cur)
                 for chain in chains:
-                    for r, (status, ways, line) in zip(chain, self.match_chain(rt, chain)):
-                        results.append(dict(id=r["交通調査基本区間番号"], type=road_type, route=n,
-                                            L=(num(r["区間延長（ｋｍ）"]) or 0) * 1000,
-                                            values=segment_values(r), status=status, ways=ways, line=line,
-                                            name=r.get("路線名") or "",
-                                            frm=r.get("起点側／路線名等") or "", frm_note=r.get("起点側／備考") or "",
-                                            to=r.get("終点側／路線名等") or "", to_note=r.get("終点側／備考") or "",
-                                            city=r.get("市区町村コード") or ""))
-        return results
+                    yield rt, chain
 
 
-def assign_ways(results, ways_osm):
-    """道ごとに、いちばん長く通った区間の数字を付ける（道の長さの半分以上か 300m 以上）"""
+def assign_ways(results, ways_osm, police=None):
+    """道ごとに、いちばん長く通った区間の数字を付ける（道の長さの半分以上か 300m 以上）。police は `PoliceOneways`"""
     cover = collections.defaultdict(collections.Counter)
     seg = {}
     for i, r in enumerate(results):
-        if r["status"] == "目印の間の距離が合わない" or r["status"] == "目印の間に入らない":
+        if r["status"] in UNUSED:
             continue
         seg[i] = r
         for wid, L in r["ways"]:
@@ -718,6 +887,8 @@ def assign_ways(results, ways_osm):
             continue
         v = seg[i]["values"]
         narrow = is_narrow(v, w)
+        if narrow and v["oneway"] and police and police.covers(w["pts"]):
+            narrow = False
         if v["konz"] is None and v["me"] is None and not narrow:
             continue
         values = [round(v["konz"] * 100) if v["konz"] is not None else -1,
@@ -737,7 +908,7 @@ def winter_sections(results):
         code = r["values"]["weather"]
         if code not in WINTER_CODES:
             continue
-        matched = r["status"] not in ("目印の間の距離が合わない", "目印の間に入らない") and len(r["line"]) >= 2
+        matched = r["status"] not in UNUSED and len(r["line"]) >= 2
         out.append(dict(id=r["id"], type=r["type"], route=r["route"], name=r["name"], code=code,
                         label=WINTER_CODES[code], frm=r["frm"], frmNote=r["frm_note"], to=r["to"], toNote=r["to_note"],
                         city=r["city"], meters=round(r["L"]), status=r["status"],
@@ -760,14 +931,14 @@ def report(results):
 
 def build(job):
     """1県ぶんを作って作業場に書く（並べて走らせるので、受け渡しは1つの組にする）"""
-    pbf_all, csv_path, code, work, prefectures = job
+    pbf_all, csv_path, code, work, prefectures, oneways = job
     t0 = time.time()
     rows = read_census(csv_path)
     with tempfile.TemporaryDirectory(dir=work) as tmp:
         pbf = extract_prefecture(pbf_all, code, prefectures, tmp)
         osm = load_osm(pbf)
     results = Matcher(osm, code).run(rows)
-    ways = assign_ways(results, osm["ways"])
+    ways = assign_ways(results, osm["ways"], PoliceOneways.load(oneways, PREF[code]))
     json.dump({"pref": code, "ways": ways,
                "stats": {k: v for k, v in collections.Counter(r["status"] for r in results).items()}},
               open(os.path.join(work, f"census-ways-{code}.json"), "w"), ensure_ascii=False)
@@ -789,6 +960,8 @@ def main():
     ap.add_argument("--work", default=os.path.expanduser("~/Documents/OSM道路データ更新/census-work"))
     here = os.path.dirname(os.path.abspath(__file__))
     ap.add_argument("--prefectures", default=os.path.join(here, "data", "japan-prefectures.geojson"))
+    ap.add_argument("--oneways", default=os.path.join(here, "data", "jartic-oneways.json"),
+                    help="警察の一方通行（buildJarticMopedTurns.js が書く）")
     ap.add_argument("--out", default=os.path.join(here, "data", "census-ways.json"))
     a = ap.parse_args()
     os.makedirs(a.work, exist_ok=True)
@@ -805,7 +978,7 @@ def main():
     prefs.sort(key=lambda p: -os.path.getsize(files[p]))
     failed = []
     with concurrent.futures.ProcessPoolExecutor(max_workers=max(1, a.jobs)) as pool:
-        futures = {pool.submit(build, (a.pbf, files[p], p, a.work, a.prefectures)): p for p in prefs}
+        futures = {pool.submit(build, (a.pbf, files[p], p, a.work, a.prefectures, a.oneways)): p for p in prefs}
         for f in concurrent.futures.as_completed(futures):
             try:
                 print(f.result(), flush=True)

@@ -1,8 +1,8 @@
 {
  "prefecture": "岐阜県",
  "romaji": "gifu",
- "builtAt": "2026-12-23T23:14:48.248Z",
- "count": 4,
+ "builtAt": "2026-12-24T13:51:03.859Z",
+ "count": 5,
  "source": "census",
  "sourceUrl": "https://www.mlit.go.jp/road/census/r3/",
  "attribution": "出典：令和3年度全国道路・街路交通情勢調査（国土交通省）を加工して作成",
@@ -112,6 +112,39 @@
    "osmSeasonName": null
   },
   {
+   "id": "censusw-gifu-21301580320",
+   "prefecture": "岐阜県",
+   "city": "",
+   "sourceRoad": "国道158号",
+   "matchedName": "国道158号",
+   "from": "国道158号",
+   "to": "国道158号",
+   "target": "異常気象時等通行規制区分 6（雨量規制＋冬期通行不可）",
+   "targetLabel": "二輪すべて",
+   "confidence": "センサス",
+   "reason": "道路交通センサス（令和3年度）で「雨量規制＋冬期通行不可」の区間（1区間・区間延長 8.3km） / 期間はセンサスに無い。道路管理者の発表で日付を入れてから登録すること / 閉まるのは区間の一部のことがある。始点・終点をゲートの位置に詰めること",
+   "chainPolyline": "sp~{EytzfYeC[_BeB}FlAlFHfBhCxBx@xA[Gh@{DCyCwAmEl@hEDbFhDfEa@iCnAwFa@w@{@_Bf@pAC`DzB~Ch@fFi@eFdCeLsAjTrIzBWeBxAsHyAaDkB|EtEhB[`DrBfDSv@iMbCNxDbFfCPqCV}EsDe@lBp@bBUbJ{MHVfE{@vR`ExBNlEhDr@~AbBjBAdFhJpHdFtKxNhMfBxIxE",
+   "polyline": "sp~{EytzfYeC[_BeB}FlAlFHfBhCxBx@xA[Gh@{DCyCwAmEl@hEDbFhDfEa@iCnAwFa@w@{@_Bf@pAC`DzB~Ch@fFi@eFdCeLsAjTrIzBWeBxAsHyAaDkB|EtEhB[`DrBfDSv@iMbCNxDbFfCPqCV}EsDe@lBp@bBUbJ{MHVfE{@vR`ExBNlEhDr@~AbBjBAdFhJpHdFtKxNhMfBxIxE",
+   "lengthMeters": 7190,
+   "geocode": null,
+   "kind": "winterClosure",
+   "minCc": null,
+   "maxCc": null,
+   "activePeriod": null,
+   "activeMonths": null,
+   "activeDays": null,
+   "includesHoliday": false,
+   "activeHours": null,
+   "fragmentCount": 1,
+   "censusSections": [
+    "21301580320"
+   ],
+   "alreadyRegistered": false,
+   "registeredRatio": 0,
+   "registeredName": null,
+   "osmSeasonName": null
+  },
+  {
    "id": "censusw-gifu-21301580010",
    "prefecture": "岐阜県",
    "city": "",
@@ -162,15 +195,6 @@
    "from": "白鳥板取線",
    "to": "国道156号",
    "meters": 200,
-   "label": "雨量規制＋冬期通行不可",
-   "status": "目印の間に入らない"
-  },
-  {
-   "id": "21301580320",
-   "road": "国道158号",
-   "from": "国道158号",
-   "to": "国道158号",
-   "meters": 8300,
    "label": "雨量規制＋冬期通行不可",
    "status": "目印の間に入らない"
   },

@@ -1,8 +1,8 @@
 {
  "prefecture": "青森県",
  "romaji": "aomori",
- "builtAt": "2026-12-23T23:14:44.760Z",
- "count": 20,
+ "builtAt": "2026-12-24T13:51:00.137Z",
+ "count": 19,
  "source": "census",
  "sourceUrl": "https://www.mlit.go.jp/road/census/r3/",
  "attribution": "出典：令和3年度全国道路・街路交通情勢調査（国土交通省）を加工して作成",
@@ -625,39 +625,6 @@
    "osmSeasonName": null
   },
   {
-   "id": "censusw-aomori-02301030230",
-   "prefecture": "青森県",
-   "city": "",
-   "sourceRoad": "国道103号",
-   "matchedName": "国道103号",
-   "from": "国道103号",
-   "to": "国道103号",
-   "target": "異常気象時等通行規制区分 5（冬期通行不可）",
-   "targetLabel": "二輪すべて",
-   "confidence": "センサス",
-   "reason": "道路交通センサス（令和3年度）で「冬期通行不可」の区間（1区間・区間延長 6.0km） / 期間はセンサスに無い。道路管理者の発表で日付を入れてから登録すること / 閉まるのは区間の一部のことがある。始点・終点をゲートの位置に詰めること",
-   "chainPolyline": "mqxtFqrsxYnIuz@jUqv@nGek@xCgNl_@mr@hXad@`DeJbAmJCqIeFu\\a@kJnBid@bBuJnGcK~HuDbh@_@",
-   "polyline": "mqxtFqrsxYnIuz@jUqv@nGek@xCgNl_@mr@hXad@`DeJbAmJCqIeFu\\a@kJnBid@bBuJnGcK~HuDbh@_@",
-   "lengthMeters": 7013,
-   "geocode": null,
-   "kind": "winterClosure",
-   "minCc": null,
-   "maxCc": null,
-   "activePeriod": null,
-   "activeMonths": null,
-   "activeDays": null,
-   "includesHoliday": false,
-   "activeHours": null,
-   "fragmentCount": 1,
-   "censusSections": [
-    "02301030230"
-   ],
-   "alreadyRegistered": false,
-   "registeredRatio": 0,
-   "registeredName": null,
-   "osmSeasonName": null
-  },
-  {
    "id": "censusw-aomori-02304540190",
    "prefecture": "青森県",
    "city": "",
@@ -691,20 +658,20 @@
    "osmSeasonName": null
   },
   {
-   "id": "censusw-aomori-02400280510",
+   "id": "censusw-aomori-02400280500",
    "prefecture": "青森県",
    "city": "",
    "sourceRoad": "岩崎西目屋弘前線",
    "matchedName": "岩崎西目屋弘前線",
-   "from": "西目屋二ツ井線",
+   "from": "村道(旧岩崎西目屋弘前線)",
    "to": "村道(旧岩崎西目屋弘前線)",
    "target": "異常気象時等通行規制区分 5（冬期通行不可）",
    "targetLabel": "二輪すべて",
    "confidence": "センサス",
-   "reason": "道路交通センサス（令和3年度）で「冬期通行不可」の区間（1区間・区間延長 1.2km） / 期間はセンサスに無い。道路管理者の発表で日付を入れてから登録すること / 閉まるのは区間の一部のことがある。始点・終点をゲートの位置に詰めること",
-   "chainPolyline": "uzjvFec~vYePmc@mNsp@",
-   "polyline": "uzjvFec~vYePmc@mNsp@",
-   "lengthMeters": 1309,
+   "reason": "道路交通センサス（令和3年度）で「冬期通行不可」の区間（2区間・区間延長 3.5km） / 期間はセンサスに無い。道路管理者の発表で日付を入れてから登録すること / 閉まるのは区間の一部のことがある。始点・終点をゲートの位置に詰めること / 区間の端の一部は距離で置いた。始点・終点を地図で確かめること",
+   "chainPolyline": "ytjvFqrqvYpLcCnGrGjC_G|@WjFlLtDxDlCr@lDoCr@_F`JoD`DoFbBfCfCp@JwA}AiEwDwFpAmL{C{DZaA[sDpAmAuAkF\\_KdAMq@uChAy@{CwIhAeEdBm@cAsCR}A",
+   "polyline": "ytjvFqrqvYpLcCnGrGjC_G|@WjFlLtDxDlCr@lDoCr@_F`JoD`DoFbBfCfCp@JwA}AiEwDwFpAmL{C{DZaA[sDpAmAuAkF\\_KdAMq@uChAy@{CwIhAeEdBm@cAsCR}A",
+   "lengthMeters": 3500,
    "geocode": null,
    "kind": "winterClosure",
    "minCc": null,
@@ -714,8 +681,9 @@
    "activeDays": null,
    "includesHoliday": false,
    "activeHours": null,
-   "fragmentCount": 1,
+   "fragmentCount": 2,
    "censusSections": [
+    "02400280500",
     "02400280510"
    ],
    "alreadyRegistered": false,
@@ -725,6 +693,15 @@
   }
  ],
  "unmatched": [
+  {
+   "id": "02301030230",
+   "road": "国道103号",
+   "from": "国道103号",
+   "to": "国道103号",
+   "meters": 6000,
+   "label": "冬期通行不可",
+   "status": "目印の間に入らない"
+  },
   {
    "id": "02303940120",
    "road": "国道394号",
@@ -740,15 +717,6 @@
    "from": "国道454号",
    "to": "国道102号",
    "meters": 100,
-   "label": "冬期通行不可",
-   "status": "目印の間に入らない"
-  },
-  {
-   "id": "02400280500",
-   "road": "岩崎西目屋弘前線",
-   "from": "村道(旧岩崎西目屋弘前線)",
-   "to": "西目屋二ツ井線",
-   "meters": 2300,
    "label": "冬期通行不可",
    "status": "目印の間に入らない"
   }

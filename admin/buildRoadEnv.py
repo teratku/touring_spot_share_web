@@ -15,7 +15,7 @@ admin/buildRoadEnv.py
 - **一般都道府県道（道路種別 6）も当てる。** おすすめ道路の長さの46%が一般県道
 - OSM の道 ID ではなく**区間の線**を書く。調整ツールで足した道・形を直した道も、線を重ねるだけで測れる
 
-⚠️ 目印の間の距離が合わない区間・目印の間に入らない区間は**書かない**（ずれた所の数字を見せない）。
+⚠️ 目印の間の距離が合わない区間・目印の間に入らない区間・市区町村がちがう区間は**書かない**（ずれた所の数字を見せない）。
 ⚠️ 市道（種別 5・7）は OSM に番号が無いので当てない。
 
 【位置が合わなかった区間】路線ごとの平均だけを `routes` に書く（「この路線のどこか」までしか分からない）。
@@ -162,7 +162,7 @@ def build(job):
         km[r["type"]] += r["L"]
         values = section_values(by_id[r["id"]], r)
         names[(values[0], values[1])] = r["name"]
-        if r["status"] in ("目印の間の距離が合わない", "目印の間に入らない") or len(r["line"]) < 2:
+        if r["status"] in bct.UNUSED or len(r["line"]) < 2:
             missed[(values[0], values[1])].append(values)
             why[r["type"]][r["status"]] += r["L"] / 1000
             continue
