@@ -259,11 +259,33 @@ test("点数の高い道から採る（寄り道の安さで選ばない）", ()
   //    実測（東京→みどり市）でそうなった: 平野の幹線7本（平均曲率180）が選ばれた
   const out = selectFunRoads(KOFU, FUJI, yamanashi, { count: 4 });
   assert.ok(out.segments.length > 0, "1本も選ばれていない");
+  // ⚠️ 前は「どれも80点以上」で見ていた。同じ線の道が2本配信されていて4本の枠を1つ潰していたので通っていただけで、
+  //    重なりを外すと4本目に次の道（78.7点）が入る（2026-12-24）。点数の決め打ちはやめ、**選ばれなかった高い道は、
+  //    それより高い道といっしょには入らないものだけ**で見る
+  const picked = new Set(out.segments.map((s) => s.id));
   const worst = Math.min(...out.segments.map((s) => s.score));
-  assert.ok(worst >= 80,
-    `選ばれた中に${worst}点の道がある。点数順に採れていない`);
+  const direct = distance(KOFU, FUJI);
+  const passed = yamanashi.filter((s) => s.score > worst && !picked.has(s.id) && isWithinCorridor(s, KOFU, FUJI, direct));
+  for (const s of passed) {
+    const above = out.segments.filter((x) => x.score >= s.score);
+    const alone = selectFunRoads(KOFU, FUJI, [...above, s], { count: 4 });
+    assert.ok(!alone.segments.some((x) => x.id === s.id),
+      `${s.name}（${s.score}点）が入るのに、${worst}点の道を採っている。点数順に採れていない`);
+  }
   const curvy = Math.min(...out.segments.map((s) => s.curviness));
   assert.ok(curvy >= MIN_CURVINESS, `曲率${Math.round(curvy)}の道が混じっている`);
+});
+
+test("直線のすぐ脇の短い凡庸な道より、少し離れた良い道を採る", () => {
+  // ⚠️ 上の実データは候補が少なく、どう選んでも同じ顔ぶれになる（短い順に変えても通ってしまった・2026-12-24）。
+  //    「安いだけの道」と「良い道」がはっきり分かれる材料で見る
+  const on = (f, off = 0) => [KOFU[1] + (FUJI[1] - KOFU[1]) * f + off, KOFU[0] + (FUJI[0] - KOFU[0]) * f + off];
+  const cheap = [0.2, 0.45, 0.7].map((f, i) => seg({ id: `安い${i}`, name: `安い${i}`, score: 55, lengthKm: 2,
+                                                    start: on(f), end: on(f + 0.06) }));
+  const good = [0.3, 0.6].map((f, i) => seg({ id: `良い${i}`, name: `良い${i}`, score: 90 + i, lengthKm: 6,
+                                             start: on(f, 0.02), end: on(f + 0.15, 0.02) }));
+  const out = selectFunRoads(KOFU, FUJI, [...cheap, ...good], { count: 2, budgetRatio: 3.0 });
+  assert.deepStrictEqual(out.segments.map((s) => s.id).sort(), ["良い0", "良い1"]);
 });
 
 test("同じ道を二度選ばない", () => {

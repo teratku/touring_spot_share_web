@@ -158,3 +158,31 @@ test("配信する道は、非表示も枠に数えた上位から非表示を�
   assert.match(src, /const delivered = deliveredTop\(adjusted\.segments, TOP\);\n    const top = delivered\.list\.map\(/,
                "生成で配信する道を枠に数えて決めていない");
 });
+
+// ---- 形を直した調整は1本だけに当てる（2026-12-24） ----
+const { encode: encodeShape } = require("../lib/polyline");
+
+test("始点が同じ升目の区間が2つあっても、直した形の道は1本だけ出す（同じ線の道が2本配信されていた）", () => {
+  const shape = encodeShape(Array.from({ length: 40 }, (_, i) => [139.60 + i * 0.002, 36.75 + (i % 2) * 0.0008]));
+  const list = [seg("やまなみ", 80, 36.751, 139.601), seg("やまなみ", 70, 36.753, 139.603), seg("別の道", 60, 35, 138)];
+  const key = overrideKey(list[0]);
+  assert.strictEqual(key, overrideKey(list[1]), "同じ鍵になる例になっていない");
+  const plain = applyOverrides(list, { [key]: { shape, tags: ["winding"] } }).segments;
+  assert.deepStrictEqual(plain.map((s) => s.name).sort(), ["やまなみ", "別の道"].sort());
+  // 生成では印を付けて残す（枠に数える。空けると下の順位の道が繰り上がる）
+  const kept = applyOverrides(list, { [key]: { shape } }, {}, { keepHidden: true }).segments;
+  assert.strictEqual(kept.length, 3);
+  assert.deepStrictEqual(kept.filter((s) => s.name === "やまなみ").map((s) => !!s.hidden), [false, true]);
+  const top = deliveredTop(kept, 3);
+  assert.strictEqual(top.list.length, 2);
+  // 後ろの道の番号は動かさない（アプリが番号で覚えている道が、別の道を指さないように）
+  assert.deepStrictEqual(top.numbers, [0, 2]);
+  assert.deepStrictEqual(deliveredTop([{ name: "a" }, { name: "b", hidden: true }, { name: "c" }], 3).numbers, [0, 1],
+                         "人が非表示にした道は、今までどおり番号を詰める");
+});
+
+test("形を直していない調整（札・名前など）は、同じ升目の区間の両方に当てる（今までどおり）", () => {
+  const list = [seg("A", 80, 36.751, 139.601), seg("A", 70, 36.753, 139.603)];
+  const out = applyOverrides(list, { [overrideKey(list[0])]: { tags: ["scenic"] } }).segments;
+  assert.deepStrictEqual(out.map((s) => s.tags), [["scenic"], ["scenic"]]);
+});

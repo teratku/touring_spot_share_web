@@ -522,7 +522,8 @@ async function build() {
     // ⚠️ **非表示にした道も150本の枠に数える**（繰り上げない。利用者の判断 2026-10-12。`deliveredTop`）
     const delivered = deliveredTop(adjusted.segments, TOP);
     const top = delivered.list.map((s, i) => ({
-      id: `${pref}:${i}`,
+      // 番号は並び順。同じ線の2本目を外した所だけ1つ飛ぶ（`deliveredTop` の numbers）
+      id: `${pref}:${delivered.numbers[i]}`,
       //: 不透明な小文字ローマ字。海外もこの形（tw-taipei / de-bayern）
       region: romaji(pref),
       //: 表示用。アプリは訳さずそのまま出す

@@ -235,6 +235,8 @@ function applyOverrides(segments, overrides = {}, added = {}, options = {}) {
   const byKey = new Map(entries.map((e) => [e.key, e]));
   const used = new Set();
   const result = [];
+  /** 形を直す調整を、もう1本に当てたか（鍵） */
+  const reshapedKeys = new Set();
 
   for (const segment of segments) {
     const key = overrideKey(segment);
@@ -250,6 +252,16 @@ function applyOverrides(segments, overrides = {}, added = {}, options = {}) {
     // ⚠️ 形の直しを先に当てること。点数の加算は「直したあとの点数」に足す。
     //    逆にすると、切り詰めて点数が下がったぶんまで加算が食われる
     let next = o.shape ? reshape(segment, o.shape) : { ...segment };
+    // ⚠️ **形を直した調整は1本だけ。** 始点が同じ升目（約1km）に入る区間が2つあると、鍵が同じなので両方に当たり、
+    //    まったく同じ線の道が2本配信されていた（やまなみハイウェイ・つまごいパノラマライン・笛吹市川三郷線。2026-12-24）。
+    //    2本目は非表示と同じ扱い（上位の枠には数える。空けると下の順位の道が繰り上がる。`deliveredTop`）
+    if (next.reshaped) {
+      if (reshapedKeys.has(hit.key)) {
+        if (options.keepHidden) result.push({ ...next, overrideKey: hit.key, hidden: true, duplicate: true });
+        continue;
+      }
+      reshapedKeys.add(hit.key);
+    }
     // ⚠️ 当てた調整の鍵を残す（`overrideKey`）。形を直して始点が動いても、調整ツールが同じ調整を見つけられるように
     next.overrideKey = hit.key;
     if (o.boost !== 0) {
@@ -299,12 +311,19 @@ function applyOverrides(segments, overrides = {}, added = {}, options = {}) {
  *    非表示にするたびに151位以下の道が繰り上がり、札を付け終えた県に札の無い道が増えていた
  *    （47県中36県が150本ちょうどまで埋まっていた。北海道は120本を非表示にして120本が繰り上がっていた）。
  * ⚠️ 通行規制と重なって外す道は、これより前に外すこと（そちらは繰り上げる。人が決めたことではないため）
- * @returns {{ list, visible, hiddenCount }} list = 配信する道、visible = 非表示を除いた全部（重みの試算・答え合わせ用）
+ * @returns {{ list, numbers, visible, hiddenCount }} list = 配信する道、numbers = その道の番号（`県名:番号` の番号）、
+ *   visible = 非表示を除いた全部（重みの試算・答え合わせ用）
+ *
+ * ⚠️ **同じ線の2本目（`duplicate`）は、出さないが番号は空けておく。** アプリは手直しした道を番号（"s:県名:番号"）で
+ *    覚えている（お気に入り・プラン・感想）。詰めると後ろの道の番号が全部ずれ、覚えた道が別の道を指す（2026-12-24）
  */
 function deliveredTop(ranked, top) {
   const visible = ranked.filter((s) => !s.hidden);
+  const framed = ranked.slice(0, top);
+  const numbered = framed.filter((s) => !s.hidden || s.duplicate);
   return {
-    list: ranked.slice(0, top).filter((s) => !s.hidden),
+    list: framed.filter((s) => !s.hidden),
+    numbers: numbered.flatMap((s, i) => (s.hidden ? [] : [i])),
     visible,
     hiddenCount: ranked.length - visible.length,
   };
