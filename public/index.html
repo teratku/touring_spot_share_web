@@ -1777,14 +1777,15 @@
       /* ===== マップヒントトースト ===== */
       .map-hint-toast {
         position: absolute;
-        bottom: 90px;
+        /* ⚠️ 上から測る。地図は画面より下まで続くので、下から測ると開いた直後は見えない。64px は地図のボタンの下 */
+        top: 64px;
         left: 50%;
         transform: translateX(-50%);
         background: rgba(0, 0, 0, 0.75);
         color: #fff;
-        padding: 10px 20px;
+        padding: 10px 14px;
         border-radius: 24px;
-        font-size: 14px;
+        font-size: 13px;
         white-space: nowrap;
         z-index: 500;
         pointer-events: none;
@@ -2031,10 +2032,12 @@
                 <p>マップを読み込み中...</p>
               </div>
               <div v-else class="map-container-full">
-                <div id="map-main">
-                  <div class="map-hint-toast" v-if="showMapHint">
-                    📍 ピンをタップしてスポット詳細を確認しよう！
-                  </div>
+                <!-- ⚠️ #map-main の中には何も置かない。Google マップが中身を作り直して Vue の目印を消すので、
+                     中の v-if が変わった瞬間に描画が落ち、ページ全体の表示が更新されなくなる
+                     （初めて来た人だけ、マーカーを押してもスポットのリストが出なかった 2026-12-25） -->
+                <div id="map-main"></div>
+                <div class="map-hint-toast" v-if="showMapHint">
+                  📍 ピンをタップしてスポット詳細を確認しよう！
                 </div>
               </div>
             </div>
@@ -2076,10 +2079,12 @@
               <p>マップを読み込み中...</p>
             </div>
             <div v-else class="map-container-full">
-              <div id="map-main">
-                <div class="map-hint-toast" v-if="showMapHint">
-                  📍 ピンをタップしてスポット詳細を確認しよう！
-                </div>
+              <!-- ⚠️ #map-main の中には何も置かない。Google マップが中身を作り直して Vue の目印を消すので、
+                   中の v-if が変わった瞬間に描画が落ち、ページ全体の表示が更新されなくなる
+                   （初めて来た人だけ、マーカーを押してもスポットのリストが出なかった 2026-12-25） -->
+              <div id="map-main"></div>
+              <div class="map-hint-toast" v-if="showMapHint">
+                📍 ピンをタップしてスポット詳細を確認しよう！
               </div>
             </div>
           </div>
