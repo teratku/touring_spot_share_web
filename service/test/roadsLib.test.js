@@ -210,6 +210,55 @@ test("画面: 選んだ道を先頭に出し、場所からの距離と分かる
   assert.match(html, /R\.isSameRoadInPlan\(sp, road, \[t\.path\[0\], t\.path\[t\.path\.length - 1\]\]\)/, "同じ道を二重に入れる");
   assert.match(html, /\.update\(\{ spots: spots, updatedAt: firebase\.firestore\.FieldValue\.serverTimestamp\(\) \}\);/);
   assert.match(html, /loadPlans\(\)\.then\(render\);/, "ログインしたときにプランを読んでいない");
-  // ⚠️ 2.6.0（12/6）の無料枠の変更で v=3 に上げた。3 以上であればよい
-  assert.match(html, /\/roads-lib\.js\?v=([3-9]|\d{2,})"/, "部品を変えたのに読み込みの版を上げていない");
+  // ⚠️ 2.6.0（12/6）の無料枠の変更で v=3、車線の札（12/25）で v=4 に上げた。4 以上であればよい
+  assert.match(html, /\/roads-lib\.js\?v=([4-9]|\d{2,})"/, "部品を変えたのに読み込みの版を上げていない");
+});
+
+test("車線の札の文（アプリの RoadLanesTests と同じ表。片方だけ直さないこと）", () => {
+  // [1車線, 片側1車線, 片側2車線以上, 一方通行, 道の長さ, 文, 1車線の区間があるか]
+  const table = [
+    [0, 10, 0, false, 10, "片側1車線", false],
+    [0.29, 9.7, 0, false, 10, "片側1車線", false],
+    [0.3, 9.7, 0, false, 10, "片側1車線（1車線の区間 0.3km）", true],
+    [3.2, 6.8, 0, false, 10, "片側1車線（1車線の区間 3.2km）", true],
+    [5, 5, 0, false, 10, "1車線が半分以上（5.0km）", true],
+    [4, 3.5, 0, false, 10, "片側1車線（1車線の区間 4.0km）", true],
+    [8, 2, 0, false, 10, "1車線（すれ違い注意）", true],
+    [0, 2, 8, false, 10, "片側2車線以上", false],
+    [0, 9, 1, false, 10, "片側1車線（一部2車線以上）", false],
+    [0, 9.1, 0.9, false, 10, "片側1車線", false],
+    [1, 1, 8, false, 10, "片側2車線以上（1車線の区間 1.0km）", true],
+    [0, 0, 7.1, true, 7.2, "一方通行・2車線以上", false],
+    [0, 4.5, 0.9, true, 5.5, "一方通行・1車線（一部2車線以上）", false],
+    [0, 5, 0.2, true, 5.5, "一方通行・1車線", false],
+    [0, 7, 0, false, 10, "片側1車線", false],
+    [0, 6.9, 0, false, 10, null, null],
+    [2.9, 2.2, 0, false, 10, "1車線の区間 2.9km", true],
+    // 「ほぼ全部」（8割）と「一部」（300m）の境目
+    [7.9, 2.1, 0, false, 10, "1車線が半分以上（7.9km）", true],
+    [0, 2.1, 7.9, false, 10, "片側1車線（一部2車線以上）", false],
+    [0, 5, 0.3, true, 5.5, "一方通行・1車線（一部2車線以上）", false],
+    [0, 5, 0.29, true, 5.5, "一方通行・1車線", false],
+    [0, 0, 0, false, 10, null, null],
+  ];
+  for (const [one, each, multi, oneway, km, text, narrow] of table) {
+    const got = R.laneLabel({ one, each, multi, oneway }, km);
+    assert.deepStrictEqual(got, text == null ? null : { text, narrow }, `${one}/${each}/${multi}`);
+  }
+  assert.strictEqual(R.laneLabel(null, 10), null);
+});
+
+test("まとめた道の車線は区間の合計。古い配信データ（車線なし）の区間は分からない長さになる", () => {
+  const seg1 = seg({ id: "東京都:1", name: "a", ref: "206", lengthKm: 10, lanes: { one: 1, each: 9, multi: 0 } });
+  const seg2 = seg({ id: "東京都:2", name: "b", ref: "206", lengthKm: 5, lanes: { one: 0.5, each: 4, multi: 0.5 } });
+  const old = seg({ id: "東京都:3", name: "c", ref: "206", lengthKm: 5 });
+  assert.deepStrictEqual(R.grouped([seg1, seg2])[0].lanes, { one: 1.5, each: 13, multi: 0.5, oneway: false });
+  assert.strictEqual(R.laneLabel(R.grouped([seg1, seg2])[0].lanes, 15).text, "片側1車線（1車線の区間 1.5km）");
+  assert.strictEqual(R.grouped([old])[0].lanes, null);
+  assert.strictEqual(R.laneLabel(R.grouped([seg2, old])[0].lanes, 10).text, "1車線の区間 0.5km");
+  const ow = seg({ id: "栃木県:11", name: "第二いろは坂", ref: "120", lengthKm: 7, lanes: { one: 0, each: 0, multi: 7, oneway: true } });
+  assert.strictEqual(R.grouped([ow])[0].lanes.oneway, true);
+  assert.strictEqual(R.grouped([ow, { ...seg1, id: "栃木県:12", ref: "120" }])[0].lanes.oneway, false, "一部だけ一方通行の道を一方通行にした");
+  const html = fs.readFileSync(path.join(__dirname, "../../public/roads.html"), "utf8");
+  assert.ok(html.includes("+ laneText(r) + tollText(r)"), "一覧に車線を出していない");
 });

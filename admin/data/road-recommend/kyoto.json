@@ -1,10 +1,10 @@
 {
  "prefecture": "京都府",
  "romaji": "kyoto",
- "generation": 8,
- "contentHash": "0e67453d7792",
+ "generation": 10,
+ "contentHash": "c0d823ed2250",
  "overridesHash": "c058cb1bbb1d",
- "builtAt": "2026-12-24T13:51:37.102Z",
+ "builtAt": "2026-12-25T13:36:50.604Z",
  "weights": {
   "curviness": 0.41,
   "flow": 0.3,
@@ -46,7 +46,12 @@
    "tollKm": 4.14,
    "tollNames": [
     "嵐山高雄パークウェイ"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 10.05,
+    "multi": 0.15
+   }
   },
   {
    "id": "京都府:1",
@@ -76,7 +81,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 3.5,
+    "each": 3.9,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:2",
@@ -106,7 +116,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 11.86,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:3",
@@ -136,7 +151,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 3.78,
+    "each": 0,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:4",
@@ -166,7 +186,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 3.71,
+    "each": 2.02,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:5",
@@ -197,7 +222,12 @@
     "winding",
     "caution"
    ],
-   "narrowKm": 5.92
+   "narrowKm": 5.92,
+   "lanes": {
+    "one": 13.08,
+    "each": 0,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:6",
@@ -227,7 +257,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 4.26,
+    "each": 0.75,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:7",
@@ -257,7 +292,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 10.71,
+    "each": 0,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:8",
@@ -287,7 +327,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 4.42,
+    "each": 0.6,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:9",
@@ -317,7 +362,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 6.59,
+    "each": 6.27,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:10",
@@ -347,7 +397,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 3.73,
+    "each": 0,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:11",
@@ -378,7 +433,12 @@
     "winding",
     "caution"
    ],
-   "narrowKm": 7.38
+   "narrowKm": 7.38,
+   "lanes": {
+    "one": 7.41,
+    "each": 2.85,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:12",
@@ -407,7 +467,12 @@
    "overrideKey": "醍醐道@34.97,135.80",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 1.13,
+    "each": 0.42,
+    "multi": 1.77
+   }
   },
   {
    "id": "京都府:13",
@@ -437,7 +502,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 3.42,
+    "each": 0,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:14",
@@ -467,7 +537,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 1.23,
+    "each": 0,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:15",
@@ -498,7 +573,12 @@
     "winding",
     "caution"
    ],
-   "narrowKm": 8.39
+   "narrowKm": 8.39,
+   "lanes": {
+    "one": 8.39,
+    "each": 0,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:16",
@@ -528,7 +608,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 5.45,
+    "each": 0.57,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:17",
@@ -558,7 +643,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 0.53,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:18",
@@ -589,7 +679,12 @@
     "winding",
     "caution"
    ],
-   "narrowKm": 1.88
+   "narrowKm": 1.88,
+   "lanes": {
+    "one": 4.68,
+    "each": 0,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:19",
@@ -620,7 +715,12 @@
     "winding",
     "caution"
    ],
-   "narrowKm": 7.84
+   "narrowKm": 7.84,
+   "lanes": {
+    "one": 7.81,
+    "each": 0.28,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:20",
@@ -650,7 +750,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 3.25,
+    "each": 0.47,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:21",
@@ -680,7 +785,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 7.79,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:22",
@@ -711,7 +821,12 @@
     "winding",
     "caution"
    ],
-   "narrowKm": 1.85
+   "narrowKm": 1.85,
+   "lanes": {
+    "one": 3.41,
+    "each": 0,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:23",
@@ -741,7 +856,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 0.02,
+    "each": 0.97,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:24",
@@ -772,7 +892,12 @@
     "scenic",
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 9.22,
+    "each": 5.93,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:25",
@@ -802,7 +927,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0.36,
+    "each": 4.83,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:26",
@@ -832,7 +962,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 1.34,
+    "each": 8.86,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:27",
@@ -862,7 +997,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 2.03,
+    "each": 1.82,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:28",
@@ -892,7 +1032,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 9.38,
+    "each": 3.74,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:29",
@@ -922,7 +1067,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 5.11,
+    "each": 7.6,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:30",
@@ -951,7 +1101,12 @@
    "overrideKey": "高田東鳴川線@34.73,135.86",
    "tags": [
     "winding"
-   ]
+   ],
+   "lanes": {
+    "one": 1.43,
+    "each": 2.71,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:31",
@@ -981,7 +1136,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 7.05,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:32",
@@ -1011,7 +1171,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 2.5,
+    "each": 2.61,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:33",
@@ -1041,7 +1206,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 5.73,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:34",
@@ -1071,7 +1241,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 4.12,
+    "each": 0,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:35",
@@ -1101,7 +1276,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 5.29,
+    "each": 3.28,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:36",
@@ -1132,7 +1312,12 @@
     "winding",
     "caution"
    ],
-   "narrowKm": 7.4
+   "narrowKm": 7.4,
+   "lanes": {
+    "one": 9.13,
+    "each": 20.39,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:37",
@@ -1162,7 +1347,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 14.96,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:38",
@@ -1192,7 +1382,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 2,
+    "each": 2.56,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:39",
@@ -1221,7 +1416,12 @@
    "overrideKey": "余野車作線@34.93,135.50",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 5.99,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:40",
@@ -1252,7 +1452,12 @@
     "winding",
     "caution"
    ],
-   "narrowKm": 5.64
+   "narrowKm": 5.64,
+   "lanes": {
+    "one": 5.5,
+    "each": 24.12,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:41",
@@ -1282,7 +1487,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 2.34,
+    "each": 3.47,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:42",
@@ -1312,7 +1522,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 4.43,
+    "each": 5.43,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:43",
@@ -1342,7 +1557,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 6.61,
+    "each": 0.08,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:44",
@@ -1374,7 +1594,12 @@
     "winding",
     "flowing"
    ],
-   "narrowKm": 0.92
+   "narrowKm": 0.92,
+   "lanes": {
+    "one": 3.35,
+    "each": 5.22,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:45",
@@ -1404,7 +1629,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 1.63,
+    "each": 5.68,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:46",
@@ -1434,7 +1664,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 3.69,
+    "each": 4.41,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:47",
@@ -1465,7 +1700,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 8.24,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:48",
@@ -1496,7 +1736,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 4.47,
+    "each": 11.05,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:49",
@@ -1526,7 +1771,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 3.02,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:50",
@@ -1556,7 +1806,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 2.34,
+    "each": 10.91,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:51",
@@ -1585,7 +1840,12 @@
    "overrideKey": "八原田上弓削線@35.31,135.64",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 4.14,
+    "each": 0,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:52",
@@ -1615,7 +1875,12 @@
    "tags": [
     "flowing"
    ],
-   "narrowKm": 0.3
+   "narrowKm": 0.3,
+   "lanes": {
+    "one": 1.93,
+    "each": 2.11,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:53",
@@ -1645,7 +1910,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 6.18,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:54",
@@ -1675,7 +1945,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 4.63,
+    "each": 1.09,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:55",
@@ -1706,7 +1981,12 @@
     "winding",
     "caution"
    ],
-   "narrowKm": 2.1
+   "narrowKm": 2.1,
+   "lanes": {
+    "one": 2.1,
+    "each": 2.6,
+    "multi": 0.03
+   }
   },
   {
    "id": "京都府:56",
@@ -1736,7 +2016,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 11.46,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:57",
@@ -1766,7 +2051,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 3.7,
+    "each": 0.49,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:58",
@@ -1796,7 +2086,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0.25,
+    "each": 19.01,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:59",
@@ -1826,7 +2121,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 3.41,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:60",
@@ -1856,7 +2156,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 3.97,
+    "each": 15.42,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:61",
@@ -1886,7 +2191,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 2.8,
+    "each": 1.29,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:62",
@@ -1917,7 +2227,12 @@
     "winding",
     "caution"
    ],
-   "narrowKm": 2.09
+   "narrowKm": 2.09,
+   "lanes": {
+    "one": 4.67,
+    "each": 10.27,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:63",
@@ -1947,7 +2262,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 4.28,
+    "each": 6.64,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:64",
@@ -1977,7 +2297,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0.1,
+    "each": 5.8,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:65",
@@ -2007,7 +2332,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 3.22,
+    "each": 11.65,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:66",
@@ -2037,7 +2367,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 1.68,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:67",
@@ -2068,7 +2403,12 @@
     "winding",
     "caution"
    ],
-   "narrowKm": 0.83
+   "narrowKm": 0.83,
+   "lanes": {
+    "one": 0.79,
+    "each": 25.6,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:68",
@@ -2098,7 +2438,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 8.51,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:69",
@@ -2128,7 +2473,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0.24,
+    "each": 4.38,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:70",
@@ -2187,7 +2537,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 4.78,
+    "each": 0,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:72",
@@ -2217,7 +2572,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 3.6,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:73",
@@ -2247,7 +2607,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 4.73,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:74",
@@ -2277,7 +2642,12 @@
    "tags": [
     "flowing",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 6.63,
+    "each": 0,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:75",
@@ -2307,7 +2677,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 1.86,
+    "each": 3.77,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:76",
@@ -2337,7 +2712,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 5.38,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:77",
@@ -2366,7 +2746,12 @@
    "overrideKey": "東掛小林線@35.03,135.54",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 2.65,
+    "each": 0.58,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:78",
@@ -2395,7 +2780,12 @@
    "overrideKey": "月ヶ瀬今山線@34.75,136.02",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 4.89,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:79",
@@ -2424,7 +2814,12 @@
    "overrideKey": "茨木亀岡線@34.93,135.56",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 6.83,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:80",
@@ -2454,7 +2849,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0.69,
+    "each": 7.64,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:81",
@@ -2484,7 +2884,12 @@
    "tags": [
     "scenic",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 6.12,
+    "each": 0,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:82",
@@ -2513,7 +2918,12 @@
    "overrideKey": "岡田浦明線@35.65,134.98",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 6.11,
+    "each": 3.9,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:83",
@@ -2543,7 +2953,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 6.77,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:84",
@@ -2573,7 +2988,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 2.91,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:85",
@@ -2603,7 +3023,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 3.46,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:86",
@@ -2632,7 +3057,12 @@
    "overrideKey": "桑村雲原線@35.39,135.04",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 4.39,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:87",
@@ -2662,7 +3092,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 6.97,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:88",
@@ -2692,7 +3127,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 2.93,
+    "each": 12.05,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:89",
@@ -2721,7 +3161,12 @@
    "overrideKey": "遠方瑞穂線@35.19,135.32",
    "tags": [
     "winding"
-   ]
+   ],
+   "lanes": {
+    "one": 4.97,
+    "each": 3.55,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:90",
@@ -2751,7 +3196,12 @@
    "tags": [
     "flowing",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 4.13,
+    "each": 0,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:91",
@@ -2780,7 +3230,12 @@
    "overrideKey": "芦原甲山線@35.61,134.92",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 2.74,
+    "each": 1.3,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:92",
@@ -2810,7 +3265,12 @@
    "tags": [
     "flowing",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 0.1,
+    "each": 3.49,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:93",
@@ -2840,7 +3300,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 1.45,
+    "each": 8.04,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:94",
@@ -2869,7 +3334,12 @@
    "overrideKey": "志高西舞鶴線@35.44,135.33",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 4.06,
+    "each": 0.23,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:95",
@@ -2899,7 +3369,12 @@
    "tags": [
     "flowing"
    ],
-   "narrowKm": 6.09
+   "narrowKm": 6.09,
+   "lanes": {
+    "one": 6.14,
+    "each": 1.65,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:96",
@@ -2928,7 +3403,12 @@
    "overrideKey": "広野綾部線@35.29,135.32",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 3.08,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:97",
@@ -2957,7 +3437,12 @@
    "overrideKey": "小浜綾部線@35.37,135.44",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 2.95,
+    "each": 4.53,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:98",
@@ -2986,7 +3471,12 @@
    "overrideKey": "枚方山城線@34.80,135.74",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 3.94,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:99",
@@ -3016,7 +3506,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 5.04,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:100",
@@ -3046,7 +3541,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 7.33,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:101",
@@ -3076,7 +3576,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 6.89,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:102",
@@ -3106,7 +3611,12 @@
    "tags": [
     "flowing",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 4.23,
+    "each": 0.47,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:103",
@@ -3136,7 +3646,12 @@
    "tags": [
     "flowing",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 5.15,
+    "each": 0.97,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:104",
@@ -3166,7 +3681,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 29.81,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:105",
@@ -3195,7 +3715,12 @@
    "overrideKey": "水垂上桂線@34.97,135.72",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 2.42,
+    "each": 1.23,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:106",
@@ -3225,7 +3750,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 6.45,
+    "multi": 0
+   }
   },
   {
    "id": "京都府:107",
@@ -3255,7 +3785,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0.8,
+    "each": 4.61,
+    "multi": 0
+   }
   }
  ],
  "hiddenCount": 84

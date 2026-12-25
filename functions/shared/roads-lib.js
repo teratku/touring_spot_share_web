@@ -61,6 +61,51 @@
     return kinds.every(function (k) { return k === "full"; }) ? "full" : "partial";
   }
 
+  // ---- 車線（RoadLanes・RoadLaneBadge。利用者の要望 2026-12-25「おすすめ道路の札に車線についても表示したい」） ----
+
+  /** 車線の札の境目（アプリの RoadLanes と同じ値にすること） */
+  var LANES = {
+    /** 車線の分かる長さが、道の長さのこの割合に満たなければ札を出さない */
+    known: 0.7,
+    /** 分かる長さのこの割合以上なら「ほぼ全部」とみなす */
+    most: 0.8,
+    /** 1車線の区間がこれより短ければ言わない（km。「狭い区間」と同じ） */
+    oneKm: 0.3,
+    /** 片側2車線以上の区間がこれより短ければ言わない（km。交差点の手前だけ広い道が多いため） */
+    multiKm: 1,
+  };
+
+  /** まとめた道の車線（区間の合計）。どの区間にも無ければ null。一方通行は、車線の分かる区間がすべて一方通行のときだけ */
+  function mergedLanes(parts) {
+    var found = parts.map(function (p) { return p.lanes; }).filter(function (l) { return !!l; });
+    if (!found.length) return null;
+    var sum = function (k) { return found.reduce(function (a, l) { return a + (Number(l[k]) || 0); }, 0); };
+    return { one: sum("one"), each: sum("each"), multi: sum("multi"),
+             oneway: found.every(function (l) { return l.oneway === true; }) };
+  }
+
+  /**
+   * 車線の札 `{ text, narrow }`。言えることが無ければ null。
+   * `narrow` は1車線の区間がある道（目立たせる。一覧ではほかの道は小さく添えるだけ）
+   * ⚠️ 「片側1車線」と「1車線」を中黒で並べないこと（同じことに読める）
+   */
+  function laneLabel(lanes, lengthKm) {
+    if (!lanes) return null;
+    var known = lanes.one + lanes.each + lanes.multi, hasOne = lanes.one >= LANES.oneKm;
+    var section = "1車線の区間 " + lanes.one.toFixed(1) + "km";
+    // よく分からない道は「片側1車線」と言わない。1車線の区間があることだけは言える
+    if (!(known > 0) || known < lengthKm * LANES.known) return hasOne ? { text: section, narrow: true } : null;
+    var wide = lanes.multi >= known * LANES.most;
+    if (lanes.oneway) {
+      return { text: "一方通行・" + (wide ? "2車線以上" : lanes.multi >= LANES.oneKm ? "1車線（一部2車線以上）" : "1車線"), narrow: false };
+    }
+    if (lanes.one >= known * LANES.most) return { text: "1車線（すれ違い注意）", narrow: true };
+    if (hasOne && lanes.one >= lengthKm / 2) return { text: "1車線が半分以上（" + lanes.one.toFixed(1) + "km）", narrow: true };
+    var main = wide ? "片側2車線以上" : "片側1車線";
+    if (hasOne) return { text: main + "（" + section + "）", narrow: true };
+    return { text: !wide && lanes.multi >= LANES.multiKm ? main + "（一部2車線以上）" : main, narrow: false };
+  }
+
   /** 曲がり具合の星（ScoredRoad.windingStars） */
   function windingStars(curviness) {
     if (curviness < 40) return 1;
@@ -167,6 +212,7 @@
         ref: String(longest.ref || "").trim(),
         toll: mergedToll(parts.map(tollKind)),
         tollKm: tollKms.length ? tollKms.reduce(function (a, b) { return a + b; }, 0) : null,
+        lanes: mergedLanes(parts),
         isAdjusted: parts.some(isAdjusted),
         parts: parts.slice().sort(function (a, b) { return b.lengthKm - a.lengthKm; })
           .map(function (p) { return { id: p.id, name: displayName(p), lengthKm: p.lengthKm }; }),
@@ -372,6 +418,7 @@
     NATIONWIDE_KM: NATIONWIDE_KM, RADIUS_PRESETS: RADIUS_PRESETS, FREE_MAX_RADIUS_KM: FREE_MAX_RADIUS_KM, needsSubscription: needsSubscription,
     NATIONWIDE_MAP_CAP: NATIONWIDE_MAP_CAP, FILTERABLE_TAGS: FILTERABLE_TAGS, KINDS: KINDS, SORTS: SORTS,
     tagKey: tagKey, tagLabel: tagLabel, kindGroup: kindGroup, highwayLabel: highwayLabel, tollKind: tollKind, mergedToll: mergedToll,
+    LANES: LANES, mergedLanes: mergedLanes, laneLabel: laneLabel,
     windingStars: windingStars, isNationwide: isNationwide, radiusLabel: radiusLabel, fetchLimit: fetchLimit, distance: distance,
     prefecturesWithin: prefecturesWithin, withinRadius: withinRadius, groupKey: groupKey, grouped: grouped, limited: limited,
     isFilterActive: isFilterActive, applyFilter: applyFilter, listRoads: listRoads,

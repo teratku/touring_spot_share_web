@@ -1,10 +1,10 @@
 {
  "prefecture": "石川県",
  "romaji": "ishikawa",
- "generation": 9,
- "contentHash": "9d6de69d5316",
+ "generation": 10,
+ "contentHash": "f10dfe4536ef",
  "overridesHash": "84e44342bd21",
- "builtAt": "2026-12-24T13:51:37.188Z",
+ "builtAt": "2026-12-25T13:36:50.692Z",
  "weights": {
   "curviness": 0.41,
   "flow": 0.3,
@@ -41,7 +41,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 5.51,
+    "each": 0.42,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:1",
@@ -71,7 +76,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 5.1,
+    "each": 0,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:2",
@@ -102,7 +112,12 @@
     "winding",
     "flowing"
    ],
-   "narrowKm": 10.37
+   "narrowKm": 10.37,
+   "lanes": {
+    "one": 10.37,
+    "each": 0.84,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:3",
@@ -131,7 +146,12 @@
    "overrideKey": "良川磯辺線@36.93,136.93",
    "tags": [
     "winding"
-   ]
+   ],
+   "lanes": {
+    "one": 4.85,
+    "each": 0,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:4",
@@ -161,7 +181,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 3.5,
+    "each": 0,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:5",
@@ -191,7 +216,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 4.15,
+    "each": 0,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:6",
@@ -221,7 +251,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 1.9,
+    "each": 3.15,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:7",
@@ -251,7 +286,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 12.96,
+    "each": 1.5,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:8",
@@ -281,7 +321,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0.26,
+    "each": 4.13,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:9",
@@ -311,7 +356,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 0.15,
+    "each": 10.18,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:10",
@@ -341,7 +391,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 5.71,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:11",
@@ -371,7 +426,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 0.07,
+    "each": 4.88,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:12",
@@ -401,7 +461,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 6.57,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:13",
@@ -431,7 +496,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 4.7,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:14",
@@ -461,7 +531,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 6.71,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:15",
@@ -521,7 +596,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 4.28,
+    "each": 5.28,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:17",
@@ -553,7 +633,12 @@
     "flowing",
     "caution"
    ],
-   "narrowKm": 0.57
+   "narrowKm": 0.57,
+   "lanes": {
+    "one": 0.22,
+    "each": 10.99,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:18",
@@ -584,7 +669,12 @@
     "winding",
     "flowing"
    ],
-   "narrowKm": 2.3
+   "narrowKm": 2.3,
+   "lanes": {
+    "one": 2.3,
+    "each": 8.73,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:19",
@@ -614,7 +704,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 1.51,
+    "each": 2.93,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:20",
@@ -644,7 +739,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 7.41,
+    "each": 2.28,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:21",
@@ -674,7 +774,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 1.76,
+    "each": 4.59,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:22",
@@ -705,7 +810,12 @@
     "scenic",
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 4.94,
+    "each": 16.07,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:23",
@@ -735,7 +845,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 8.74,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:24",
@@ -765,7 +880,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 4.19,
+    "each": 25.57,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:25",
@@ -795,7 +915,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 7.64,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:26",
@@ -856,7 +981,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 4.13,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:28",
@@ -886,7 +1016,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 12,
+    "each": 0,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:29",
@@ -916,7 +1051,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 6.58,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:30",
@@ -945,7 +1085,12 @@
    "overrideKey": "滝又三井線@37.32,136.87",
    "tags": [
     "winding"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 4.71,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:31",
@@ -976,7 +1121,12 @@
     "winding",
     "caution"
    ],
-   "narrowKm": 2.04
+   "narrowKm": 2.04,
+   "lanes": {
+    "one": 2.14,
+    "each": 23.27,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:32",
@@ -1006,7 +1156,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 12.87,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:33",
@@ -1036,7 +1191,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 3.37,
+    "each": 4.73,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:34",
@@ -1065,7 +1225,12 @@
    "overrideKey": "小木時長線@37.30,137.21",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 4.13,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:35",
@@ -1096,7 +1261,12 @@
     "winding",
     "flowing"
    ],
-   "narrowKm": 3.92
+   "narrowKm": 3.92,
+   "lanes": {
+    "one": 5.16,
+    "each": 0,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:36",
@@ -1127,7 +1297,12 @@
     "winding",
     "flowing",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 10.26,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:37",
@@ -1157,7 +1332,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 3.36,
+    "each": 0,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:38",
@@ -1186,7 +1366,12 @@
    "overrideKey": "丸岡川西線@36.18,136.31",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 4.17,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:39",
@@ -1218,7 +1403,12 @@
     "flowing",
     "caution"
    ],
-   "narrowKm": 5.76
+   "narrowKm": 5.76,
+   "lanes": {
+    "one": 5.71,
+    "each": 18.52,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:40",
@@ -1248,7 +1438,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 10.85,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:41",
@@ -1277,7 +1472,12 @@
    "overrideKey": "与呂見藤波線@37.34,137.06",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 10.43,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:42",
@@ -1307,7 +1507,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 21.6,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:43",
@@ -1337,7 +1542,12 @@
    "overrideKey": "長浦小牧線@37.14,136.90",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 3.15,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:44",
@@ -1367,7 +1577,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 18.64,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:45",
@@ -1397,7 +1612,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 10.24,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:46",
@@ -1427,7 +1647,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 23.7,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:47",
@@ -1457,7 +1682,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 3.01,
+    "each": 0,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:48",
@@ -1487,7 +1717,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 11.66,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:49",
@@ -1517,7 +1752,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 12.08,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:50",
@@ -1547,7 +1787,12 @@
    "tags": [
     "flowing"
    ],
-   "narrowKm": 1.61
+   "narrowKm": 1.61,
+   "lanes": {
+    "one": 1.66,
+    "each": 2.48,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:51",
@@ -1577,7 +1822,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 3.43,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:52",
@@ -1607,7 +1857,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0.56,
+    "each": 3.68,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:53",
@@ -1637,7 +1892,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 3.73,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:54",
@@ -1666,7 +1926,12 @@
    "overrideKey": "吉原寺井線@36.45,136.49",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 3.06,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:55",
@@ -1696,7 +1961,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 2.11,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:56",
@@ -1725,7 +1995,12 @@
    "overrideKey": "蛸島港線@37.44,137.31",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 2.33,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:57",
@@ -1755,7 +2030,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 5.58,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:58",
@@ -1785,7 +2065,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 3.36,
+    "each": 0,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:59",
@@ -1815,7 +2100,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 11.35,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:60",
@@ -1845,7 +2135,12 @@
    "tags": [
     "flowing",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 20.05,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:61",
@@ -1874,7 +2169,12 @@
    "overrideKey": "清水小坂線@36.59,136.68",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 7.34,
+    "multi": 0.23
+   }
   },
   {
    "id": "石川県:62",
@@ -1903,7 +2203,12 @@
    "overrideKey": "輪島浦上線@37.39,136.89",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 3.33,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:63",
@@ -1933,7 +2238,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 8.78,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:64",
@@ -1963,7 +2273,12 @@
    "tags": [
     "flowing",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 0.2,
+    "each": 9.34,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:65",
@@ -1992,7 +2307,12 @@
    "overrideKey": "桂谷川島線@37.24,136.85",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 3.88,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:66",
@@ -2021,7 +2341,12 @@
    "overrideKey": "粟生小松線@36.45,136.51",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 7.14,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:67",
@@ -2050,7 +2375,12 @@
    "overrideKey": "瀬領粟津線@36.33,136.45",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 3.71,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:68",
@@ -2079,7 +2409,12 @@
    "overrideKey": "七尾能登島公園線@37.10,136.96",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 5.97,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:69",
@@ -2109,7 +2444,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 3.25,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:70",
@@ -2139,7 +2479,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 7.72,
+    "each": 0,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:71",
@@ -2168,7 +2513,12 @@
    "overrideKey": "末吉七尾線@37.04,136.89",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 3.59,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:72",
@@ -2197,7 +2547,12 @@
    "overrideKey": "輪島富来線@37.27,136.85",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 5.92,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:73",
@@ -2227,7 +2582,12 @@
    "overrideKey": "我谷今立塔尾線@36.23,136.44",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 5.62,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:74",
@@ -2257,7 +2617,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 7.28,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:75",
@@ -2286,7 +2651,12 @@
    "overrideKey": "深田片野下福田線@36.35,136.31",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 5.82,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:76",
@@ -2315,7 +2685,12 @@
    "overrideKey": "鈴ヶ嶺矢波線@37.38,137.11",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 3.66,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:77",
@@ -2345,7 +2720,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 10.23,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:78",
@@ -2375,7 +2755,12 @@
    "tags": [
     "winding",
     "caution"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 10.85,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:79",
@@ -2405,7 +2790,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 7.17,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:80",
@@ -2434,7 +2824,12 @@
    "overrideKey": "中尾津幡線@36.67,136.75",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 4.38,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:81",
@@ -2463,7 +2858,12 @@
    "overrideKey": "瓜生能瀬線@36.70,136.73",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 7.52,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:82",
@@ -2492,7 +2892,12 @@
    "overrideKey": "池崎徳田線@37.04,136.91",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 4.48,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:83",
@@ -2522,7 +2927,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 5.68,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:84",
@@ -2551,7 +2961,12 @@
    "overrideKey": "金平寺井線@36.40,136.51",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 5.38,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:85",
@@ -2580,7 +2995,12 @@
    "overrideKey": "国道249号@37.40,136.93",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 8.61,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:86",
@@ -2609,7 +3029,12 @@
    "overrideKey": "新保矢田野線@36.34,136.40",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 4.8,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:87",
@@ -2641,7 +3066,12 @@
     "flowing",
     "caution"
    ],
-   "narrowKm": 1.08
+   "narrowKm": 1.08,
+   "lanes": {
+    "one": 1.1,
+    "each": 6.65,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:88",
@@ -2670,7 +3100,12 @@
    "overrideKey": "粟津正院線@37.46,137.30",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 5.18,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:89",
@@ -2699,7 +3134,12 @@
    "overrideKey": "土川浜田線@37.11,136.81",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 3.44,
+    "each": 1.45,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:90",
@@ -2728,7 +3168,12 @@
    "overrideKey": "福浦港中島線@37.12,136.84",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 6.07,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:91",
@@ -2758,7 +3203,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 13.39,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:92",
@@ -2788,7 +3238,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 3.62,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:93",
@@ -2818,7 +3273,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 3.67,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:94",
@@ -2848,7 +3308,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 10.01,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:95",
@@ -2907,7 +3372,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 5.93,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:97",
@@ -2936,7 +3406,12 @@
    "overrideKey": "橋立港線@36.30,136.31",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 6,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:98",
@@ -2965,7 +3440,12 @@
    "overrideKey": "小塩潮津線@36.35,136.36",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 4.8,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:99",
@@ -2994,7 +3474,12 @@
    "overrideKey": "小松辰口線@36.45,136.59",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 8.76,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:100",
@@ -3023,7 +3508,12 @@
    "overrideKey": "志賀富来線@37.08,136.73",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 3.04,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:101",
@@ -3052,7 +3542,12 @@
    "overrideKey": "国道360号@36.36,136.62",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 10.27,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:102",
@@ -3081,7 +3576,12 @@
    "overrideKey": "国道160号@37.05,137.03",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 3.69,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:103",
@@ -3111,7 +3611,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 20.16,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:104",
@@ -3140,7 +3645,12 @@
    "overrideKey": "串加賀線@36.33,136.36",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 3.75,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:105",
@@ -3198,7 +3708,12 @@
    "overrideKey": "七尾輪島線@37.22,136.91",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 8.11,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:107",
@@ -3227,7 +3742,12 @@
    "overrideKey": "穴水門前線@37.27,136.87",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 9.28,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:108",
@@ -3257,7 +3777,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 13.67,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:109",
@@ -3315,7 +3840,12 @@
    "overrideKey": "金沢鶴来線@36.50,136.62",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 3.73,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:111",
@@ -3344,7 +3874,12 @@
    "overrideKey": "国道304号@36.60,136.72",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 4.9,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:112",
@@ -3373,7 +3908,12 @@
    "overrideKey": "能登サンセットライン（能登外浦広域農道）@37.12,136.75",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 3.92,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:113",
@@ -3402,7 +3942,12 @@
    "overrideKey": "小松山中線@36.33,136.44",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 3.98,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:114",
@@ -3432,7 +3977,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 12.14,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:115",
@@ -3461,7 +4011,12 @@
    "overrideKey": "国道157号@36.18,136.62",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 5.77,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:116",
@@ -3490,7 +4045,12 @@
    "overrideKey": "興津刈安線@36.67,136.78",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 4.13,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:117",
@@ -3520,7 +4080,12 @@
    "tags": [
     "winding",
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 12.67,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:118",
@@ -3549,7 +4114,12 @@
    "overrideKey": "金沢井波線@36.55,136.70",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 4.59,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:119",
@@ -3578,7 +4148,12 @@
    "overrideKey": "氷見田鶴浜線@37.06,136.90",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 3.89,
+    "multi": 0
+   }
   },
   {
    "id": "石川県:120",
@@ -3607,7 +4182,12 @@
    "overrideKey": "松本木津線@36.51,136.51",
    "tags": [
     "flowing"
-   ]
+   ],
+   "lanes": {
+    "one": 0,
+    "each": 3.31,
+    "multi": 0
+   }
   }
  ],
  "hiddenCount": 58

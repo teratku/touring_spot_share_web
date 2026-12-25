@@ -30,6 +30,8 @@ const { simplify, encode, decode: decodePolyline } = require("./lib/polyline");
 const { applyOverrides, deliveredTop } = require("./lib/roadOverrides");
 const { loadTollIndex, applyToll } = require("./lib/roadToll");
 const { narrowWayIds, buildNarrowIndex, applyNarrow } = require("./lib/roadNarrow");
+const { loadLanes, buildLaneIndex, applyLanes, lanesSignature } = require("./lib/roadLanes");
+const roadEnv = require("./lib/roadEnv");
 const censusTraffic = require("./lib/censusTraffic");
 const { blockedSegments } = require("./lib/restrictionOverlap");
 const { loadSurfaces, measureUnpaved, key: surfaceKey } = require("./lib/roadSurface");
@@ -85,6 +87,8 @@ function contentHash(segments) {
       .concat(s.toll ? [`toll:${s.toll}:${s.tollKm ?? ""}`] : [])
       // ⚠️ 狭い区間（`lib/roadNarrow.js`）も**ある道だけ**足す（有料と同じ理由）
       .concat(s.narrowKm ? [`narrow:${s.narrowKm}`] : [])
+      // 車線（`lib/roadLanes.js`）も分かった道だけ足す
+      .concat(s.lanes ? [lanesSignature(s.lanes)] : [])
       .join("\u0001")
   ).join("\u0002");
   return crypto.createHash("sha1").update(payload).digest("hex").slice(0, 12);
@@ -390,6 +394,21 @@ async function build() {
     ? `狭い区間の道 ${narrowIds.size.toLocaleString()}本を読みました（道路交通センサス）`
     : "⚠️ data/census-ways.json に狭い区間の道がありません。狭い区間の札は付きません（buildCensusTraffic.py で作れます）");
 
+  // ⚠️ **車線**（1車線・片側1車線・片側2車線以上。OSM の車線数 → 無い所は道路交通センサス。`lib/roadLanes.js`）。
+  //    材料が無ければ付かないだけ（黙らない: 付かないまま配信すると、アプリの車線の札が消える）
+  const laneTags = loadLanes();
+  const censusEnv = new roadEnv.RoadEnvStore();
+  const hasCensusEnv = censusEnv.codes().length > 0;
+  console.log(laneTags.size
+    ? `車線数のある道 ${laneTags.size.toLocaleString()}本を読みました（OSM）`
+    : "⚠️ data/road-lanes.csv がありません。車線の札は付きません（buildRoadLanes.py で作れます）");
+  if (laneTags.size && !hasCensusEnv) {
+    console.log("⚠️ data/census-env がありません。車線は OSM だけで測ります（半分ほどの道で分からなくなります。buildRoadEnv.py で作れます）");
+  }
+  /** 道の線に沿ったセンサスの並び（車線の、OSM に無い所を埋める） */
+  const traceCensus = (points, segment, prefecture) => roadEnv.trace(points, censusEnv.indexesFor(points, prefecture),
+    { name: segment.name, ref: segment.ref, highway: segment.highway, prefecture });
+
   // 県ごとに断片を集める。全国を一度に持つとメモリが厳しいので、
   // 対象県が指定されていればそれ以外は捨てる
   const fragmentsByPref = new Map();
@@ -501,6 +520,11 @@ async function build() {
     adjusted.segments = applyToll(adjusted.segments, tollIndex);
     // 狭い区間も調整を当てたあとの線で測る（設計書 app repo docs/census-narrow-winter-plan.md 4.2）
     adjusted.segments = applyNarrow(adjusted.segments, buildNarrowIndex(fragments, narrowIds), decodePolyline);
+    // 車線も同じ線で測る（利用者の要望 2026-12-25。`lib/roadLanes.js`）
+    if (laneTags.size) {
+      adjusted.segments = applyLanes(adjusted.segments, buildLaneIndex(fragments, laneTags, narrowIds), decodePolyline,
+        hasCensusEnv ? (points, segment) => traceCensus(points, segment, pref) : null);
+    }
     if (adjusted.unmatched.length) {
       console.log(`  ⚠️ ${pref}: 当たらなかった調整が ${adjusted.unmatched.length}件` +
                   `（${adjusted.unmatched.slice(0, 3).join(" / ")}${adjusted.unmatched.length > 3 ? " …" : ""}）`);

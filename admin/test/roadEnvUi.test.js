@@ -109,6 +109,20 @@ test("画面のコードが構文として通る", () => {
 });
 
 test("配信のファイルに環境の数字を入れていない（調整ツールだけのもの）", () => {
+  // ⚠️ 2026-12-25 から、車線の札（`lib/roadLanes.js`）のために生成でもセンサスの並びを引く。配ってよいのは車線の長さだけ。
+  //    幅・混雑度・台数・信号などはアプリに出さない（利用者の判断 2026-12-24「1:調整ツールまで」）
   const build = fs.readFileSync(path.join(__dirname, "..", "buildRoadRecommend.js"), "utf8");
-  assert.ok(!/roadEnv/.test(build));
+  assert.deepStrictEqual([...new Set(build.match(/roadEnv\.\w+/g))].sort(), ["roadEnv.RoadEnvStore", "roadEnv.trace"]);
+  const dir = path.join(__dirname, "..", "data", "road-recommend");
+  const keys = new Set(), laneKeys = new Set();
+  for (const f of fs.readdirSync(dir).filter((name) => /^[a-z]+\.json$/.test(name))) {
+    for (const s of JSON.parse(fs.readFileSync(path.join(dir, f), "utf8")).segments) {
+      Object.keys(s).forEach((k) => keys.add(k));
+      Object.keys(s.lanes || {}).forEach((k) => laneKeys.add(k));
+    }
+  }
+  for (const k of ["env", "width", "minWidth", "konz", "vol24", "heavy", "signals", "peak", "day", "limit", "flags", "basis"]) {
+    assert.ok(!keys.has(k), `環境の数字 ${k} を配っている`);
+  }
+  assert.deepStrictEqual([...laneKeys].sort(), ["each", "multi", "one", "oneway"]);
 });

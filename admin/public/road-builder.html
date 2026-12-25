@@ -372,6 +372,8 @@
 </div>
 
 <script src="/road-env.js"></script>
+<!-- 車線の札の文は公開サイトと同じ部品で作る（`TSSRoads.laneLabel`。4317 は公開サイトの部品も出す） -->
+<script src="/roads-lib.js"></script>
 <script>
 const state = {
   romaji: null, prefName: "", segments: [], overrides: {}, selected: null,
@@ -538,6 +540,17 @@ function tollDetail(seg, o) {
   return `<br><span style="color:${kind === "full" ? "#c92a2a" : "#e8590c"}">`
     + `¥ ${TOLL_LABELS[kind]}${km != null ? ` ${Number(km).toFixed(1)}km` : ""}`
     + `${(seg.tollNames || []).length ? `（${escapeHtml(seg.tollNames.join("・"))}）` : ""}</span>`;
+}
+
+/** 詳細に出す車線の1行（アプリの札と、測った内訳）。`lib/roadLanes.js`。分からなければそう書く */
+function laneDetail(seg) {
+  const l = seg.lanes;
+  if (!l) return '<br><span class="muted">車線: 分からない（OSM にもセンサスにも無い）</span>';
+  const label = window.TSSRoads && TSSRoads.laneLabel(l, seg.lengthKm);
+  const unknown = Math.max(0, seg.lengthKm - l.one - l.each - l.multi);
+  const items = [["1車線", l.one], [l.oneway ? "一方通行の1車線" : "片側1車線", l.each], ["2車線以上", l.multi], ["不明", unknown]]
+    .filter(([, km]) => km >= 0.05).map(([name, km]) => `${name} ${km.toFixed(1)}km`).join("・");
+  return `<br>車線: ${label ? escapeHtml(label.text) : "札なし"} <span class="muted">（${items}）</span>`;
 }
 
 const $ = (id) => document.getElementById(id);
@@ -2835,6 +2848,7 @@ function renderEditor() {
       素点 ${metricsOf(seg).score.toFixed(1)}${o.boost ? ` → <strong>${adjustedScore(seg).toFixed(1)}</strong>` : ""}
       ${unpavedDetail(seg)}
       ${tollDetail(seg, o)}
+      ${laneDetail(seg)}
     </div>
 
     <label>道の環境</label>

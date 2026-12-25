@@ -503,6 +503,22 @@ node server.js     # → http://127.0.0.1:4317/roads
 node buildRoadEnvLevels.js     # 段の物差し（data/road-env-levels.json）
 ```
 
+### 車線（1車線・片側1車線・片側2車線以上）
+
+道を選ぶと、右の編集パネルに「車線: 片側1車線（1車線の区間 5.1km）」と内訳が出る。**アプリと Web の札と同じ文**
+（`public/roads-lib.js` の `laneLabel`）。上の「道の環境」と違い、車線は**アプリにも配信する**（区間の `lanes`）。
+決め方は `lib/roadLanes.js` の頭と、アプリの repo の `docs/census-narrow-winter-plan.md` 4.5。
+
+作り直し（OSM の焼き直しのたび。約75秒。上のセンサスの作り直しのあとに）:
+
+```bash
+~/Documents/OSM道路データ更新/osm-env/bin/python -B buildRoadLanes.py \
+    ~/Documents/OSM道路データ更新/valhalla/japan_files/japan.osm.pbf data/road-lanes.csv
+node --max-old-space-size=10000 buildRoadRecommend.js --build               # 全県の作り直し（約1分）
+```
+
+ここまでは手元だけ。アプリに届けるには、いつもどおり県ごとの配信が要る。
+
 ### 道の形を直す（切り詰める・延ばす）
 
 自動生成は「曲がっている所」を機械的に切り出すので、

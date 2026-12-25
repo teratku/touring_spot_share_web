@@ -20,7 +20,7 @@
 <script defer src="/__/firebase/init.js"></script>
 <script defer src="/subscription.js?v=2"></script>
 <!-- 計算はアプリの発見タブの「道」と同じ決まり（roads-lib.js） -->
-<script src="/roads-lib.js?v=3"></script>
+<script src="/roads-lib.js?v=4"></script>
 <!-- 都道府県の範囲（どの県の配信を読むかを決める） -->
 <script src="/conquest/prefecture-data.js"></script>
 <script defer src="/analytics.js?v=2"></script>
@@ -59,6 +59,8 @@
   .rd-stars .off { color: #c9d1d4; }
   .rd-kind { font-size: 11px; padding: 1px 7px; border-radius: 999px; background: #eef2f4; }
   .rd-toll { font-size: 11px; font-weight: 700; color: #C05A00; background: rgba(255, 149, 0, .14); padding: 1px 7px; border-radius: 6px; }
+  .rd-lane { font-size: 11px; padding: 1px 7px; border-radius: 6px; background: #eef2f4; }
+  .rd-lane--one { font-weight: 700; color: var(--ts-text); }
   .rd-dist { flex: none; font-size: 12px; color: var(--ts-text-2); }
   .rd-pace { font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 6px; font-variant-numeric: tabular-nums; }
   .rd-pace--fast { color: #00785A; background: rgba(0, 140, 102, .13); }
@@ -79,7 +81,7 @@
   .rd-add__msg.err { color: var(--ts-danger); }
   .rd-add__msg.ok { color: var(--ts-green); }
   @media (prefers-color-scheme: dark) {
-    .rd-kind { background: #2C2C2E; }
+    .rd-kind, .rd-lane { background: #2C2C2E; }
     .rd-map { background: #1C1C1E; }
     .rd-toll { color: #FFB340; }
     .rd-pace--fast { color: #4FD1A5; }
@@ -255,6 +257,12 @@
     return '<span class="rd-toll">' + (r.toll === "full" ? "有料道路" : "一部が有料" + (r.tollKm ? "（" + r.tollKm.toFixed(1) + "km）" : "")) + "</span>";
   }
 
+  /** 車線の札（アプリの RoadLaneBadge と同じ文。1車線の区間がある道だけ太字） */
+  function laneText(r) {
+    var l = R.laneLabel(r.lanes, r.lengthKm);
+    return l ? '<span class="rd-lane' + (l.narrow ? " rd-lane--one" : "") + '">' + esc(l.text) + "</span>" : "";
+  }
+
   function renderList() {
     var list = el("list");
     if (state.loading && !state.roads.length) { list.innerHTML = '<li class="rd-empty">おすすめ道路を探しています…</li>'; return; }
@@ -292,7 +300,7 @@
         (r.note ? '<div class="rd-note">' + esc(r.note) + "</div>" : "") +
         '<div class="rd-meta">' + stars(R.windingStars(r.curvinessDegPerKm)) +
         "<span>全長" + r.lengthKm.toFixed(0) + "km</span>" +
-        '<span class="rd-kind">' + esc(R.highwayLabel(r.highway)) + "</span>" + tollText(r) + paceChip(r) +
+        '<span class="rd-kind">' + esc(R.highwayLabel(r.highway)) + "</span>" + laneText(r) + tollText(r) + paceChip(r) +
         (users ? "<span>👥 " + users + "人が選びました</span>" : "") + "</div>" +
         (selected ? detailOf(r) : "") + "</div>" +
         (dist ? '<span class="rd-dist">' + dist + "</span>" : "") + "</li>";
