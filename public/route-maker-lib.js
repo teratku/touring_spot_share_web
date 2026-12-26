@@ -281,6 +281,104 @@
     return bytes <= (maxBytes || MAX_ROUTE_BYTES) ? text : null;
   }
 
+  /** 現在地から作った道で、保存しない始まりの長さ（m・直線）。アプリの「ルートを共有」で「出発地の近く」とみなす距離と同じ */
+  var CURRENT_LOCATION_CUT_METERS = 500;
+
+  /**
+   * 現在地から作った道の始まりを切る（アプリへ渡す前に使う）。切れないときは null（線を渡さない）。
+   * ⚠️ 利用者の判断（2026-12-26）:「線の始まりを切って保存するように直す」。出発地の欄を空にしても、線の始まりが
+   *    現在地のまま残っていた（プライバシーポリシー1（9）は「現在地から」の出発地を保存しないと書いている）。
+   * ⚠️ 切るのは、線の始まりと現在地の**両方から** 500m 離れた最初の点まで。最初の立ち寄り先より先は切らない
+   *    （切ると立ち寄り先が黙って消える）。そこまでに 500m 離れなければ null（アプリが同じ条件で作り直す）
+   * ⚠️ **知っている項目だけで組み直す。** 丸ごと写すと、点の番号を持つ項目がずれたまま残り、位置の入った項目が
+   *    あとから増えたときに現在地が漏れる。サーバの応答に項目を足したら、ここに入れるか捨てるかを決める
+   *    （service/test/routeMakerCurrentLocation.test.js が見る）
+   */
+  function withoutCurrentLocation(route, here) {
+    if (!route || !route.polyline || !Array.isArray(route.steps)) return null;
+    var points = decodePolyline(route.polyline), steps = route.steps;
+    var hidden = [points[0]].concat(ok(here) ? [here] : []);
+    var cut = 0;
+    while (cut < points.length && hidden.some(function (h) { return roughDistance(points[cut], h) < CURRENT_LOCATION_CUT_METERS; })) cut++;
+    var first = steps.findIndex(function (st) { return st.endIndex > cut; });
+    var stop = steps.findIndex(function (st) { return st.isLegEnd; });
+    if (first < 0 || (stop >= 0 && first > stop)) return null;
+
+    var walked = [0];
+    for (var i = 1; i < points.length; i++) walked.push(walked[i - 1] + roughDistance(points[i - 1], points[i]));
+    /** 点の番号 begin〜end の区間のうち、切ったあとに残る割合 */
+    function kept(begin, end) {
+      var all = walked[end] - walked[begin];
+      return begin >= cut || !(all > 0) ? 1 : (walked[end] - walked[cut]) / all;
+    }
+    function spans(list) {
+      return (list || []).filter(function (sp) { return sp.end > cut; }).map(function (sp) {
+        var k = kept(sp.begin, sp.end), o = Object.assign({}, sp, { begin: Math.max(sp.begin, cut) - cut, end: sp.end - cut });
+        if (k < 1) ["meters", "extraSeconds"].forEach(function (key) { if (isFinite(o[key])) o[key] = Math.round(o[key] * k); });
+        return o;
+      });
+    }
+    var rest = steps.slice(first).map(function (st) {
+      return Object.assign({}, st, { beginIndex: st.beginIndex - cut, endIndex: st.endIndex - cut });
+    });
+    if (steps[first].beginIndex < cut) rest[0] = Object.assign(headStep(steps[first], kept(steps[first].beginIndex, steps[first].endIndex)),
+                                                               { beginIndex: 0, endIndex: rest[0].endIndex });
+    function sum(list, key) { return list.reduce(function (a, st) { return a + (st[key] || 0); }, 0); }
+    var names = JSON.stringify(rest), out = {
+      totalDistanceMeters: Math.max(0, route.totalDistanceMeters - (sum(steps, "distanceMeters") - sum(rest, "distanceMeters"))),
+      totalDurationSeconds: Math.max(0, route.totalDurationSeconds - (sum(steps, "durationSeconds") - sum(rest, "durationSeconds"))),
+      polyline: encodePolyline(points.slice(cut)),
+      steps: rest,
+      kindSpans: spans(route.kindSpans), jamSpans: spans(route.jamSpans), narrowSpans: spans(route.narrowSpans),
+      wastefulLoopSpans: spans(route.wastefulLoopSpans),
+      // 残った道に出てくる名前の読みだけ（現在地のそばの通りの名前を残さない）
+      readings: {},
+      tollFee: route.tollFee ? Object.assign({}, route.tollFee, { trips: tolls(route.tollFee.trips), unknown: tolls(route.tollFee.unknown) }) : null,
+      // ⚠️ 規制は黙って消さない。場所が分かっていて、切った所にしか無いものだけ外す
+      restrictionHits: (route.restrictionHits || []).filter(function (h) {
+        return !(h.spans || []).length || spans(h.spans).length;
+      }).map(function (h) { return Object.assign({}, h, { spans: spans(h.spans) }); }),
+    };
+    Object.keys(route.readings || {}).forEach(function (name) {
+      if (names.indexOf(JSON.stringify(name).slice(1, -1)) >= 0) out.readings[name] = route.readings[name];
+    });
+    ["movedVias", "tollUnavoidableMeters", "ferryMeters", "arrivedSide", "etcOnlyIcs"].forEach(function (key) {
+      if (route[key] !== undefined) out[key] = route[key];
+    });
+    return out;
+
+    // ⚠️ 料金は入口から出口までの額なので、始まりを切っても額は変えない（番号だけ直す）
+    function tolls(list) {
+      return (list || []).map(function (t) {
+        return Object.assign({}, t, { begin: Math.max(0, (t.begin || 0) - cut), end: Math.max(0, (t.end || 0) - cut) });
+      });
+    }
+  }
+
+  /**
+   * 途中から始まる指示（始まりを切った1つ目）。曲がる所はもう過ぎているので「この道を進む」だけを残す。
+   * ⚠️ 曲がり方・交差点の名前・方面などを残すと、切った先で「右折です」と案内し、現在地のそばの交差点の名前も残る
+   */
+  function headStep(step, share) {
+    var meters = Math.round((step.distanceMeters || 0) * share), gone = (step.distanceMeters || 0) - meters;
+    var out = {
+      maneuver: "straight", valhallaType: 8,
+      instruction: (step.roadName ? step.roadName + "を" : "") + "直進します。",
+      roadName: step.roadName || null, spokenRoad: step.spokenRoad || null, roadNames: step.roadNames || [],
+      prefecture: step.prefecture || null, laneCount: step.laneCount == null ? null : step.laneCount,
+      isCurvyAhead: !!step.isCurvyAhead, roadKind: step.roadKind,
+      distanceMeters: meters, durationSeconds: Math.round((step.durationSeconds || 0) * share),
+      passForks: (step.passForks || []).filter(function (f) { return f.meters > gone; })
+        .map(function (f) { return Object.assign({}, f, { meters: f.meters - gone }); }),
+      isLegEnd: step.isLegEnd === true,
+    };
+    // 有料・高速の長さは、指示の長さを超えないように切り詰める
+    ["tollMeters", "expresswayMeters", "tollExpresswayMeters"].forEach(function (key) {
+      if (step[key] != null) out[key] = Math.min(step[key], meters);
+    });
+    return out;
+  }
+
   // ---- 経路の線の塗り分け・内訳 ----
 
   /** 道の種類ごとの線（NavRoute.segmentsFromSpans: 区間の無い所は下道。⚠️ 指示の旗では塗らない） */
@@ -876,6 +974,20 @@
     return out;
   }
 
+  /** 線を書く（5桁。`decodePolyline` の逆） */
+  function encodePolyline(points) {
+    var lat = 0, lng = 0;
+    function one(v) {
+      var n = v < 0 ? ~(v << 1) : v << 1, text = "";
+      while (n >= 0x20) { text += String.fromCharCode((0x20 | (n & 0x1f)) + 63); n >>= 5; }
+      return text + String.fromCharCode(n + 63);
+    }
+    return points.map(function (p) {
+      var a = Math.round(p.lat * 1e5), b = Math.round(p.lng * 1e5), text = one(a - lat) + one(b - lng);
+      lat = a; lng = b;
+      return text;
+    }).join("");
+  }
 
   var api = { MAX_DESTINATION_POINTS: MAX_DESTINATION_POINTS, DISPLACEMENTS: DISPLACEMENTS, esc: esc, ok: ok, km: km, dur: dur,
               ROAD_KINDS: ROAD_KINDS, RECOMMENDED_EDGE_COLOR: RECOMMENDED_EDGE_COLOR, CANDIDATE_PALETTE: CANDIDATE_PALETTE,
@@ -891,6 +1003,8 @@
               kindBadges: kindBadges, tollExpresswayMeters: tollExpresswayMeters,
               compositionSummary: compositionSummary, legBreakdown: legBreakdown,
               MAX_ROUTE_BYTES: MAX_ROUTE_BYTES, routeForApp: routeForApp,
+              CURRENT_LOCATION_CUT_METERS: CURRENT_LOCATION_CUT_METERS, withoutCurrentLocation: withoutCurrentLocation,
+              encodePolyline: encodePolyline,
               recommendedSpans: recommendedSpans, prefecturesFor: prefecturesFor,
               MIN_FUN_WEIGHT: MIN_FUN_WEIGHT, MAX_DETOUR_RATIO: MAX_DETOUR_RATIO, MAX_FUN_TRIM_ATTEMPTS: MAX_FUN_TRIM_ATTEMPTS,
               funWeightLabel: funWeightLabel, prefecturesWithin: prefecturesWithin, destinationStops: destinationStops,

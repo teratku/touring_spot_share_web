@@ -1,0 +1,159 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert");
+const fs = require("fs");
+const path = require("path");
+const R = require("../../public/route-maker-lib.js");
+
+/**
+ * Web のルート作成で「現在地から」作った道を、始まりを切ってからアプリへ渡す（public/route-maker-lib.js の withoutCurrentLocation）。
+ * ⚠️ 利用者の判断（2026-12-26）:「線の始まりを切って保存するように直す」。出発地の欄を空にしても、線の始まりが現在地のまま
+ *    残っていた。プライバシーポリシー1（9）は「現在地から」の出発地を保存しないと書いている
+ */
+
+const LAT = 1.002 / 111320;                   // 1m ぶんの緯度（⚠️ ちょうど 500m だと丸めで内側にも外側にもなるので、少し伸ばす）
+const at = (m, east = 0) => ({ lat: 35 + m * LAT, lng: 139 + (east * LAT) / Math.cos((35 * Math.PI) / 180) });
+const meters = (a, b) => Math.hypot((a.lat - b.lat) * 111320, (a.lng - b.lng) * 111320 * Math.cos((a.lat * Math.PI) / 180));
+const step = (begin, end, extra) => ({ maneuver: "turn-right", instruction: "右折です。", roadName: null, spokenRoad: null, roadNames: [],
+  intersectionName: null, towardNames: [], valhallaType: 10, distanceMeters: (end - begin) * 100, durationSeconds: (end - begin) * 10,
+  atSignal: true, signalsBefore: [100], passForks: [], turnChoice: { count: 2, position: 1 }, approachLaneCount: 2, twoStageRightTurn: true,
+  roadKind: "surface", tollMeters: 0, expresswayMeters: 0, tollExpresswayMeters: 0, beginIndex: begin, endIndex: end, isLegEnd: false, ...extra });
+
+/** 北へ 100m おきに点を置いた 4km の道。0〜300m が自宅のそばの通り、300m〜3km が国道、3km の所が最初の立ち寄り先 */
+function sample(extra = {}) {
+  const points = Array.from({ length: 41 }, (_, i) => at(i * 100));
+  return {
+    totalDistanceMeters: 4000, totalDurationSeconds: 400, polyline: R.encodePolyline(points),
+    steps: [
+      step(0, 3, { maneuver: "straight", valhallaType: 1, instruction: "自宅前通りを北方向です。", roadName: "自宅前通り" }),
+      step(3, 20, { roadName: "国道1号", spokenRoad: "国道1号線", roadNames: ["国道1号"], intersectionName: "自宅前交差点", towardNames: ["自宅方面"],
+        prefecture: "埼玉県", laneCount: 2, passForks: [{ meters: 150, side: "left", kind: "branch" }, { meters: 900, side: "left", kind: "sideRoad" }],
+        tollMeters: 1650, expresswayMeters: 40, tollExpresswayMeters: 40 }),
+      step(20, 30, { roadName: "県道2号", intersectionName: "県庁前" }),
+      step(30, 30, { maneuver: "", valhallaType: 4, isLegEnd: true, signalsBefore: [] }),
+      step(30, 40, { roadName: "県道3号" }),
+      step(40, 40, { maneuver: "", valhallaType: 4, isLegEnd: true, signalsBefore: [] }),
+    ],
+    kindSpans: [{ begin: 0, end: 4, kind: "surface", meters: 400 }, { begin: 4, end: 14, kind: "toll", meters: 1000 }, { begin: 14, end: 40, kind: "surface", meters: 2600 }],
+    jamSpans: [{ begin: 0, end: 10, meters: 1000, extraSeconds: 100 }], narrowSpans: [{ begin: 1, end: 3, meters: 200, widthM: 4 }, { begin: 22, end: 24, meters: 200, widthM: 5 }],
+    wastefulLoopSpans: [{ begin: 21, end: 25, meters: 400 }],
+    readings: { "自宅前通り": "じたくまえどおり", "国道1号": "こくどういちごう", "県庁前": "けんちょうまえ" },
+    tollFee: { trips: [{ system: "N", begin: 2, end: 30, cash: 500, etc: 400 }], unknown: [{ name: "橋", km: 1, begin: 25, end: 28 }], ratesAsOf: "2026-10-01" },
+    restrictionHits: [{ id: "a", name: "自宅のそば", spans: [{ begin: 1, end: 3 }] }, { id: "b", name: "峠", spans: [{ begin: 3, end: 4 }, { begin: 22, end: 25 }] }, { id: "c", name: "場所が分からない", spans: [] }],
+    movedVias: [], tollUnavoidableMeters: 1000, ferryMeters: 0, arrivedSide: "left", etcOnlyIcs: ["所沢SIC"],
+    ...extra,
+  };
+}
+
+/** 番号と長さのつじつま（アプリは番号で線を切り出す。ずれると別の場所を案内する） */
+function checkWhole(out) {
+  const n = R.decodePolyline(out.polyline).length;
+  assert.strictEqual(out.steps[0].beginIndex, 0, "指示が線の始まりから始まっていない");
+  out.steps.forEach((s, i) => {
+    assert.ok(s.beginIndex >= 0 && s.endIndex < n && s.beginIndex <= s.endIndex, `指示${i}の番号が線の外（アプリがその指示を捨てる）`);
+    if (i) assert.strictEqual(s.beginIndex, out.steps[i - 1].endIndex, `指示${i}が前の指示の続きになっていない`);
+  });
+  assert.strictEqual(out.steps[out.steps.length - 1].endIndex, n - 1, "線の終わりまで指示が届いていない");
+  for (const key of ["kindSpans", "jamSpans", "narrowSpans", "wastefulLoopSpans"]) {
+    out[key].forEach((sp) => assert.ok(sp.begin >= 0 && sp.end > sp.begin && sp.end < n, `${key} の番号が線の外`));
+  }
+  const sum = (k) => out.steps.reduce((a, s) => a + s[k], 0);
+  assert.strictEqual(out.totalDistanceMeters, sum("distanceMeters"));
+  assert.strictEqual(out.totalDurationSeconds, sum("durationSeconds"));
+}
+
+test("現在地から500m の線・指示・名前を残さず、残りの道の番号と長さが合う", () => {
+  const route = sample(), before = JSON.stringify(route);
+  const out = R.withoutCurrentLocation(route, at(0, 20));
+  assert.strictEqual(JSON.stringify(route), before, "画面で使っている候補を書き換えた");
+  const line = R.decodePolyline(out.polyline);
+  assert.strictEqual(line.length, 36, "切る場所が違う（0〜400m の点は 500m 未満・500m の点から残す）");
+  line.forEach((p) => assert.ok(meters(p, at(0)) >= 499, "現在地から500m以内の線が残った"));
+  checkWhole(out);
+  const text = JSON.stringify(out);
+  for (const word of ["自宅前通り", "自宅前交差点", "自宅方面", "自宅のそば"]) assert.ok(!text.includes(word), `現在地のそばの名前「${word}」が残った`);
+  assert.deepStrictEqual(out.readings, { "国道1号": "こくどういちごう", "県庁前": "けんちょうまえ" });
+  assert.strictEqual(R.CURRENT_LOCATION_CUT_METERS, 500);
+});
+
+test("途中から始まる指示は「この道を進む」だけにする（もう過ぎた曲がり角を案内しない）", () => {
+  const out = R.withoutCurrentLocation(sample(), at(0)), head = out.steps[0];
+  assert.strictEqual(head.maneuver, "straight", "過ぎた所の右折を案内する");
+  assert.strictEqual(head.instruction, "国道1号を直進します。", "「通る道」の一覧は指示の文から道の名前を読む");
+  assert.deepStrictEqual([head.roadName, head.spokenRoad, head.laneCount, head.prefecture], ["国道1号", "国道1号線", 2, "埼玉県"]);
+  assert.deepStrictEqual([head.distanceMeters, head.durationSeconds], [1500, 150]);
+  assert.deepStrictEqual(head.passForks, [{ meters: 700, side: "left", kind: "sideRoad" }], "通り過ぎる側道の位置がずれた・過ぎた側道が残った");
+  assert.deepStrictEqual([head.tollMeters, head.expresswayMeters, head.tollExpresswayMeters], [1500, 40, 40], "有料の長さが指示より長い");
+  for (const key of ["atSignal", "signalsBefore", "turnChoice", "approachLaneCount", "twoStageRightTurn", "intersectionName", "towardNames"]) {
+    assert.ok(!head[key], `過ぎた曲がり角の ${key} が残った`);
+  }
+  assert.deepStrictEqual(out.steps[1], { ...sample().steps[2], beginIndex: 15, endIndex: 25 }, "切っていない指示まで変えた");
+});
+
+test("区間（色・混みやすい・細い）は残った分だけ・料金の額はそのまま・規制は切った所のものだけ外す", () => {
+  const out = R.withoutCurrentLocation(sample(), at(0));
+  assert.deepStrictEqual(out.kindSpans, [{ begin: 0, end: 9, kind: "toll", meters: 900 }, { begin: 9, end: 35, kind: "surface", meters: 2600 }]);
+  assert.deepStrictEqual(out.jamSpans, [{ begin: 0, end: 5, meters: 500, extraSeconds: 50 }]);
+  assert.deepStrictEqual(out.narrowSpans, [{ begin: 17, end: 19, meters: 200, widthM: 5 }]);
+  assert.deepStrictEqual(out.wastefulLoopSpans, [{ begin: 16, end: 20, meters: 400 }]);
+  assert.deepStrictEqual(out.tollFee.trips, [{ system: "N", begin: 0, end: 25, cash: 500, etc: 400 }], "入口から出口までの料金が変わった");
+  assert.deepStrictEqual(out.tollFee.unknown, [{ name: "橋", km: 1, begin: 20, end: 23 }]);
+  assert.strictEqual(out.tollFee.ratesAsOf, "2026-10-01");
+  assert.deepStrictEqual(out.restrictionHits.map((h) => [h.id, h.spans]), [["b", [{ begin: 17, end: 20 }]], ["c", []]], "避けられなかった規制を黙って消した");
+  assert.deepStrictEqual([out.tollUnavoidableMeters, out.arrivedSide, out.etcOnlyIcs], [1000, "left", ["所沢SIC"]]);
+  assert.strictEqual(R.withoutCurrentLocation(sample({ tollFee: null }), at(0)).tollFee, null);
+});
+
+test("ちょうど曲がり角で切れたら、その曲がり方は残す", () => {
+  const route = sample();
+  route.steps.splice(1, 1, step(3, 5, { roadName: "市道" }), step(5, 20, { roadName: "国道1号", intersectionName: "国道入口" }));
+  const out = R.withoutCurrentLocation(route, at(0));
+  assert.deepStrictEqual([out.steps[0].maneuver, out.steps[0].intersectionName, out.steps[0].distanceMeters], ["turn-right", "国道入口", 1500]);
+  checkWhole(out);
+});
+
+test("線の始まりと現在地の両方から500m 離す（線は道に載った所から始まるので、現在地とはずれる）", () => {
+  const out = R.withoutCurrentLocation(sample(), at(350));
+  R.decodePolyline(out.polyline).forEach((p) => assert.ok(meters(p, at(350)) >= 499 && meters(p, at(0)) >= 499, "現在地から500m以内の線が残った"));
+  assert.strictEqual(R.decodePolyline(out.polyline).length, 32);
+  assert.strictEqual(R.decodePolyline(R.withoutCurrentLocation(sample(), null).polyline).length, 36, "現在地が分からないときに切らなかった");
+  assert.strictEqual(R.decodePolyline(R.withoutCurrentLocation(sample(), at(-200)).polyline).length, 36, "現在地からの距離しか見ていない（線の始まり＝いちばん近い道が残る）");
+});
+
+test("最初の立ち寄り先が近すぎて切れないときは線を渡さない（立ち寄り先を黙って消さない）", () => {
+  const near = sample();
+  near.steps = [step(0, 4), step(4, 4, { maneuver: "", isLegEnd: true }), step(4, 40), step(40, 40, { maneuver: "", isLegEnd: true })];
+  assert.strictEqual(R.withoutCurrentLocation(near, at(0)), null, "立ち寄り先の先まで切った");
+  const last = sample({ polyline: R.encodePolyline([at(0), at(200), at(400)]), steps: [step(0, 2), step(2, 2, { maneuver: "", isLegEnd: true })] });
+  assert.strictEqual(R.withoutCurrentLocation(last, at(0)), null, "目的地まで500m 離れないのに線を渡した");
+  // ⚠️ 立ち寄り先の手前に少しでも残るなら渡す
+  near.steps = [step(0, 6), step(6, 6, { maneuver: "", isLegEnd: true }), step(6, 40), step(40, 40, { maneuver: "", isLegEnd: true })];
+  assert.deepStrictEqual(R.withoutCurrentLocation(near, at(0)).steps.map((s) => s.isLegEnd), [false, true, false, true]);
+  for (const bad of [null, {}, { polyline: "x" }]) assert.strictEqual(R.withoutCurrentLocation(bad, at(0)), null);
+});
+
+test("サーバの応答の項目は、残すか捨てるかを全部決めてある（足した項目が黙って漏れない・消えない）", () => {
+  const src = fs.readFileSync(path.join(__dirname, "..", "lib", "buildRoute.js"), "utf8");
+  const body = src.slice(src.indexOf("function toAppRoute("), src.indexOf("function routeOptionsFromBody("));
+  const stepKeys = [...body.slice(0, body.indexOf("  return {")).matchAll(/^ {4}(\w+)(?::|,)/gm)].map((m) => m[1]);
+  const routeKeys = [...body.slice(body.indexOf("  return {")).matchAll(/^ {8}(\w+)(?::|,)/gm)].map((m) => m[1]);
+  assert.ok(stepKeys.length > 25 && routeKeys.length > 20, "サーバの応答を読めていない");
+  // アプリが読まないので渡さない項目
+  const notForApp = ["uTurns", "kindMeters", "restrictionTries", "restrictionSkipped", "restrictionPrefectures"];
+  const out = R.withoutCurrentLocation(sample(), at(0));
+  assert.deepStrictEqual(routeKeys.filter((k) => !(k in out) && !notForApp.includes(k)), [], "この項目を withoutCurrentLocation に入れるか、捨てるかを決めること");
+  assert.deepStrictEqual(Object.keys(out).filter((k) => !routeKeys.includes(k)), []);
+  // 曲がり角の案内なので、途中から始まる指示では捨てる項目
+  const turnOnly = ["intersectionName", "towardNames", "towardPlaces", "exitNames", "exitNumbers", "branchNames", "atSignal", "signalsBefore",
+    "forkSide", "turnChoice", "approachLaneCount", "twoStageRightTurn"];
+  assert.deepStrictEqual(stepKeys.filter((k) => !(k in out.steps[0]) && !turnOnly.includes(k)), [], "この項目を headStep に入れるか、捨てるかを決めること");
+});
+
+test("画面: 現在地から作った道だけ切って送る・線を送らなかった理由を分けて伝える", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "..", "public", "route-maker.html"), "utf8");
+  const send = html.slice(html.indexOf("async function sendToApp()"));
+  assert.ok(send.includes("var sent = r.fromCurrent ? RM.withoutCurrentLocation(c, r.origin) : c;"), "現在地から作った道の始まりを切っていない");
+  assert.ok(send.includes("var routeText = sent ? RM.routeForApp(sent) : null;"), "切る前の線を送っている");
+  assert.ok(send.includes("最初の行き先が現在地のすぐ近くなので、線は送っていません"), "線を送らなかった理由が違う");
+  assert.match(html, /\/route-maker-lib\.js\?v=\d{2,}"/, "ブラウザに古い route-maker-lib.js が残る（1年キャッシュ）");
+});

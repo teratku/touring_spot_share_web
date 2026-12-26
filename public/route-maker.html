@@ -22,7 +22,7 @@
 <script defer src="/subscription.js?v=2"></script>
 <!-- ⚠️ defer にしないこと（下のページ内のスクリプトが読み込みの途中で使う） -->
 <script src="/plan-road-lib.js?v=2"></script>
-<script src="/route-maker-lib.js?v=9"></script>
+<script src="/route-maker-lib.js?v=10"></script>
 <!-- 場所を入力して探す（住所・施設名・座標。アプリの「目的地を決める」と同じ決めごと） -->
 <script src="/place-search-lib.js?v=1"></script>
 <!-- 楽しい道・距離ガバの選び方（admin/lib から作る生成物・アプリの FunRouteBuilder と答え合わせ済み） -->
@@ -1434,14 +1434,19 @@
     };
     // ⚠️ **選んだ道そのものを渡す**（利用者の報告 2026-10-09: アプリに送ると新しく作り直されていた）。
     //    アプリは引き直さずにこの道を出す。大きすぎて渡せないときだけ、アプリが同じ条件で引き直す
-    var routeText = RM.routeForApp(c);
+    // ⚠️ **現在地から作った道は、始まりを切ってから渡す**（利用者の判断 2026-12-26）。そのまま渡すと、出発地の欄を
+    //    空にしていても線の始まりに現在地が残る。切った分は、アプリが開いた場所からつなぐ（WebRouteOpen）
+    var sent = r.fromCurrent ? RM.withoutCurrentLocation(c, r.origin) : c;
+    var routeText = sent ? RM.routeForApp(sent) : null;
     if (routeText) doc.route = routeText;
     el("send").disabled = true;
     try {
       await fb.db.collection("web_routes").doc(fb.user.uid).collection("routes").add(doc);
       setMsg(routeText
-        ? "アプリに送りました。アプリの目的地検索の「Webで作ったルート」から、この道のまま開けます。"
-        : "アプリに送りました（道が長すぎて線は送れなかったため、アプリが同じ条件で作り直します）。", "ok");
+        ? "アプリに送りました。アプリの目的地検索の「Webで作ったルート」から、この道のまま開けます。" +
+          (r.fromCurrent ? "現在地のまわり約" + RM.CURRENT_LOCATION_CUT_METERS + "mの線は保存していません（アプリが、開いた場所からつなぎます）。" : "")
+        : sent ? "アプリに送りました（道が長すぎて線は送れなかったため、アプリが同じ条件で作り直します）。"
+        : "アプリに送りました（最初の行き先が現在地のすぐ近くなので、線は送っていません。アプリが同じ条件で作り直します）。", "ok");
     } catch (e) {
       setMsg("送れませんでした: " + e.message, "err");
     } finally {

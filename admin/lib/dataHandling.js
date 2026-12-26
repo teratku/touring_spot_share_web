@@ -59,9 +59,9 @@ const FLOWS = [
 
 /** 気をつけること。level: fix（ポリシーや見た目と違う・直すか決める）・know（決めたとおりだが知っておく） */
 const NOTES = [
-  { id: "web-route-start", level: "fix", title: "Webで「現在地から」作ったルートに、現在地が残る",
-    text: "出発地の欄は空にしているが、選んだ道の線をそのまま保存していて、線の始まりが現在地になる。プライバシーポリシーの1（9）は、出発地について「現在地から」を選んだ場合は保存しないと書いている。本人だけが読める場所。直し方は、線の始まりを切って送るか、ポリシーを直すか。",
-    code: ["web:public/route-maker.html（sendToApp）", "web:public/route-maker-lib.js（routeForApp）"], rows: ["web-route"] },
+  { id: "web-route-policy", level: "fix", title: "Webで作ったルートの「選んだ道の線と曲がり方」が、ポリシーに書かれていない",
+    text: "プライバシーポリシーの1（9）が挙げているのは、名前・行き先・出発地・条件・距離・所要時間。実際は、選んだ道の線と曲がり方も保存している。出発地も「プランの最初の場所から」のときだけと書いているが、検索で選んだ出発地も保存する。本人だけが読める場所。直し方は、ポリシーに書き足すこと。",
+    code: ["web:public/privacypolicy/privacypolicy.html（1（9））", "web:public/route-maker.html（sendToApp）"], rows: ["web-route"] },
   { id: "private-shared-route", level: "fix", title: "共有ルートを「非公開」にしても、規則の上では誰でも読める",
     text: "「非公開」は一覧から外すだけで、IDを知っていれば中身と線のファイルを開ける。",
     code: ["web:firestore.rules（shared_routes）", "web:storage.rules（routes）"], rows: ["shared-route"] },
@@ -141,7 +141,7 @@ const ROWS = [
     ends: "Google アナリティクスの決めた期間", policy: "1（5）・5", use: "場所・線・道の名前は送らない。開発者の分は除く", code: ["app:touringSpotShare/saveRoute/AnalyticsLogger.swift"] },
   { id: "saved-route", area: "route", name: "保存したルート", what: "行き先、区間ごとの条件、選んだ道の線と曲がり方、並んでいた候補、通るおすすめ道路の名前、走る日時・滞在", when: "ルートを保存したとき", places: [device("UserDefaults navSavedRoutes（50件まで）")],
     ends: "一覧から消す・アプリを消す。iPhone 自体のバックアップには入る", policy: "1（11）", use: "開き直すと、引き直さずに同じ道を出す", code: ["app:touringSpotShare/saveRoute/nav/SavedNavRouteStore.swift"] },
-  { id: "web-route", area: "route", name: "Webで作ったルート", what: "名前、行き先、条件、選んだ道の線と曲がり方、距離と時間。出発地は「プランの最初の場所から」のときだけ", when: "Web のルート作成で「アプリへ送る」を押したとき（有料プラン）",
+  { id: "web-route", area: "route", name: "Webで作ったルート", what: "名前、行き先、条件、選んだ道の線と曲がり方、距離と時間。出発地は自分で決めたときだけ。「現在地から」のときは、出発地を入れず、線の始まりも約500m切る", when: "Web のルート作成で「アプリへ送る」を押したとき（有料プラン）",
     places: [fs_("web_routes", "web_routes/{uid}/routes/{ルート}")], ends: "アプリの一覧から消す。退会で消す。自動では消えない", policy: "1（9）", code: ["web:public/route-maker.html", "app:touringSpotShare/saveRoute/nav/WebRouteStore.swift"] },
   { id: "destination-history", area: "route", name: "行き先の履歴・自宅・お気に入りの場所", what: "名前・住所・場所", when: "行き先を選んだとき・登録したとき", places: [device("UserDefaults navDestinationHistory（20件）・navHomeDestination・navFavoriteDestinations（30件）")],
     ends: "画面から消す・アプリを消す", policy: "1（11）", code: ["app:touringSpotShare/saveRoute/nav/DestinationHistoryStore.swift"] },
