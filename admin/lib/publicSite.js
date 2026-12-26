@@ -5,7 +5,7 @@
  * ⚠️ 利用者の要望（2026-10-11）: 5002（firebase serve／エミュレーター）で動かしていた Web を 4317 で動かしたい
  *    （例: http://127.0.0.1:4317/conquest/conquest.html）。
  * ⚠️ **管理ツールの画面と窓口が先。** 公開サイトは、管理ツールに無いパスだけを受ける
- *    （server.js の最後、`app.listen` の直前に付けること）。`/` は管理ツール（ラリービルダー）のまま。
+ *    （server.js の最後、`app.listen` の直前に付けること）。`/` は管理ツールの入口。
  *    公開サイトのトップは `/index.html`
  * ⚠️ **Firebase の予約 URL（`/__/firebase/…`）は本番のホスティングへ回す。** 5002 では firebase-tools が
  *    SDK と初期化（init.js）を出していた。その init.js は `?useEmulator=true` を付けない限りエミュレーターに

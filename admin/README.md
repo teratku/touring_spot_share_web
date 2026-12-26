@@ -26,7 +26,22 @@ npm install            # firebase-admin / express
 node server.js          # → http://127.0.0.1:4317（ローカル専用）／npm run serve でも可
 ```
 
-ブラウザで `http://127.0.0.1:4317` を開くと **地図ベースのラリービルダー**（Vue3 + Google Maps）。
+ブラウザで `http://127.0.0.1:4317` を開くと **手元のツールの入口**（2026-12-26 から。前はラリービルダーが開いた）。
+ラリービルダーは `http://127.0.0.1:4317/rally`（地図ベース。Vue3 + Google Maps）。
+
+### 入口・文書・データの扱い（読むだけ。本番のデータも読まない）
+
+| 画面 | 中身 | 直す場所 |
+|---|---|---|
+| `/` | 手元のツール・別に動かすサーバ（動いているか）・ターミナルの道具の一覧 | `lib/localTools.js` |
+| `/docs` | アプリと Web の文書（.md・PDF）を読む・探す。**ファイルをその場で読む**ので、元を直せば変わる。アプリの文書は、いま開いているブランチのもの | 読む場所は `lib/localDocs.js` の `SOURCES` |
+| `/data` | データの扱い（何を・いつ・どこに置き、誰が読めて、いつ消えるか）。読める人は `firestore.rules`・`storage.rules` から作る | `lib/dataHandling.js` |
+
+- ⚠️ **`public/`（公開サイト）へ移さないこと。** 方針や数字の報告が公開される
+- ⚠️ `SOURCES` に `promo/out` をフォルダごと足さないこと（鍵が入っている）。報告（`stats/reports`）と季節の控えだけを読む
+- 画面を足したら `lib/localTools.js` に、規則に置き場を足したら `lib/dataHandling.js` に書く（書き忘れるとテストが落ちる）。
+  データの扱いを変えたら、プライバシーポリシーも確かめる
+- テスト: `node --test test/localPortal.test.js test/dataHandling.test.js test/markdown.test.js`
 
 ### ビルダーでできること
 - **ラリー情報**フォーム：rallyId / 名前 / テーマ / エリア / **都道府県**（選ぶと県別チャレンジに・region自動）/ 期間 / **季節(activeMonths)** / バッジ / 称号。
@@ -160,7 +175,9 @@ node setRallyStatus.js --year 2026 --status paused           # 年度一括
 
 | メソッド | パス | 用途 |
 |---|---|---|
-| GET | `/` | ビルダー（rally-builder.html） |
+| GET | `/` `/docs` `/data` | 入口・文書・データの扱い（home.html・docs.html・data.html） |
+| GET | `/api/local/home` `docs` `doc?id=` `doc-search?q=` `doc-file?id=&path=` `data` | 上の3画面の中身（読むだけ・127.0.0.1／localhost で開いたときだけ） |
+| GET | `/rally` | ラリービルダー（rally-builder.html） |
 | GET | `/api/spots?limit=` | アプリ保存スポット（imagedownload） |
 | GET | `/api/geocode?q=` | Web地名検索（Nominatim・日本限定） |
 | GET | `/api/prefectures` | 県マスタ（name/romaji/region＋県データ/おすすめ件数） |
@@ -236,6 +253,7 @@ node setRallyStatus.js --year 2026 --status paused           # 年度一括
 ```
 admin/
   server.js                      ローカル作成サーバ
+  public/home.html・docs.html・data.html・portal.css   入口・文書・データの扱い（lib/localPortal.js）
   public/rally-builder.html      ビルダーUI（Vue3 + Google Maps）
   lib/rallyValidation.js         ラリー検証（共用）
   lib/prefectures.js             県メタ（romaji/region・共用）

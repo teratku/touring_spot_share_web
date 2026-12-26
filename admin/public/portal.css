@@ -1,0 +1,33 @@
+/* 入口・文書・データの扱い（home.html・docs.html・data.html）の見た目。ほかの管理ツールの画面と同じ色 */
+:root { --teal:#00A8C6; --teal-ink:#00748a; --teal-soft:#e4f5f8; --ink:#1f2d3d; --line:#dfe6eb; --muted:#5d707d; --bg:#f4f7f9; --card:#fff;
+        --good:#1e8e5a; --good-soft:#e6f4ec; --warn:#a85a08; --warn-soft:#fdf0df; --bad:#b3322a; --bad-soft:#fbe9e7; --mono:ui-monospace,"SF Mono",Menlo,monospace; }
+* { box-sizing:border-box; }
+html { scroll-padding-top:64px; }
+body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Segoe UI",sans-serif; color:var(--ink); background:var(--bg); font-size:14px; line-height:1.7; }
+a { color:var(--teal-ink); }
+header.top { position:sticky; top:0; z-index:10; background:linear-gradient(90deg,#008da8,#00a3bf); color:#fff; padding:0 18px; display:flex; align-items:center; gap:4px 18px; flex-wrap:wrap; min-height:50px; }
+header.top h1 { font-size:16px; margin:0; }
+header.top nav { display:flex; gap:4px; }
+header.top nav a { color:#fff; text-decoration:none; font-size:14px; padding:5px 12px; border-radius:8px; }
+header.top nav a:hover { background:rgba(255,255,255,.16); }
+header.top nav a[aria-current] { background:#fff; color:var(--teal-ink); font-weight:700; }
+header.top .only { margin-left:auto; font-size:12px; opacity:.95; }
+h2 { font-size:18px; margin:0 0 4px; text-wrap:balance; }
+.lead { color:var(--muted); margin:0 0 14px; max-width:60em; }
+.wrap { max-width:1240px; margin:0 auto; padding:22px 18px 60px; }
+.block { margin-bottom:34px; }
+.tag { display:inline-block; font-size:11px; line-height:1.5; border-radius:6px; padding:1px 7px; background:#eaf0f3; color:#46596a; white-space:nowrap; }
+.tag.write { background:var(--warn-soft); color:var(--warn); }
+.tag.public { background:var(--bad-soft); color:var(--bad); }
+.tag.members { background:var(--warn-soft); color:var(--warn); }
+.tag.self { background:var(--good-soft); color:var(--good); }
+.tag.device { background:var(--teal-soft); color:var(--teal-ink); }
+code { font-family:var(--mono); font-size:.88em; background:#edf2f5; border-radius:5px; padding:1px 5px; overflow-wrap:anywhere; }
+input[type=search], select { font:inherit; font-size:14px; border:1px solid #c9d4db; border-radius:8px; padding:7px 10px; background:#fff; color:var(--ink); }
+button { font:inherit; }
+.quiet { border:1px solid #c9d4db; background:#fff; color:var(--ink); border-radius:8px; padding:4px 10px; font-size:12px; cursor:pointer; white-space:nowrap; }
+.quiet:hover { border-color:var(--teal); }
+:is(a,button,input,select,summary,[tabindex]):focus-visible { outline:2px solid var(--teal-ink); outline-offset:2px; }
+.empty { color:var(--muted); padding:28px 0; }
+.err { color:var(--bad); }
+@media (max-width:640px) { header.top { padding:8px 14px; } header.top .only { margin-left:0; width:100%; } .wrap { padding:16px 14px 48px; } }

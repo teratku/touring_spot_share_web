@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>手元のツール</title>
+<!--
+  管理ツールの入口（http://127.0.0.1:4317/）。手元のツール・文書・データの扱いをまとめる（利用者の要望 2026-12-26）。
+  ⚠️ 並べる中身は lib/localTools.js。ここに直書きしない
+-->
+<link rel="stylesheet" href="/portal.css">
+<style>
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  .panel { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px 18px; }
+  .panel h2 a { text-decoration:none; }
+  .panel h2 a:hover { text-decoration:underline; }
+  .panel ul { list-style:none; margin:10px 0 0; padding:0; }
+  .panel li { padding:6px 0; border-top:1px solid var(--line); display:flex; gap:10px; justify-content:space-between; align-items:baseline; }
+  .panel li a { text-decoration:none; overflow-wrap:anywhere; }
+  .panel li a:hover { text-decoration:underline; }
+  .panel time, .place { color:var(--muted); font-size:12px; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .panel li.flow { display:block; }
+  .place { display:block; white-space:normal; }
+  .groups { display:grid; gap:22px; }
+  .groups h3 { font-size:14px; margin:0 0 8px; color:var(--muted); }
+  .tools { display:grid; grid-template-columns:repeat(auto-fill,minmax(270px,1fr)); gap:10px; }
+  .tool { display:flex; flex-direction:column; gap:3px; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px 14px; color:var(--ink); text-decoration:none; }
+  .tool:hover { border-color:var(--teal); box-shadow:0 2px 8px rgba(0,80,100,.09); }
+  .tool b { font-size:15px; color:var(--teal-ink); }
+  .tool span.text { font-size:13px; color:var(--ink); line-height:1.6; flex:1; }
+  .tool .tags { display:flex; flex-wrap:wrap; gap:5px; margin-top:4px; }
+  .runs { background:var(--card); border:1px solid var(--line); border-radius:12px; }
+  .run { display:grid; grid-template-columns:minmax(200px,1fr) minmax(0,1.6fr); gap:6px 18px; padding:12px 16px; border-top:1px solid var(--line); }
+  .run:first-child { border-top:0; }
+  .run p { margin:0; font-size:13px; color:var(--muted); line-height:1.6; }
+  .run .cmd { display:flex; gap:8px; align-items:flex-start; margin-bottom:6px; }
+  .run .cmd code { flex:1; padding:6px 9px; line-height:1.5; }
+  .state { font-size:12px; font-weight:700; white-space:nowrap; }
+  .state.up { color:var(--good); } .state.down { color:var(--muted); font-weight:400; }
+  @media (max-width:820px) { .two, .run { grid-template-columns:minmax(0,1fr); } }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>手元のツール</h1>
+  <nav aria-label="入口のページ"><a href="/" aria-current="page">入口</a><a href="/docs">文書</a><a href="/data">データの扱い</a></nav>
+  <span class="only">この Mac の中だけで開くページ</span>
+</header>
+<main class="wrap">
+  <div class="two block">
+    <section class="panel" id="data"><h2><a href="/data">データの扱い</a></h2><p class="empty">読み込んでいます</p></section>
+    <section class="panel" id="docs"><h2><a href="/docs">文書</a></h2><p class="empty">読み込んでいます</p></section>
+  </div>
+  <section class="block">
+    <h2>画面のあるツール</h2>
+    <p class="lead">「本番に書ける」は、画面の中の配信・保存・追加を押したときだけ本番に書きます。開くだけでは変わりません。</p>
+    <div class="groups" id="tools"></div>
+  </section>
+  <section class="block">
+    <h2>別に動かすもの</h2>
+    <p class="lead">必要なときだけ、ターミナルで動かします。</p>
+    <div class="runs" id="servers"></div>
+  </section>
+  <section class="block">
+    <h2>画面の無い道具</h2>
+    <p class="lead">ターミナルに貼って動かします。</p>
+    <div class="runs" id="commands"></div>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
+const day = (ms) => new Date(ms).toLocaleDateString("ja-JP", { month:"numeric", day:"numeric" });
+const docLink = (id) => `/docs?d=${encodeURIComponent(id)}`;
+const command = (c) => `<div class="cmd"><code>${esc(c)}</code><button class="quiet" type="button" data-copy="${esc(c)}">コピー</button></div>`;
+const more = (id) => (id ? ` <a href="${docLink(id)}">手順の文書</a>` : "");
+
+function tool(t) {
+  const tags = [t.writes === "button" ? '<span class="tag write">本番に書ける</span>' : '<span class="tag">本番に書かない</span>'];
+  if (t.login) tags.push('<span class="tag">ログインが要る操作あり</span>');
+  if (t.needs === "valhalla") tags.push('<span class="tag">Valhalla が要る</span>');
+  return `<a class="tool" href="${esc(t.href)}"><b>${esc(t.name)}</b><span class="text">${esc(t.text)}</span><span class="tags">${tags.join("")}</span></a>`;
+}
+
+async function load() {
+  let d;
+  try {
+    const r = await fetch("/api/local/home");
+    if (!r.ok) throw new Error(r.status);
+    d = await r.json();
+  } catch (e) {
+    $("tools").innerHTML = '<p class="err">一覧を読めませんでした。管理ツール（node server.js）が動いているか確かめて、開き直してください。</p>';
+    return;
+  }
+  $("data").innerHTML = `<h2><a href="/data">データの扱い</a></h2>
+    <p class="lead">${d.data.count}種類のデータについて、何を・いつ・どこに置き、誰が読めて、いつ消えるか。${d.data.fix ? `直すか決めることが${d.data.fix}つあります。` : ""}</p>
+    <ul>${d.data.flows.map((f) => `<li class="flow"><a href="/data#flow-${esc(f.id)}">${esc(f.title)}</a><span class="place">${esc(f.place)}</span></li>`).join("")}</ul>`;
+  $("docs").innerHTML = `<h2><a href="/docs">文書</a></h2>
+    <p class="lead">アプリと Web の文書 ${d.docs.count}件を、まとめて読む・探す。</p>
+    <ul>${d.docs.recent.map((x) => `<li><a href="${docLink(x.id)}">${esc(x.title)}</a><time>${day(x.updatedAt)}</time></li>`).join("")}</ul>`;
+  $("tools").innerHTML = d.sections.map((s) => `<div><h3>${esc(s.title)}</h3><div class="tools">${s.tools.map(tool).join("")}</div></div>`).join("");
+  $("servers").innerHTML = d.servers.map((s) => `<div class="run"><div><b>${esc(s.name)}</b> ${
+      s.up === null ? "" : s.up ? '<span class="state up">● 動いています</span>' : '<span class="state down">○ 止まっています</span>'}</div>
+    <div>${s.command ? command(s.command) : ""}<p>${esc(s.text)}${s.up && s.url ? ` <a href="${esc(s.url)}">${esc(s.url)}</a>` : ""}${more(s.doc)}</p></div></div>`).join("");
+  $("commands").innerHTML = d.commands.map((c) => `<div class="run"><div><b>${esc(c.name)}</b></div>
+    <div>${c.commands.map(command).join("")}<p>${esc(c.text)}${more(c.doc)}</p></div></div>`).join("");
+}
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-copy]");
+  if (!b) return;
+  try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = "コピーしました"; }
+  catch (err) { b.textContent = "コピーできません"; }
+  setTimeout(() => { b.textContent = "コピー"; }, 1600);
+});
+load();
+</script>
+</body>
+</html>

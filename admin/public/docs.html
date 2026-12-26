@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>文書</title>
+<!--
+  手元の文書を読む画面（http://127.0.0.1:4317/docs）。アプリと Web の repo のファイルをその場で読む（写していない）。
+  ⚠️ 読んでよい場所は lib/localDocs.js の SOURCES だけ。書き換えはできない（直すときは元のファイルを直す）
+-->
+<link rel="stylesheet" href="/portal.css">
+<style>
+  .layout { display:grid; grid-template-columns:310px minmax(0,1fr); align-items:start; }
+  aside { position:sticky; top:50px; height:calc(100vh - 50px); overflow-y:auto; border-right:1px solid var(--line); background:#fbfcfd; padding:14px 14px 40px; }
+  aside input { width:100%; }
+  aside h2 { font-size:12px; color:var(--muted); margin:18px 0 4px; }
+  aside a { display:block; text-decoration:none; color:var(--ink); font-size:13px; line-height:1.5; padding:5px 8px; border-radius:7px; overflow-wrap:anywhere; }
+  aside a:hover { background:#eaf1f4; }
+  aside a[aria-current] { background:var(--teal-soft); color:var(--teal-ink); font-weight:700; }
+  aside a small { display:block; color:var(--muted); font-weight:400; font-size:12px; }
+  aside a .hit { display:block; font-size:12px; color:var(--muted); font-weight:400; }
+  aside mark, article mark { background:#ffe9a8; color:inherit; border-radius:3px; }
+  .from { font-size:12px; color:var(--muted); margin:10px 0 0; }
+  .reader { padding:22px 34px 80px; min-width:0; }
+  .meta { display:flex; flex-wrap:wrap; gap:4px 14px; font-size:12px; color:var(--muted); margin-bottom:16px; align-items:center; }
+  details.toc { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:8px 14px; margin-bottom:20px; max-width:860px; }
+  details.toc summary { cursor:pointer; font-size:13px; font-weight:700; }
+  details.toc a { display:block; font-size:13px; text-decoration:none; padding:2px 0; }
+  details.toc a.l3 { padding-left:16px; color:var(--muted); }
+  article { max-width:860px; font-size:15px; line-height:1.85; }
+  article h1 { font-size:24px; line-height:1.45; margin:0 0 14px; text-wrap:balance; }
+  article h2 { font-size:19px; margin:38px 0 10px; padding-bottom:6px; border-bottom:1px solid var(--line); }
+  article h3 { font-size:16px; margin:26px 0 6px; }
+  article h4, article h5, article h6 { font-size:15px; margin:20px 0 4px; color:var(--muted); }
+  article p { margin:0 0 12px; }
+  article :is(p,li,h1,h2,h3,h4,blockquote) { overflow-wrap:anywhere; }
+  article .table :is(th,td) { overflow-wrap:break-word; }
+  article ul, article ol { padding-left:1.5em; margin:0 0 14px; }
+  article li { margin:3px 0; }
+  article li.task { list-style:none; margin-left:-1.3em; }
+  article blockquote { margin:0 0 14px; padding:10px 16px; background:#eaf1f4; border-radius:8px; }
+  article blockquote > :last-child { margin-bottom:0; }
+  article pre { background:#1f2d3d; color:#e8eef2; border-radius:10px; padding:12px 14px; overflow-x:auto; font-size:13px; line-height:1.6; }
+  article pre code { background:none; padding:0; color:inherit; font-size:inherit; overflow-wrap:normal; }
+  article .table { overflow-x:auto; margin:0 0 16px; border:1px solid var(--line); border-radius:10px; background:var(--card); }
+  article table { border-collapse:collapse; font-size:13.5px; line-height:1.65; width:100%; }
+  article th, article td { padding:7px 11px; border-top:1px solid var(--line); text-align:left; vertical-align:top; min-width:5.5em; }
+  article thead th { border-top:0; background:#f0f5f7; font-size:12.5px; }
+  article img { max-width:100%; height:auto; border-radius:8px; }
+  article hr { border:0; border-top:1px solid var(--line); margin:28px 0; }
+  iframe { width:100%; height:calc(100vh - 170px); border:1px solid var(--line); border-radius:10px; background:#fff; }
+  @media (max-width:900px) {
+    .layout { grid-template-columns:minmax(0,1fr); }
+    aside { position:static; height:auto; max-height:46vh; border-right:0; border-bottom:1px solid var(--line); }
+    .reader { padding:18px 16px 60px; }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>文書</h1>
+  <nav aria-label="入口のページ"><a href="/">入口</a><a href="/docs" aria-current="page">文書</a><a href="/data">データの扱い</a></nav>
+  <span class="only">この Mac の中だけで開くページ</span>
+</header>
+<div class="layout">
+  <aside aria-label="文書の一覧">
+    <input type="search" id="q" placeholder="題と本文を探す" aria-label="題と本文を探す" autocomplete="off">
+    <p class="from" id="from"></p>
+    <div id="list"><p class="empty">読み込んでいます</p></div>
+  </aside>
+  <main class="reader" id="reader" tabindex="-1"><p class="empty">左の一覧から文書を選んでください。</p></main>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
+const day = (ms) => new Date(ms).toLocaleDateString("ja-JP", { year:"numeric", month:"numeric", day:"numeric" });
+let state = { docs: [], groups: [], roots: {}, current: null, query: "" };
+
+const href = (id) => `/docs?d=${encodeURIComponent(id)}`;
+const row = (d, extra) => `<a href="${href(d.id)}" data-doc="${esc(d.id)}"${d.id === state.current ? ' aria-current="page"' : ""}>${esc(d.title)}${extra || ""}</a>`;
+
+function marked(line, words) {
+  let html = esc(line);
+  for (const w of words) html = html.replace(new RegExp(esc(w).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), (m) => `<mark>${m}</mark>`);
+  return html;
+}
+
+function showList() {
+  $("list").innerHTML = state.groups.map((g) => {
+    const docs = state.docs.filter((d) => d.group === g.key).sort((a, b) => b.updatedAt - a.updatedAt);
+    return docs.length ? `<h2>${esc(g.label)}（${docs.length}）</h2>` + docs.map((d) => row(d, `<small>${day(d.updatedAt)}</small>`)).join("") : "";
+  }).join("");
+}
+
+let searching = 0;
+async function search() {
+  const q = $("q").value.trim();
+  state.query = q;
+  const turn = ++searching;
+  if (!q) return showList();
+  const r = await fetch(`/api/local/doc-search?q=${encodeURIComponent(q)}`);
+  const d = await r.json();
+  if (turn !== searching) return; // 次の文字がもう打たれている
+  const words = q.split(/\s+/);
+  $("list").innerHTML = d.total ? `<h2>${d.total}件</h2>` + d.results.map((x) => row(x, x.lines.map((l) => `<span class="hit">${marked(l, words)}</span>`).join(""))).join("")
+                                : '<p class="empty">見つかりませんでした。短い言葉で試してください。</p>';
+}
+
+async function open(id, hash) {
+  state.current = id;
+  for (const a of document.querySelectorAll("[data-doc]")) a.toggleAttribute("aria-current", a.dataset.doc === id);
+  const r = await fetch(`/api/local/doc?id=${encodeURIComponent(id)}`);
+  if (state.current !== id) return;
+  if (!r.ok) { $("reader").innerHTML = '<p class="err">その文書は見つかりません。名前が変わったか、別のブランチにあります。</p>'; return; }
+  const d = await r.json();
+  document.title = `${d.title} — 文書`;
+  const toc = d.toc.filter((t) => t.level === 2 || t.level === 3);
+  $("reader").innerHTML = `<div class="meta"><span>${esc(state.roots[d.root])}</span><code>${esc(d.path)}</code><span>更新 ${day(d.updatedAt)}</span></div>`
+    + (toc.length > 3 ? `<details class="toc"><summary>目次（${toc.length}）</summary>${toc.map((t) => `<a class="l${t.level}" href="#${esc(t.id)}">${esc(t.text)}</a>`).join("")}</details>` : "")
+    + (d.file ? `<iframe src="${esc(d.file)}" title="${esc(d.title)}"></iframe>` : `<article>${d.html}</article>`);
+  const at = hash && document.getElementById(decodeURIComponent(hash.slice(1)));
+  if (at) at.scrollIntoView(); else window.scrollTo(0, 0);
+}
+
+document.addEventListener("click", (e) => {
+  const a = e.target.closest("a");
+  if (!a || e.metaKey || e.ctrlKey || e.shiftKey || a.target || a.origin !== location.origin || a.pathname !== "/docs") return;
+  const id = new URL(a.href).searchParams.get("d");
+  if (!id || (id === state.current && a.hash)) return; // 同じ文書の中の見出しは、ブラウザに任せる
+  e.preventDefault();
+  history.pushState(null, "", a.href);
+  open(id, a.hash);
+});
+window.addEventListener("popstate", () => { const id = new URLSearchParams(location.search).get("d"); if (id && id !== state.current) open(id, location.hash); });
+let timer;
+$("q").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(search, 160); });
+
+(async () => {
+  try {
+    const d = await (await fetch("/api/local/docs")).json();
+    Object.assign(state, d);
+    $("from").textContent = `アプリの文書は、いま開いているブランチ「${d.branch || "不明"}」のものです。`;
+    const params = new URLSearchParams(location.search);
+    state.current = params.get("d");
+    if (params.get("q")) { $("q").value = params.get("q"); search(); } else showList();
+    if (state.current) open(state.current, location.hash);
+  } catch (e) {
+    $("list").innerHTML = '<p class="err">一覧を読めませんでした。管理ツールが動いているか確かめて、開き直してください。</p>';
+  }
+})();
+</script>
+</body>
+</html>

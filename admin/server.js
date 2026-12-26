@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 /**
- * server.js — スタンプラリー ローカル管理サーバ（開発者用・127.0.0.1専用）
+ * server.js — ローカル管理サーバ（開発者用・127.0.0.1専用）
  *
  * 役割:
- *   - public/rally-builder.html（ビルダーUI）を配信
+ *   - 入口（/）・文書（/docs）・データの扱い（/data）。lib/localPortal.js
+ *   - public/rally-builder.html（ラリービルダー /rally）ほか、管理ツールの画面を配信
  *   - GET  /api/spots          … アプリ保存スポット(imagedownload)を地図用に返す
  *   - GET  /api/rallies?year=  … 既存ラリー一覧
  *   - GET  /api/rally/:id      … 1ラリー取得（編集/複製用）
@@ -62,6 +63,7 @@ const { findOverlaps } = require("./lib/restrictionOverlap");
 const { midFrom, kmlUrl, parseKml } = require("./lib/myMapsKml");
 const { decode: decodePolylineServer, encode: encodePolyline } = require("./lib/polyline");
 const { mountPublicSite } = require("./lib/publicSite");
+const { mountLocalPortal, withHomeLink } = require("./lib/localPortal");
 const { cellKeysInBounds, parseCellKey, cellWays } = require("./lib/osmGridLayer");
 
 const PROJECT_ID = "biketeilen";
@@ -100,7 +102,7 @@ function sendHtml(res, file) {
   for (const [placeholder, value] of Object.entries(HTML_PLACEHOLDERS)) {
     html = html.split(placeholder).join(value);
   }
-  res.type("html").send(html);
+  res.type("html").send(withHomeLink(html, file));
 }
 
 // ⚠️ .html への直アクセスもここで受ける。static に任せると差し込みが効かない
@@ -112,7 +114,9 @@ app.get(/^\/[\w-]+\.html$/, (req, res, next) => {
 });
 app.use(express.static(path.join(__dirname, "public")));
 
-app.get("/", (_req, res) => sendHtml(res, "rally-builder.html"));
+// ⚠️ `/` は入口（手元のツール・文書・データの扱い）。ラリービルダーは /rally（2026-12-26 に移した）
+mountLocalPortal(app, sendHtml);
+app.get("/rally", (_req, res) => sendHtml(res, "rally-builder.html"));
 
 // アプリ保存スポット（imagedownload）を地図用に整形して返す。
 // 読取コスト削減：1週間メモリキャッシュ。?refresh=1 で createTimeTimeStamp による「新着のみ」差分取得して追記。
@@ -2599,7 +2603,7 @@ app.get("/api/referrals/:uid", async (req, res) => {
 mountPublicSite(app, path.join(__dirname, "..", "public"));
 
 app.listen(PORT, HOST, () => {
-  console.log(`🛠  スタンプラリー ビルダー: http://${HOST}:${PORT}`);
+  console.log(`🛠  手元のツールの入口: http://${HOST}:${PORT}（文書 /docs・データの扱い /data）`);
   console.log(`   公開サイト: http://${HOST}:${PORT}/index.html（例: /conquest/conquest.html）`);
   console.log("   ローカル専用。Firestore 認証は importRallies.js と同じ（serviceAccount.json / ADC）。");
 });
