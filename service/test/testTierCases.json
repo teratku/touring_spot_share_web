@@ -1,0 +1,20 @@
+{
+  "about": "お試しの指定（testTier）から、いま使える段を決める表。経路サーバ・画面の両方をこの表で確かめる。アプリの SubscriptionTestTierTests にも同じ決まりの表がある",
+  "now": "2026-12-26T12:00:00Z",
+  "cases": [
+    { "name": "指定なし・名簿の人は Pro", "internal": true, "data": null, "tier": "pro" },
+    { "name": "指定なし・名簿の人は、記録が無料でも Pro", "internal": true, "data": { "isSubscribed": false, "tier": "free" }, "tier": "pro" },
+    { "name": "指定なし・ほかの人は無料", "internal": false, "data": null, "tier": "free" },
+    { "name": "指定なし・ほかの人は加入どおり", "internal": false, "data": { "isSubscribed": true, "tier": "plus" }, "tier": "plus" },
+    { "name": "名簿の人を無料に（強制の Pro の記録が残っていても）", "internal": true, "data": { "isSubscribed": true, "tier": "pro", "productID": "forced_pro_override", "testTier": "free" }, "tier": "free" },
+    { "name": "名簿の人を無料に（記録が無い）", "internal": true, "data": { "testTier": "free" }, "tier": "free" },
+    { "name": "名簿の人を Plus に", "internal": true, "data": { "isSubscribed": true, "tier": "pro", "productID": "forced_pro_override", "testTier": "plus" }, "tier": "plus" },
+    { "name": "ほかの人を Pro に", "internal": false, "data": { "isSubscribed": false, "tier": "free", "testTier": "pro" }, "tier": "pro" },
+    { "name": "本当に Plus の人は、無料にしても Plus のまま", "internal": false, "data": { "isSubscribed": true, "tier": "plus", "productID": "biketeilen_plus_monthly", "expiration": "2027-01-10T00:00:00Z", "testTier": "free" }, "tier": "plus" },
+    { "name": "本当に Pro の人は、Plus にしても Pro のまま", "internal": true, "data": { "isSubscribed": true, "tier": "pro", "productID": "biketeilen_pro_yearly", "expiration": "2027-01-10T00:00:00Z", "testTier": "plus" }, "tier": "pro" },
+    { "name": "期限の切れた加入は数えない", "internal": false, "data": { "isSubscribed": true, "tier": "pro", "productID": "biketeilen_pro_yearly", "expiration": "2026-12-01T00:00:00Z", "testTier": "free" }, "tier": "free" },
+    { "name": "期限が切れていても、指定の Plus は効く", "internal": false, "data": { "isSubscribed": true, "tier": "pro", "expiration": "2026-12-01T00:00:00Z", "testTier": "plus" }, "tier": "plus" },
+    { "name": "知らない指定は無いものとして扱う（名簿の人）", "internal": true, "data": { "testTier": "gold" }, "tier": "pro" },
+    { "name": "知らない指定は無いものとして扱う（ほかの人）", "internal": false, "data": { "testTier": "gold" }, "tier": "free" }
+  ]
+}

@@ -28,7 +28,7 @@ const SECTIONS = [
   ] },
   { title: "利用者", tools: [
     { href: "/riders", file: "riders.html", name: "利用者の好みと行き先", text: "選んだ道・いいね・プランから、好みと行き先の傾向を見る。", writes: "none" },
-    { href: "/user-lookup.html", file: "user-lookup.html", name: "ユーザー購読確認", text: "ID から、プランの状態と紹介の特典を確かめる。", writes: "none" },
+    { href: "/user-lookup.html", file: "user-lookup.html", name: "ユーザーの加入の確認と切り替え", text: "ID から、プランの状態を確かめる。その人を無料・Plus・Pro として使わせる切り替えもここ。", writes: "button" },
     { href: "/dev/feedback.html", name: "意見と通報", text: "アプリから届いた意見・短い質問への答え・通報を読む。", writes: "none", login: true },
     { href: "/dev/road-pace.html", name: "走りの速さ", text: "道ごとの速さの集計を見る・解析を始める。", writes: "button", login: true },
   ] },

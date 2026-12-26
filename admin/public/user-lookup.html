@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>ユーザー購読確認（ローカル）</title>
+<title>ユーザーの加入の確認と切り替え（ローカル）</title>
 <style>
   :root { --teal:#00A8C6; --ink:#1f2d3d; --line:#e4e9ee; }
   * { box-sizing:border-box; }
@@ -31,23 +31,52 @@
   td.k { color:#778; width:140px; }
   .err { color:#c0392b; margin-top:12px; font-size:13px; }
   .expired { color:#c0392b; font-weight:700; }
+  .panel + .panel { margin-top:16px; }
+  h2 { font-size:15px; margin:0 0 4px; }
+  .person { padding:12px 0; border-top:1px solid var(--line); }
+  .person:first-child { border-top:none; }
+  .person .top { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .person img { width:36px; height:36px; border-radius:50%; object-fit:cover; background:#eee; }
+  .person .name { font-weight:700; font-size:14px; }
+  .person .uid { font-size:11px; color:#90a4ae; word-break:break-all; }
+  .seg { display:inline-flex; border:1px solid #c9d3db; border-radius:8px; overflow:hidden; margin-top:10px; }
+  .seg button { background:#fff; color:var(--ink); border-radius:0; padding:8px 14px; font-size:13px; border-left:1px solid #c9d3db; }
+  .seg button:first-child { border-left:none; }
+  .seg button[aria-pressed="true"] { background:var(--teal); color:#fff; }
+  .seg button:focus-visible, .row button:focus-visible { outline:3px solid #ffb74d; outline-offset:-3px; }
+  .now { font-size:13px; margin-top:8px; line-height:1.6; }
+  .ok { color:#1b7f4b; font-size:13px; margin-top:6px; }
+  ul.notes { margin:8px 0 0; padding-left:18px; font-size:12px; color:#5b6b78; line-height:1.7; }
   pre { background:#0d2b33; color:#aee9f5; padding:10px; border-radius:8px; font-size:11px; overflow:auto; margin-top:12px; }
 </style>
 </head>
 <body>
   <header>
-    <h1>👤 ユーザー購読確認</h1>
+    <h1>👤 ユーザーの加入の確認と切り替え</h1>
     <span class="pill">ローカル開発用 · 127.0.0.1</span>
     <span style="flex:1"></span>
     <a href="/rally">ラリービルダー</a>
   </header>
   <div class="wrap">
     <div class="panel">
+      <h2>切り替え</h2>
+      <div class="muted">強制で上位にしている人と、切り替えている人。ほかの人は、下でIDを調べると切り替えられます。</div>
+      <div id="tiers"><div class="muted" style="margin-top:10px">読み込み中…</div></div>
+      <ul class="notes">
+        <li><b>指定なし</b>：強制の一覧の人は Pro、ほかの人は実際の加入どおり。</li>
+        <li><b>無料</b>：加入していない人と同じ。広告が出て、上限もかかる。開発者向けの表示も隠れる（ストアの版）。</li>
+        <li>本当に加入している人は、その分より下がらない。</li>
+        <li>アプリは、2.7.2 の次の版から効く。前の版は指定を見ない。開き直すか、前に出したときに変わる。</li>
+        <li>Web とルート作成は、この仕組みを配信したあとから効く。ページを読み込み直すと変わる。</li>
+      </ul>
+    </div>
+    <div class="panel">
+      <h2>IDで調べる</h2>
       <div class="row">
-        <input id="uid" placeholder="ユーザーUID を貼り付け（例: 3X7lTlF7bTUOGkb5gWiiLol3a5W2）" />
+        <input id="uid" placeholder="ユーザーIDを貼り付け（英数字28文字）" />
         <button id="go">確認</button>
       </div>
-      <div class="muted" style="margin-top:8px">user.html?id=&lt;uid&gt; の uid。購読状態は iOS が user_stats に保存（アプリ起動/購入時に更新）。</div>
+      <div class="muted" style="margin-top:8px">その人のページ（user.html?id=…）の id= の後ろがユーザーIDです。加入の状態は、その人がアプリを開いたとき・買ったときに更新される。</div>
       <div id="result" class="result"></div>
     </div>
   </div>
@@ -56,6 +85,58 @@
   const $ = (id) => document.getElementById(id);
   function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
   function fmt(iso){ if(!iso) return '—'; try { return new Date(iso).toLocaleString('ja-JP'); } catch(_){ return iso; } }
+
+  const TIER_NAMES = { free: '無料', plus: 'Plus', pro: 'Pro' };
+  const CHOICES = [[null, '指定なし'], ['free', '無料'], ['plus', 'Plus'], ['pro', 'Pro']];
+
+  /** 1人分。msg は切り替えたあとの知らせ */
+  function personHtml(a, msg) {
+    let h = '<div class="person" data-uid="' + esc(a.uid) + '"><div class="top">';
+    if (a.userIcon) h += '<img src="' + esc(a.userIcon) + '" alt="" onerror="this.style.display=\'none\'">';
+    h += '<div><div class="name">' + esc(a.userName || '（名前なし）') + (a.internal ? ' <span class="muted">強制で上位の人</span>' : '') + '</div><div class="uid">' + esc(a.uid) + '</div></div></div>';
+    h += '<div class="seg" role="group" aria-label="切り替え">' + CHOICES.map(([v, label]) =>
+      '<button type="button" data-tier="' + (v || '') + '" aria-pressed="' + ((a.testTier || null) === v) + '">' + label + '</button>').join('') + '</div>';
+    h += '<div class="now">いまの使い方：<b>' + TIER_NAMES[a.effective] + '</b>（本当の加入：' + (a.paid === 'free' ? 'なし' : TIER_NAMES[a.paid]) + '）'
+      + (a.testTierUpdatedAt ? '<span class="muted">　切り替えた日時 ' + fmt(a.testTierUpdatedAt) + '</span>' : '') + '</div>';
+    if (a.testTier && a.effective !== a.testTier) h += '<div class="muted">本当に加入しているので、' + TIER_NAMES[a.effective] + ' のままです。</div>';
+    return h + (msg || '') + '</div>';
+  }
+
+  async function loadTiers() {
+    try {
+      const res = await fetch('/api/test-tiers');
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+      $('tiers').innerHTML = data.items.map((a) => personHtml(a)).join('') || '<div class="muted" style="margin-top:10px">いません</div>';
+    } catch (e) {
+      $('tiers').innerHTML = '<div class="err">一覧を読み込めませんでした：' + esc(e.message) + '</div>';
+    }
+  }
+
+  document.addEventListener('click', async (e) => {
+    const b = e.target.closest('.seg button');
+    if (!b || b.getAttribute('aria-pressed') === 'true') return;
+    const box = b.closest('.person'), uid = box.dataset.uid, tier = b.dataset.tier || null;
+    const name = box.querySelector('.name').firstChild.textContent.trim();
+    if (!confirm(name + ' さんを「' + b.textContent + '」にします。本番に書き込みます。よろしいですか？')) return;
+    box.querySelectorAll('.seg button').forEach((x) => { x.disabled = true; });
+    let html;
+    try {
+      const res = await fetch('/api/test-tiers/' + encodeURIComponent(uid), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ testTier: tier }) });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+      html = personHtml(data, '<div class="ok" role="status">切り替えました。アプリを開き直すと変わります。</div>');
+    } catch (err) {
+      box.querySelectorAll('.seg button').forEach((x) => { x.disabled = false; });
+      box.querySelectorAll('.err, .ok').forEach((x) => x.remove());
+      box.insertAdjacentHTML('beforeend', '<div class="err" role="alert">切り替えられませんでした：' + esc(err.message) + '</div>');
+      return;
+    }
+    const looked = !!box.closest('#result');
+    // 上の一覧と、下で調べた人の両方に出ていることがある
+    document.querySelectorAll('.person').forEach((x) => { if (x.dataset.uid === uid) x.outerHTML = html; });
+    if (looked) loadTiers(); // 新しく指定した人は、上の一覧に加わる
+  });
 
   async function lookup() {
     const uid = $('uid').value.trim();
@@ -100,9 +181,11 @@
       html += '<tr><td class="k">最終更新</td><td>' + fmt(sub.updatedAt) + '</td></tr>';
       html += '</table>';
     }
+    if (d.access) html += '<h2 style="margin-top:18px">切り替え</h2>' + personHtml(d.access);
     $('result').innerHTML = html;
   }
 
+  loadTiers();
   $('go').onclick = lookup;
   $('uid').addEventListener('keyup', (e) => { if (e.key === 'Enter') lookup(); });
 </script>

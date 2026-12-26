@@ -46,6 +46,22 @@ node server.js          # → http://127.0.0.1:4317（ローカル専用）／np
   データの扱いを変えたら、プライバシーポリシーも確かめる
 - テスト: `node --test test/localPortal.test.js test/localStats.test.js test/dataHandling.test.js test/markdown.test.js`
 
+### ある人を「無料」「Plus」「Pro」として使わせる（お試しの指定・2026-12-26）
+
+`http://127.0.0.1:4317/user-lookup.html` で切り替える。強制で上位にしている人に、加入していない人の使い心地を試してもらうため。
+
+| 指定 | どうなるか |
+|---|---|
+| 指定なし | 名簿の人（`InternalUsers`・`INTERNAL_USER_IDS`）は Pro、ほかの人は実際の加入どおり（今までと同じ） |
+| 無料 | 加入していない人と同じ。ストアの版では、開発者向けの表示も隠れる |
+| Plus・Pro | 加入していなくても、その段として使える |
+
+- 置き場は `subscriptions/{uid}.testTier`。⚠️ **本当に加入している分より下がらない。** 加入そのもの（`tier`・期限）には書かない
+- 書けるのは、この画面（admin SDK）と、開発者のアカウントで開いたテスト用ビルドのアプリ（設定 → サブスクの切り替え）だけ（`firestore.rules`）
+- アプリは 2.7.2 の次の版から効く。前の版は指定を見ない。開き直すか、前に出したとき（60秒に1回まで）に変わる
+- 決め方は3か所で同じにする: `service/lib/webAccess.js` の `effectiveTier`・`public/subscription.js`・アプリの `SubscriptionTestTier.swift`
+- テスト: `node --test test/testTier.test.js ../service/test/webAccess.test.js`／規則: `test-rules/testTier.rules.test.mjs`
+
 ### ビルダーでできること
 - **ラリー情報**フォーム：rallyId / 名前 / テーマ / エリア / **都道府県**（選ぶと県別チャレンジに・region自動）/ 期間 / **季節(activeMonths)** / バッジ / 称号。
 - **対象スポットの追加（5経路・マーカークリックで情報＋操作の InfoWindow）**

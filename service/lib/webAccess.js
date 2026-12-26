@@ -41,21 +41,51 @@ function isActiveSubscription(data, now = new Date()) {
   return !expiration || expiration > now;
 }
 
+// ---- お試しの指定（testTier） ----
+/**
+ * ある人を「無料」「Plus」「Pro」として使わせる指定。`subscriptions/{uid}.testTier`。
+ *
+ * ⚠️ 利用者の要望（2026-12-26）:「開発者と一部の人はサブスクの上位を強制的に使用できるようにしている。ただ、これだと
+ *    サブスクではない人が使ってみてどう思うかわからなかった。ユーザーIDを入力することでそのユーザーがサブスクスイッチ
+ *    みたいなものできるといいな」。
+ *  ・指定があれば、上の名簿（INTERNAL_USER_IDS）より先に見る。無ければ今までどおり
+ *  ・⚠️ **本当に加入している分より下げない。**「無料」は「加入していない人と同じ」であって、払った人から取り上げない
+ *  ・書けるのは手元の管理ツール（admin SDK）と、開発者のアカウントだけ（firestore.rules）。本人は書けない
+ *  ・同じ決め方が3か所にある: ここ・画面（public/subscription.js）・アプリ（SubscriptionTestTier.swift）。
+ *    表は service/test/testTierCases.json（3か所とも同じ表で確かめる）
+ */
+const TIERS = ["free", "plus", "pro"];
+/** 名簿の人に、アプリが加入の記録として書いてきた印。買ったものではない */
+const FORCED_PRODUCT_ID = "forced_pro_override";
+
+function testTierOf(data) { return data && TIERS.includes(data.testTier) ? data.testTier : null; }
+
+/** いま使える段（free・plus・pro） */
+function effectiveTier(data, { internal = false, now = new Date() } = {}) {
+  const test = testTierOf(data);
+  if (!test) return internal ? "pro" : (isActiveSubscription(data, now) ? data.tier : "free");
+  // ⚠️ 指定があるときは、名簿のおかげで書かれた「Pro」を加入と数えない（数えると「無料」にしても Pro のまま）
+  const paid = isActiveSubscription(data, now) && data.productID !== FORCED_PRODUCT_ID ? data.tier : "free";
+  return TIERS.indexOf(paid) > TIERS.indexOf(test) ? paid : test;
+}
+
 /** 認証（requireAuth）のあとに置く。加入していなければ 403 */
 function makeRequireSubscription(db, { now = () => new Date() } = {}) {
   return async function requireSubscription(req, res, next) {
+    // ⚠️ 特定の UID はアプリと同じく加入の記録が無くても通す（お試しの指定があるときは、そちらに従う）
+    const internal = isInternalUser(req.user && req.user.uid);
     try {
-      // ⚠️ 特定の UID はアプリと同じく加入の記録が無くても通す
-      if (isInternalUser(req.user && req.user.uid)) return next();
       const snap = await db.collection("subscriptions").doc(req.user.uid).get();
-      if (!isActiveSubscription(snap.exists ? snap.data() : null, now())) {
+      if (effectiveTier(snap.exists ? snap.data() : null, { internal, now: now() }) === "free") {
         return res.status(403).json({ error: "Web でのルート作成は、サブスク（Plus・Pro）の方だけ使えます" });
       }
       next();
     } catch (e) {
+      if (internal) return next(); // 記録が読めないだけで、名簿の人を止めない
       res.status(500).json({ error: "サブスクの状態を確かめられません" });
     }
   };
 }
 
-module.exports = { isActiveSubscription, makeRequireSubscription, PAID_TIERS, INTERNAL_USER_IDS, isInternalUser };
+module.exports = { isActiveSubscription, makeRequireSubscription, PAID_TIERS, INTERNAL_USER_IDS, isInternalUser,
+  TIERS, FORCED_PRODUCT_ID, testTierOf, effectiveTier };

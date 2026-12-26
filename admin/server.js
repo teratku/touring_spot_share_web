@@ -2558,6 +2558,7 @@ app.get("/api/user/:uid", async (req, res) => {
       uid,
       userName: info.userName || null,
       userIcon: info.userIcon || null,
+      access: testTier.describe(uid, info, sub),
       subscription: sub
         ? {
             tier: sub.tier || "free",
@@ -2574,6 +2575,20 @@ app.get("/api/user/:uid", async (req, res) => {
   } catch (e) {
     res.status(500).json({ error: e.message });
   }
+});
+
+// お試しの指定（ある人を無料・Plus・Pro として使わせる）。画面は public/user-lookup.html
+// ⚠️ 本番に書くのは PUT だけ。書く欄は testTier だけ（lib/testTier.js）
+const testTier = require("./lib/testTier");
+app.get("/api/test-tiers", async (_req, res) => {
+  try { res.json({ items: await testTier.listTestTiers(db) }); }
+  catch (e) { res.status(500).json({ error: e.message, items: [] }); }
+});
+app.put("/api/test-tiers/:uid", async (req, res) => {
+  const tier = req.body && "testTier" in req.body ? req.body.testTier : undefined;
+  if (tier === undefined) return res.status(400).json({ error: "testTier が必要です（指定なしに戻すときは null）" });
+  try { res.json(await testTier.setTestTier(db, admin.firestore.FieldValue, String(req.params.uid || "").trim(), tier)); }
+  catch (e) { res.status(e.status || 500).json({ error: e.message }); }
 });
 
 // 開発者用：紹介報酬の月次カウンタを確認（サポート/デバッグ用、読み取り専用）。

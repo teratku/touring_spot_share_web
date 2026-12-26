@@ -54,14 +54,12 @@ test("窓口は認証のあとでサブスクを確かめ、加入していな�
 test("特定の UID はアプリと同じく加入の記録が無くてもサブスクとして通す（画面・経路サーバ・アプリで同じ顔ぶれ）", async () => {
   // 利用者の要望（2026-10-16）:「アプリの特定の uid だけフルを使用できるようにしているが、同じように web もしたい」
   const [internal] = [...W.INTERNAL_USER_IDS];
-  let read = false;
-  const db = { collection: () => ({ doc: () => ({ get: async () => { read = true; return { exists: false }; } }) }) };
+  const db = { collection: () => ({ doc: () => ({ get: async () => ({ exists: false }) }) }) };
   const mw = W.makeRequireSubscription(db, { now: () => now });
   let status = 200, nexted = false;
   const res = { status(s) { status = s; return this; }, json() { return this; } };
   await mw({ user: { uid: internal } }, res, () => { nexted = true; });
   assert.deepStrictEqual({ status, nexted }, { status: 200, nexted: true }, "特定の UID を 403 にした");
-  assert.strictEqual(read, false);
   assert.strictEqual(W.isInternalUser("someone-else"), false);
   assert.strictEqual(W.isInternalUser(undefined), false, "ログインしていない人を通した");
   assert.ok(W.INTERNAL_USER_IDS.size > 0, "空の一覧（「空なら全員」に緩めない）");
@@ -70,8 +68,6 @@ test("特定の UID はアプリと同じく加入の記録が無くてもサブ
   const client = fs.readFileSync(path.join(__dirname, "..", "..", "public", "subscription.js"), "utf8");
   const block = client.slice(client.indexOf("const INTERNAL_USER_IDS = ["), client.indexOf("];", client.indexOf("const INTERNAL_USER_IDS = [")));
   assert.deepStrictEqual(ids(block), [...W.INTERNAL_USER_IDS].sort(), "画面と経路サーバで顔ぶれが違う");
-  assert.match(client, /if \(INTERNAL_USER_IDS\.indexOf\(user\.uid\) >= 0\) \{\n\s+cache = \{ loggedIn: true, isSubscribed: true, tier: "pro"/,
-    "画面で特定の UID をサブスクとして扱っていない");
   // アプリ（別のリポジトリ）が手元にあれば突き合わせる
   const app = path.join(require("os").homedir(), "Documents/Xcode/biketeilen_iOS_clean/touringSpotShare/saveRoute/nav/InternalUsers.swift");
   if (fs.existsSync(app)) {
@@ -81,13 +77,69 @@ test("特定の UID はアプリと同じく加入の記録が無くてもサブ
   }
 
   // ⚠️ .js は1年キャッシュ。変えたら読み込みの版を上げる（全ページ）
-  for (const page of ["index", "detail", "user", "roads", "route-maker", "my-routes", "touring-plan"]) {
+  for (const page of ["index", "detail", "user", "roads", "route-maker", "my-routes", "touring-plan", "michinoeki"]) {
     const html = fs.readFileSync(path.join(__dirname, "..", "..", "public", page + ".html"), "utf8");
-    assert.match(html, /src="\/subscription\.js\?v=([2-9]|\d{2,})"/, page + ".html が古い subscription.js を読む（1年キャッシュ）");
+    assert.match(html, /src="\/subscription\.js\?v=([3-9]|\d{2,})"/, page + ".html が古い subscription.js を読む（1年キャッシュ）");
   }
   // プラン画面はサブスクの上限（スポット10・プラン無制限）を使う
   const plan = fs.readFileSync(path.join(__dirname, "..", "..", "public", "touring-plan.html"), "utf8");
   assert.match(plan, /spotLimit\.value = sub\.isSubscribed \? SPOT_LIMIT_SUBSCRIBED : SPOT_LIMIT_FREE;/, "プラン画面がサブスクを見ていない");
   assert.match(plan, /const SPOT_LIMIT_SUBSCRIBED = 10;/);
   assert.match(plan, /planLimit\.value = sub\.isSubscribed \? Infinity : PLAN_LIMIT_FREE;/);
+});
+
+// ---- お試しの指定（testTier。利用者の要望 2026-12-26: 強制で上位にしている人にも、無料の使い心地を試してもらう） ----
+const TIER_CASES = JSON.parse(fs.readFileSync(path.join(__dirname, "testTierCases.json"), "utf8"));
+const caseNow = new Date(TIER_CASES.now);
+const caseData = (d) => (d && d.expiration ? { ...d, expiration: ts(d.expiration) } : d);
+
+/** 画面の subscription.js を、偽の Firebase で動かす */
+async function clientState(uid, data, { fail = false } = {}) {
+  const code = fs.readFileSync(path.join(__dirname, "..", "..", "public", "subscription.js"), "utf8");
+  const auth = { currentUser: uid ? { uid } : null };
+  const firestore = { collection: (c) => { assert.strictEqual(c, "subscriptions"); return { doc: (id) => { assert.strictEqual(id, uid); return { get: async () => {
+    if (fail) throw new Error("読めない");
+    return { exists: !!data, data: () => data };
+  } }; } }; } };
+  class FixedDate extends Date { constructor(...a) { super(...(a.length ? a : [caseNow.getTime()])); } }
+  const box = { window: {}, firebase: { auth: () => auth, firestore: () => firestore }, console: { error() {} }, Date: FixedDate };
+  require("vm").runInNewContext(code, box);
+  return box.window.TSSSubscription.forCurrentUser(true);
+}
+
+test("お試しの指定: 経路サーバと画面が同じ表のとおりに決める", async () => {
+  const [internal] = [...W.INTERNAL_USER_IDS];
+  assert.ok(TIER_CASES.cases.length >= 14);
+  for (const c of TIER_CASES.cases) {
+    assert.strictEqual(W.effectiveTier(caseData(c.data), { internal: c.internal, now: caseNow }), c.tier, "経路サーバ: " + c.name);
+    const s = await clientState(c.internal ? internal : "someone-else", caseData(c.data));
+    assert.deepStrictEqual({ tier: s.isSubscribed ? s.tier : "free", isSubscribed: s.isSubscribed, loggedIn: s.loggedIn },
+      { tier: c.tier, isSubscribed: c.tier !== "free", loggedIn: true }, "画面: " + c.name);
+  }
+});
+
+test("お試しの指定: 経路サーバは、無料にした名簿の人を通さず、Plus にした人を通す", async () => {
+  const [internal] = [...W.INTERNAL_USER_IDS];
+  const run = async (uid, data, fail = false) => {
+    const db = { collection: () => ({ doc: () => ({ get: async () => { if (fail) throw new Error("読めない"); return { exists: !!data, data: () => data }; } }) }) };
+    let status = 200, nexted = false;
+    const res = { status(s) { status = s; return this; }, json() { return this; } };
+    await W.makeRequireSubscription(db, { now: () => caseNow })({ user: { uid } }, res, () => { nexted = true; });
+    return { status, nexted };
+  };
+  const forced = { isSubscribed: true, tier: "pro", productID: W.FORCED_PRODUCT_ID };
+  assert.deepStrictEqual(await run(internal, { ...forced, testTier: "free" }), { status: 403, nexted: false }, "無料にしたのに Web でルートを作れる");
+  assert.deepStrictEqual(await run("someone-else", { testTier: "plus" }), { status: 200, nexted: true });
+  // 記録が読めないとき: 名簿の人は今までどおり通し、ほかの人は通さない
+  assert.deepStrictEqual(await run(internal, null, true), { status: 200, nexted: true });
+  assert.deepStrictEqual(await run("someone-else", null, true), { status: 500, nexted: false });
+});
+
+test("お試しの指定: 画面でも、記録が読めないときは名簿の人だけ今までどおり", async () => {
+  const [internal] = [...W.INTERNAL_USER_IDS];
+  const a = await clientState(internal, null, { fail: true });
+  assert.deepStrictEqual([a.isSubscribed, a.tier, a.internal], [true, "pro", true]);
+  const b = await clientState("someone-else", null, { fail: true });
+  assert.strictEqual(b.isSubscribed, false);
+  assert.strictEqual((await clientState(null, null)).loggedIn, false);
 });

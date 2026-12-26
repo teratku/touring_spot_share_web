@@ -26,6 +26,12 @@ service cloud.firestore {
                "little_busters_rin_takuya@yahoo.co.jp"
              ];
     }
+    // 開発者のうち、メールアドレスの確認が済んでいる人（ほかの人の加入の扱いを変える所に使う）
+    function isVerifiedDev() { return isDev() && request.auth.token.email_verified == true; }
+    // お試しの指定。消す（指定なしに戻す）のも通す
+    function isValidTestTier(data) {
+      return !('testTier' in data) || data.testTier in ['free', 'plus', 'pro'];
+    }
     // subscriptions/{uid} の StoreKit解決フィールドの妥当性検証（tier/isSubscribed整合・型・期限上限）。
     function isValidSubscriptionWrite(data) {
       return data.tier in ['free', 'plus', 'pro']
@@ -55,6 +61,17 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys()
              .hasOnly(['tier', 'isSubscribed', 'productID', 'expiration', 'updatedAt', 'platform'])
         && isValidSubscriptionWrite(request.resource.data);
+      // お試しの指定（2026-12-26。testTier: ある人を free / plus / pro として使わせる。アプリの SubscriptionTestTier.swift）。
+      // ⚠️ 書けるのは開発者のアカウントだけ（手元の管理ツールは admin SDK なので規則の外）。
+      //    本人の許可リスト（上の2つ）に testTier は入れない＝自分で Pro にできない。
+      // ⚠️ 開発者も、ほかの人の加入そのもの（tier・期限）や紹介の特典には触れない
+      allow read: if isVerifiedDev();
+      allow create: if isVerifiedDev()
+        && request.resource.data.keys().hasOnly(['testTier', 'testTierUpdatedAt'])
+        && isValidTestTier(request.resource.data);
+      allow update: if isVerifiedDev()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['testTier', 'testTierUpdatedAt'])
+        && isValidTestTier(request.resource.data);
     }
     // 紹介報酬：月次カウンタ台帳。本人は自分の達成状況を読めるが書けない（Cloud Functions専用）。
     match /referralRewards/{uid} { allow read: if isOwner(uid); allow write: if false; }
