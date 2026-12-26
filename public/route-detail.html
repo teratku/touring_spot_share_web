@@ -25,7 +25,7 @@
     <script defer src="/__/firebase/12.4.0/firebase-storage-compat.js"></script>
     <script defer src="/__/firebase/12.4.0/firebase-analytics-compat.js"></script>
     <script defer src="/__/firebase/init.js"></script>
-    <script defer src="/analytics.js?v=2"></script>
+    <script defer src="/analytics.js?v=3"></script>
     <script defer src="/app-link.js?v=2"></script>
 
     <!-- Google Maps API -->
@@ -816,7 +816,7 @@
             <span>👤</span>
             <span>投稿者情報</span>
           </h3>
-          <div class="user-info" @click="goToUserProfile">
+          <div class="user-info" data-track="author" @click="goToUserProfile">
             <img
               v-if="userInfo.userIcon"
               :src="userInfo.userIcon"
@@ -1079,11 +1079,13 @@
                     }
                   } catch (mapError) {
                     console.error('マップ初期化エラー:', mapError);
+                    window.TSSAnalytics?.problem('map_init', TSSAnalytics.errorName(mapError));
                     // マップエラーは表示を続行（ルート情報は表示できる）
                   }
 
                 } catch (error) {
                   console.error('データ読み込みエラー:', error);
+                  window.TSSAnalytics?.problem('page_load', TSSAnalytics.errorName(error));
                   this.error = error.message;
                   this.isLoading = false;
                 }

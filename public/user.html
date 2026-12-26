@@ -42,7 +42,7 @@
     <script defer src="/__/firebase/12.4.0/firebase-storage-compat.js"></script>
     <script defer src="/__/firebase/12.4.0/firebase-analytics-compat.js"></script>
     <script defer src="/__/firebase/init.js"></script>
-    <script defer src="/analytics.js?v=2"></script>
+    <script defer src="/analytics.js?v=3"></script>
     <script defer src="/app-link.js?v=2"></script>
     <!-- サブスクの状態（プランの上限を決める。2026-10-08） -->
     <script defer src="/subscription.js?v=3"></script>
@@ -2745,7 +2745,7 @@
                   }
 
                   this.userInfo = doc.data();
-                  if (window.TSSAnalytics) window.TSSAnalytics.logEvent('view_profile', { item_id: this.userId });
+                  if (window.TSSAnalytics) window.TSSAnalytics.logEvent('view_profile', {});
                 } catch (error) {
                   console.error('ユーザー情報読み込みエラー:', error);
                   this.error = error.message;
@@ -3499,6 +3499,7 @@
                 ].join(', ');
               },
               openTouringModal(spot) {
+                window.TSSAnalytics?.action('plan_ask', { result: this.currentUser ? 'ok' : 'login' });
                 if (!this.currentUser) {
                   alert('ログインが必要です');
                   return;
@@ -3558,8 +3559,10 @@
                   this.showTouringModal = false;
                   this.pendingSpotForTouring = null;
                   this.showSuccessToast(`「${plan.name}」に追加しました`);
+                  window.TSSAnalytics?.action('plan_add', { choice: 'spot', result: 'ok' });
                 } catch (e) {
                   console.error('スポット追加エラー:', e);
+                  window.TSSAnalytics?.action('plan_add', { choice: 'spot', result: 'failed' });
                   alert('追加に失敗しました');
                 }
               },
@@ -3588,6 +3591,7 @@
                   this.showTouringModal = false;
                   this.pendingSpotForTouring = null;
                   this.showSuccessToast(`「${planName}」を作成してスポットを追加しました`);
+                  window.TSSAnalytics?.action('plan_add', { choice: 'new', result: 'ok' });
                 } catch (e) {
                   console.error('プラン作成エラー:', e);
                   alert('作成に失敗しました');

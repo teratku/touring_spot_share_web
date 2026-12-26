@@ -182,6 +182,9 @@ const ROWS = [
   { id: "inquiry", area: "account", name: "お問い合わせ", what: "件名・本文・やりとり・添えた画像", when: "お問い合わせを送ったとき", places: [fs_("inquiry", "inquiry/{件}"), fs_("inquiryDetail", "inquiryDetail/{文}"), st("inquiryDetailImage", "inquiryDetailImage/…")], ends: "退会後も残すことがある", policy: "1（2）・7", code: ["app:touringSpotShare/biketeilen_firebase/inquiryListFormViewController.swift"] },
   { id: "feedback", area: "account", name: "アプリへの意見", what: "意見の文章、短い質問への答え", when: "意見を送ったとき", places: [fs_("user_feedback", "user_feedback/{意見}"), fs_("micro_feedback", "micro_feedback/{答え}")], ends: "対応の記録として残す", policy: "1（2）", code: ["app:touringSpotShare/biketeilen_firebase/MicroFeedbackView.swift", "web:public/dev/feedback.html"] },
   { id: "deleting", area: "account", name: "以前の退会の予約", what: "退会を予約した人のID", when: "いまの版は書かない", places: [fs_("user_deleting_scheduled", "user_deleting_scheduled/{予約}")], ends: "残っている分は手で消す", policy: "—", code: ["app:touringSpotShare/accountDeactivationView.swift"] },
+  { id: "web-usage", area: "account", name: "Web の使われ方の計測", what: "開いたページ、人が触ったか、押したボタン・選んだ条件・開いたスポットやおすすめ道路・結果（できた／できなかった）、エラーの起きたページと行、おおまかな地域", when: "公開サイトを使っている間", places: [{ kind: "ga4", path: "page_view・web_first_action・web_action・web_error・view_spot・app_store_click ほか" }],
+    ends: "Google アナリティクスの決めた期間", policy: "1（5）・5", use: "打った文字・場所・名前・メールは送らない。利用者の ID は住所からも外す。手元のサーバと開発者のブラウザ（?noanalytics=1）は除く。まとめは毎週の報告（/stats）",
+    code: ["web:public/analytics.js", "web:admin/lib/webActions.json", "app:tools/stats/webuse.py"] },
 
   // ---- 配信しているデータ ----
   { id: "road-data", area: "master", name: "おすすめ道路のデータ", what: "道の形・札・車線・曲がり具合・有料かどうか", when: "調整ツールから県ごとに配信", places: [fs_("road_recommend", "road_recommend/_index"), st("Json", "Json/road_recommend/*.json"), device("Documents/road_recommend_<県>.json（取り寄せた写し）")],

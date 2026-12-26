@@ -29,7 +29,7 @@
 <script src="/route-maker-fun.js?v=4"></script>
 <!-- 県の外接矩形（おすすめ道路を取りに行く県を決める。アプリの PrefectureData と同じ値） -->
 <script src="/conquest/prefecture-data.js"></script>
-<script defer src="/analytics.js?v=2"></script>
+<script defer src="/analytics.js?v=3"></script>
 <script defer src="/app-link.js?v=2"></script>
 <script defer src="/menu.js?v=9"></script>
 <script defer src="https://maps.googleapis.com/maps/api/js?key=AIzaSyCBayWrK7IGm5Ceow4uQ_kt02Y2YJaKdG4&callback=onMapsReady"></script>
@@ -262,10 +262,12 @@
   async function boot(user) {
     fb.user = user;
     if (!user) {
+      opened("login");
       return renderState('<p>ルートを作るにはログインしてください。</p><p><a class="ts-btn" href="/login.html?redirect=/route-maker.html">ログイン</a></p>');
     }
     var sub = window.TSSSubscription ? await window.TSSSubscription.forCurrentUser(true) : { isSubscribed: false };
     if (!sub.isSubscribed) {
+      opened("plus");
       return renderState("<p><b>Web でのルート作成は、サブスク（Plus・Pro）の方だけ使えます。</b></p>" +
         '<p class="ts-muted">アプリの購入画面から加入できます。加入済みなら、アプリを一度開いてから読み込み直してください。</p>' +
         '<p><a class="ts-btn ts-btn--ghost" href="/about.html">プランを見る</a></p>');
@@ -275,13 +277,19 @@
       plans = snap.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); })
         .filter(function (p) { return (p.spots || []).length > 0; });
     } catch (e) {
+      opened("failed");
       return renderState('<p class="rm-msg err">プランを読み込めませんでした: ' + esc(e.message) + "</p>");
     }
     if (!plans.length) {
+      opened("empty");
       return renderState('<p>スポットや道の入ったツーリングプランがありません。</p><p><a class="ts-btn" href="/touring-plan.html">プランを作る</a></p>');
     }
+    opened("ready");
     renderForm();
   }
+
+  /** 開いた人がどこで止まったか（login・plus・empty・failed・ready） */
+  function opened(result) { window.TSSAnalytics?.action("maker_open", { result: result }); }
 
   function renderForm() {
     var s = loadSettings();
@@ -821,6 +829,7 @@
   function applyStart(place) {
     startPlace = { lat: place.lat, lng: place.lng, name: String(place.name || "選んだ場所") };
     saveStartPlace();
+    window.TSSAnalytics?.action("maker_place", { choice: "start" });
     writePlaceHistory(PS.recordedHistory(readPlaceHistory(), place));
     syncStartPicked();
     el("startPicked").checked = true;
@@ -850,6 +859,7 @@
       placeCtx.busy = ""; placeCtx.error = "プランを保存できませんでした: " + (e.message || e);
       return renderPlaceBody();
     }
+    window.TSSAnalytics?.action("maker_place", { choice: mode === "replace" ? "replace" : "add" });
     writePlaceHistory(PS.recordedHistory(readPlaceHistory(), place));
     showStops();
     setMsg(mode === "replace" ? "「" + place.name + "」に変えて、プランに保存しました。"
@@ -905,10 +915,12 @@
       updateDirectionHints();
       renderCandidates(); drawRoutes();
       loadRecommendedRoads();
+      window.TSSAnalytics?.action("maker_make", { result: candidates.length ? "ok" : "none" });
       setMsg(candidates.length ? "候補を選んで、アプリに送ってください" : "経路が見つかりませんでした", candidates.length ? "" : "err");
       // ⚠️ 楽しい道はふつうのルートを基準にする（遠回りの基準・進み具合の形）。ふつうのルートが出てから探す
       if (candidates.length && FUN && RM.funLegs(fit, RM.legDefaults(cond)).length) await searchFun();
     } catch (e) {
+      window.TSSAnalytics?.action("maker_make", { result: "failed" });
       setMsg(e.message, "err");
     } finally {
       el("make").disabled = false;
@@ -1293,15 +1305,17 @@
         corridorScale: step.corridorScale, budgetRatio: step.budgetRatio }));
       // ⚠️ すでに出ている顔ぶれは足さない（広げても同じ道になることがある）
       var fresh = picked.filter(function (v) { return !ctx.lineups[v.segments.map(function (sgm) { return sgm.id; }).sort().join("|")]; });
-      if (!fresh.length) { setMsg("これ以上ひろげても、同じ道にしかなりませんでした"); return; }
+      if (!fresh.length) { window.TSSAnalytics?.action("maker_boost", { result: "same" }); setMsg("これ以上ひろげても、同じ道にしかなりませんでした"); return; }
       var results = await refineAll(ctx, fresh, FUN_BOOST_RETRIES);
       if (ctx.generation !== funGeneration) return;
       var add = addFunCandidates(ctx, results);
       if (add.firstNew >= 0) chosen = add.firstNew; else if (add.keep >= 0) chosen = add.keep;
       rr.spans = {};
       renderCandidates(); drawRoutes(); loadRecommendedRoads();
+      window.TSSAnalytics?.action("maker_boost", { result: add.added ? "ok" : "same" });
       setMsg(add.added ? "ひろげた案を " + add.added + " 本足しました" : "ひろげてみましたが、いまと同じ道にしかなりませんでした");
     } catch (e) {
+      window.TSSAnalytics?.action("maker_boost", { result: "failed" });
       setMsg("ひろげて探せませんでした（" + e.message + "）", "err");
     } finally {
       renderBoost();
@@ -1442,12 +1456,14 @@
     el("send").disabled = true;
     try {
       await fb.db.collection("web_routes").doc(fb.user.uid).collection("routes").add(doc);
+      window.TSSAnalytics?.action("maker_send", { result: "ok" });
       setMsg(routeText
         ? "アプリに送りました。アプリの目的地検索の「Webで作ったルート」から、この道のまま開けます。" +
           (r.fromCurrent ? "現在地のまわり約" + RM.CURRENT_LOCATION_CUT_METERS + "mの線は保存していません（アプリが、開いた場所からつなぎます）。" : "")
         : sent ? "アプリに送りました（道が長すぎて線は送れなかったため、アプリが同じ条件で作り直します）。"
         : "アプリに送りました（最初の行き先が現在地のすぐ近くなので、線は送っていません。アプリが同じ条件で作り直します）。", "ok");
     } catch (e) {
+      window.TSSAnalytics?.action("maker_send", { result: "failed" });
       setMsg("送れませんでした: " + e.message, "err");
     } finally {
       el("send").disabled = false;

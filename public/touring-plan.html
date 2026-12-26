@@ -32,7 +32,7 @@
   <script defer src="/__/firebase/12.4.0/firebase-auth-compat.js"></script>
   <script defer src="/__/firebase/12.4.0/firebase-analytics-compat.js"></script>
   <script defer src="/__/firebase/init.js"></script>
-  <script defer src="/analytics.js?v=2"></script>
+  <script defer src="/analytics.js?v=3"></script>
   <script defer src="/app-link.js?v=2"></script>
   <script defer src="/subscription.js?v=3"></script>
 
@@ -592,7 +592,7 @@
   <div class="login-required" v-else-if="!currentUser">
     <span style="font-size:48px">🔒</span>
     <p style="font-size:15px;color:#555">ログインが必要です</p>
-    <button class="login-btn" @click="goToLogin">ログインする</button>
+    <button class="login-btn" data-track="plan_login" @click="goToLogin">ログインする</button>
   </div>
 
   <!-- ========== メインコンテンツ ========== -->
@@ -697,7 +697,7 @@
                   <span class="route-approx" v-if="plan.routeInfo.approx" title="直線距離からの概算です">概算</span>
                 </template>
               </template>
-              <button class="nav-btn" @click="openInGoogleMaps(plan)">🧭 Googleマップで経路</button>
+              <button class="nav-btn" data-track="plan_gmaps" @click="openInGoogleMaps(plan)">🧭 Googleマップで経路</button>
             </div>
 
             <!-- スポットリスト -->
@@ -705,7 +705,7 @@
               <div class="spot-list-header">
                 <span class="spot-list-title">登録スポット ({{ plan.spots.length }}/{{ spotLimit }})</span>
                 <!-- ⚠️ アプリのプランの「スポットを追加」と同じ（スポット一覧・地図・おすすめ道路。利用者の要望 2026-10-16） -->
-                <button v-if="plan.spots.length < spotLimit" type="button" class="add-open-btn" @click.stop="openAdd(plan)">＋ 追加</button>
+                <button v-if="plan.spots.length < spotLimit" type="button" class="add-open-btn" data-track="plan_add_open" @click.stop="openAdd(plan)">＋ 追加</button>
                 <a
                   v-if="plan.spots.length < spotLimit"
                   :href="'/plan-suggest.html?planId=' + plan.id"
@@ -795,7 +795,7 @@
       </div>
       <div class="add-tabs" role="tablist">
         <button v-for="t in addTabs" :key="t.key" type="button" class="add-tab" role="tab"
-                :aria-selected="addTab === t.key" @click="switchAddTab(t.key)">{{ t.label }}</button>
+                :aria-selected="addTab === t.key" data-track="plan_tab" :data-track-choice="t.key" @click="switchAddTab(t.key)">{{ t.label }}</button>
       </div>
 
       <!-- スポット一覧（検索・おすすめポイントで絞る。基準の場所から近い順） -->
@@ -1050,6 +1050,7 @@ createApp({
         }));
       } catch (e) {
         console.error('プラン読み込みエラー:', e);
+        window.TSSAnalytics?.problem('page_load', TSSAnalytics.errorName(e));
       }
     }
 
@@ -1535,9 +1536,11 @@ createApp({
       try {
         await saveSpots(plan, PA.appended(plan.spots, item));
         setAddMsg('「' + label + '」を追加しました', true);
+        window.TSSAnalytics?.action('plan_add', { choice: addTab.value, result: 'ok' });
         if (mapPicked.value && !mapPicked.value.spotId) { mapPicked.value = null; if (pickedMarker) { pickedMarker.setMap(null); pickedMarker = null; } }
       } catch (e) {
         console.error('追加エラー:', e);
+        window.TSSAnalytics?.action('plan_add', { choice: addTab.value, result: 'failed' });
         setAddMsg('追加できませんでした: ' + (e.message || e), false);
       } finally {
         addBusy.value = false;

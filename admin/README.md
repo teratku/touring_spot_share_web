@@ -46,6 +46,19 @@ node server.js          # → http://127.0.0.1:4317（ローカル専用）／np
   データの扱いを変えたら、プライバシーポリシーも確かめる
 - テスト: `node --test test/localPortal.test.js test/localStats.test.js test/dataHandling.test.js test/markdown.test.js`
 
+### 公開サイトの使われ方の記録（2026-12-27）
+
+公開サイトで「どこを押したか・できたか・どこでつまずいたか」を Google アナリティクスに送る。まとめは毎週の報告の「## Web」と `/stats`。
+
+- 送る所は `public/analytics.js` だけ。ページには `data-track="名前"`（押した・選んだ）か `TSSAnalytics?.action('名前', { choice, result })` を書く
+- **名前を足したら `lib/webActions.json` に日本語と段階（find 探した・open 中身を見た・next 次に進んだ・other）を書く。** 書き忘れるとテストが落ちる
+- ⚠️ **打った文字・場所・名前・メール・エラーの文を渡さないこと**（プライバシーポリシー 1（5）に「含めない」と書いてある）
+- ⚠️ 送る項目は `placement`・`choice`・`result`・`source` だけ（GA4 に登録済みの名前。ほかの名前は登録するまで読めない）
+- ⚠️ `analytics.js` を変えたら、全ページと `functions/blog-detail-template.html`・`assets-src/guide/build.py` の `?v=` を上げる（1年キャッシュ）
+- ログイン画面は安全のための設定で計測のプログラムを読めないので、控えて次のページで送る（`<html data-analytics="carry">`）
+- 人と自動の巡回は `web_first_action`（人が触った印）で分ける。海外の巡回が多いので、報告は日本だけを数える
+- テスト: `node --test test/webAnalytics.test.js`
+
 ### ある人を「無料」「Plus」「Pro」として使わせる（お試しの指定・2026-12-26）
 
 `http://127.0.0.1:4317/user-lookup.html` で切り替える。強制で上位にしている人に、加入していない人の使い心地を試してもらうため。

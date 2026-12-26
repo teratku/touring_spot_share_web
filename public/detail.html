@@ -39,7 +39,7 @@
     <script defer src="/__/firebase/12.4.0/firebase-auth-compat.js"></script>
     <script defer src="/__/firebase/12.4.0/firebase-analytics-compat.js"></script>
     <script defer src="/__/firebase/init.js"></script>
-    <script defer src="/analytics.js?v=2"></script>
+    <script defer src="/analytics.js?v=3"></script>
     <script defer src="/app-link.js?v=2"></script>
     <!-- サブスクの状態（プランの上限を決める。2026-10-08） -->
     <script defer src="/subscription.js?v=3"></script>
@@ -973,7 +973,7 @@
             </div>
 
             <!-- ユーザー情報 -->
-            <div v-if="userInfo" class="user-info" @click="goToUserProfile">
+            <div v-if="userInfo" class="user-info" data-track="author" @click="goToUserProfile">
               <img 
                 v-if="userInfo.userIcon" 
                 :src="userInfo.userIcon" 
@@ -1024,7 +1024,7 @@
             <div v-if="spotPoints.length">
               <div class="spot-extras-title">⭐ おすすめポイント</div>
               <div class="spot-chips">
-                <a v-for="p in spotPoints" :key="p.key" class="spot-chip"
+                <a v-for="p in spotPoints" :key="p.key" class="spot-chip" data-track="spot_chip" :data-track-choice="p.key"
                    :href="'/?point=' + encodeURIComponent(p.key)"
                    :title="'「' + p.label + '」のスポットを探す'"><span aria-hidden="true">{{ p.icon }}</span>{{ p.label }}</a>
               </div>
@@ -1033,7 +1033,7 @@
             <div v-if="spotTags.length">
               <div class="spot-extras-title">🏷️ タグ</div>
               <div class="spot-chips">
-                <a v-for="t in spotTags" :key="t" class="spot-chip spot-chip--tag"
+                <a v-for="t in spotTags" :key="t" class="spot-chip spot-chip--tag" data-track="spot_chip" data-track-choice="tag"
                    :href="'/?q=' + encodeURIComponent(t)">#{{ t }}</a>
               </div>
             </div>
@@ -1064,7 +1064,7 @@
                 v-for="(url, index) in displayImageURLs"
                 :key="index"
                 class="gallery-image-item"
-                @click="openImageModal(url)"
+                data-track="spot_photo" @click="openImageModal(url)"
               >
                 <img 
                   :src="url" 
@@ -1133,7 +1133,7 @@
                     :src="url"
                     class="review-image"
                     crossorigin="anonymous"
-                    @click="openImageModal(url)"
+                    data-track="spot_photo" @click="openImageModal(url)"
                   >
                 </div>
               </div>
@@ -1463,6 +1463,7 @@
                   this.isLoading = false;
                 } catch (error) {
                   console.error('データ読み込みエラー:', error);
+                  window.TSSAnalytics?.problem('page_load', TSSAnalytics.errorName(error));
                   this.error = error.message;
                   this.isLoading = false;
                 }
@@ -1752,6 +1753,7 @@
                * spot: { spotId, name, lat, lng, address, imageUrl, isCustomPin }
                */
               openTouringModal(spot) {
+                window.TSSAnalytics?.action('plan_ask', { result: firebase.auth().currentUser ? 'ok' : 'login' });
                 if (!this.currentUser) {
                   alert('ログインが必要です');
                   return;
@@ -1823,8 +1825,10 @@
                   this.showTouringModal = false;
                   this.pendingSpotForTouring = null;
                   this.showSuccessToast(`「${plan.name}」に追加しました`);
+                  window.TSSAnalytics?.action('plan_add', { choice: 'spot', result: 'ok' });
                 } catch (e) {
                   console.error('スポット追加エラー:', e);
+                  window.TSSAnalytics?.action('plan_add', { choice: 'spot', result: 'failed' });
                   alert('追加に失敗しました');
                 }
               },
@@ -1859,6 +1863,7 @@
                   this.showTouringModal = false;
                   this.pendingSpotForTouring = null;
                   this.showSuccessToast(`「${planName}」を作成してスポットを追加しました`);
+                  window.TSSAnalytics?.action('plan_add', { choice: 'new', result: 'ok' });
                 } catch (e) {
                   console.error('プラン作成エラー:', e);
                   alert('作成に失敗しました');

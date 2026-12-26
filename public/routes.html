@@ -51,7 +51,7 @@
   <script defer src="/__/firebase/12.4.0/firebase-firestore-compat.js"></script>
   <script defer src="/__/firebase/12.4.0/firebase-analytics-compat.js"></script>
   <script defer src="/__/firebase/init.js"></script>
-  <script defer src="/analytics.js?v=2"></script>
+  <script defer src="/analytics.js?v=3"></script>
   <script defer src="/app-link.js?v=2"></script>
 
   <style>
@@ -337,7 +337,7 @@
 
     <!-- もっと見る -->
     <div class="load-more-wrap" v-if="hasMore">
-      <button class="load-more-btn" :disabled="loadingMore" @click="loadMore">
+      <button class="load-more-btn" :disabled="loadingMore" data-track="routes_more" @click="loadMore">
         {{ loadingMore ? '読み込み中...' : 'もっと見る' }}
       </button>
     </div>
@@ -436,6 +436,7 @@ createApp({
         routes.value = await fetchPage(null);
       } catch (e) {
         console.error('ルート読み込みエラー:', e);
+        window.TSSAnalytics?.problem('page_load', TSSAnalytics.errorName(e));
         routes.value = [];
       } finally {
         loading.value = false;

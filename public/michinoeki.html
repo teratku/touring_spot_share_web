@@ -23,7 +23,7 @@
 <script src="/michinoeki-map.js?v=2"></script>
 <script defer src="/subscription.js?v=3"></script>
 <script defer src="https://unpkg.com/@googlemaps/markerclusterer@2.5.3/dist/index.min.js"></script>
-<script defer src="/analytics.js?v=2"></script>
+<script defer src="/analytics.js?v=3"></script>
 <script defer src="/app-link.js?v=2"></script>
 <script defer src="/menu.js?v=9"></script>
 <style>
@@ -480,6 +480,7 @@
     var done = function (msg, ok) { state.addMsg = msg; state.addOk = ok; state.busy = false; renderCard(); };
     var limit = spotsPerPlan();
     if (plan.spots.length >= limit) {
+      window.TSSAnalytics?.action("plan_add", { choice: "station", result: "full" });
       return done("「" + esc(plan.name || "") + "」はもう" + limit + "件入っています" + (state.unlimited ? "" : "（Plus は10件まで）"), false);
     }
     if (M.isInPlan(item, plan.spots)) return done("この道の駅はもう「" + esc(plan.name || "") + "」に入っています", false);
@@ -490,9 +491,11 @@
         .update({ spots: spots, updatedAt: firebase.firestore.FieldValue.serverTimestamp() });
       plan.spots = spots;
       state.added[item.id] = true;
+      window.TSSAnalytics?.action("plan_add", { choice: "station", result: "ok" });
       done("", true);
     } catch (e) {
       console.error(e);
+      window.TSSAnalytics?.action("plan_add", { choice: "station", result: "failed" });
       done("追加できませんでした: " + esc(e.message), false);
     }
   }
@@ -539,6 +542,7 @@
 
   function select(id, pan) {
     if (id !== state.selected) state.addMsg = "";
+    if (id && id !== state.selected) window.TSSAnalytics?.action("station_open");
     state.selected = id;
     renderMarkers();
     renderCard();
@@ -569,6 +573,7 @@
   document.querySelectorAll(".me-seg button").forEach(function (b) {
     b.addEventListener("click", function () {
       state.filter = b.getAttribute("data-filter");
+      window.TSSAnalytics?.action("station_filter", { choice: state.filter });
       document.querySelectorAll(".me-seg button").forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); });
       renderMarkers();
     });
@@ -576,6 +581,7 @@
   el("prefs").addEventListener("click", function (e) {
     var b = e.target.closest(".me-pref"); if (!b) return;
     state.prefecture = b.getAttribute("data-pref") || "";
+    window.TSSAnalytics?.action("station_prefecture", { choice: state.prefecture || "all" });
     state.selected = null;
     renderPrefs(); renderMarkers(); renderCard();
     fit(state.prefecture);

@@ -23,7 +23,7 @@
 <script src="/roads-lib.js?v=4"></script>
 <!-- 都道府県の範囲（どの県の配信を読むかを決める） -->
 <script src="/conquest/prefecture-data.js"></script>
-<script defer src="/analytics.js?v=2"></script>
+<script defer src="/analytics.js?v=3"></script>
 <script defer src="/app-link.js?v=2"></script>
 <script defer src="/menu.js?v=9"></script>
 <style>
@@ -104,15 +104,15 @@
     <section class="ts-card rd-controls" aria-label="探し方">
       <div class="rd-row">
         <span class="rd-row__label">場所</span>
-        <button class="rd-chip" type="button" id="here">📍 現在地</button>
-        <select class="rd-select" id="pref" aria-label="都道府県から探す"><option value="">都道府県から…</option></select>
+        <button class="rd-chip" type="button" id="here" data-track="roads_here">📍 現在地</button>
+        <select class="rd-select" id="pref" data-track="roads_prefecture" aria-label="都道府県から探す"><option value="">都道府県から…</option></select>
         <span class="rd-where" id="where"></span>
       </div>
       <div class="rd-row" id="radius" role="group" aria-label="範囲"><span class="rd-row__label">範囲</span></div>
       <div class="rd-row" id="filters" role="group" aria-label="絞り込み"><span class="rd-row__label">絞り込み</span></div>
       <div class="rd-row">
         <span class="rd-row__label">並べ替え</span>
-        <select class="rd-select" id="sort" aria-label="並べ替え"></select>
+        <select class="rd-select" id="sort" data-track="roads_sort" aria-label="並べ替え"></select>
       </div>
     </section>
 
@@ -201,8 +201,10 @@
       if (gen !== state.generation) return;
       state.all = R.grouped(R.withinRadius(segments, state.center, state.radiusKm));
       state.roads = R.limited(state.all, R.fetchLimit(state.radiusKm, 30));
+      if (!state.roads.length) window.TSSAnalytics?.action("roads_empty", { choice: state.radiusKm });
     } catch (e) {
       console.error(e);
+      window.TSSAnalytics?.problem("page_load", TSSAnalytics.errorName(e));
       state.all = []; state.roads = [];
     }
     state.loading = false;
@@ -317,7 +319,7 @@
     var p = r.representative;
     var parts = r.parts.length > 1
       ? "<div>この道の区間: " + r.parts.map(function (x) { return esc(x.name) + "（" + Number(x.lengthKm).toFixed(1) + "km）"; }).join("・") + "</div>" : "";
-    return '<div class="rd-detail">' + parts +
+    return '<div class="rd-detail" data-placement="road-detail">' + parts +
       "<div>曲がり " + Math.round(r.curvinessDegPerKm) + "°/km・点数 " + r.score.toFixed(1) + "</div>" +
       paceDetail(r) +
       '<div style="margin-top:6px"><a href="https://www.google.com/maps/search/?api=1&query=' + p.lat + "," + p.lng +
@@ -376,6 +378,7 @@
     var done = function (msg, ok) { state.add.msg = msg; state.add.ok = ok; state.add.busy = false; renderList(); };
     // ⚠️ 上限はアプリと同じ（無料3・サブスク10）。同じ道は二重に入れない（アプリの isSameRoad）
     if (plan.spots.length >= limit) {
+      window.TSSAnalytics?.action("plan_add", { choice: "road", result: "full" });
       return done("「" + esc(plan.name || "") + "」はもう" + limit + "件入っています" + (state.unlimited ? "" : "（Plus は10件まで）"), false);
     }
     if (plan.spots.some(function (sp) { return R.isSameRoadInPlan(sp, road, [t.path[0], t.path[t.path.length - 1]]); })) {
@@ -389,9 +392,11 @@
       await firebase.firestore().collection("users").doc(user.uid).collection("touringPlans").doc(plan.id)
         .update({ spots: spots, updatedAt: firebase.firestore.FieldValue.serverTimestamp() });
       plan.spots = spots;
+      window.TSSAnalytics?.action("plan_add", { choice: "road", result: "ok" });
       done("「" + esc(plan.name || "") + "」に追加しました（<a href=\"/touring-plan.html\">プランを見る</a>・アプリでもそのまま開けます）", true);
     } catch (e) {
       console.error(e);
+      window.TSSAnalytics?.action("plan_add", { choice: "road", result: "failed" });
       done("追加できませんでした: " + esc(e.message), false);
     }
   }
@@ -404,7 +409,7 @@
     var box = el("plus");
     if (state.unlimited) { box.innerHTML = ""; return; }
     // ⚠️ Plus の登録はアプリだけ（App Store の課金）。同じアカウントでログインすると Web にも反映される
-    box.innerHTML = '<div class="rd-plus' + (state.plusAsked ? " rd-plus--asked" : "") + '"><span aria-hidden="true">🔒</span><div style="flex:1">' +
+    box.innerHTML = '<div class="rd-plus' + (state.plusAsked ? " rd-plus--asked" : "") + '" data-placement="roads-plus"><span aria-hidden="true">🔒</span><div style="flex:1">' +
       '<div class="rd-plus__title">Plusなら100km・全国まで探せます</div>' +
       '<div class="rd-plus__sub">' + R.FREE_MAX_RADIUS_KM + "km までのおすすめ道路は、無料ですべて見られます。Plus はアプリから登録でき、同じアカウントでログインすると Web にも反映されます。</div></div>" +
       (state.loggedIn
@@ -440,6 +445,7 @@
 
   function select(id) {
     state.selectedId = state.selectedId === id ? null : id;
+    if (state.selectedId) window.TSSAnalytics?.action("roads_open", { choice: id });   // どの道が見られているか（道の ID。県と道の名前が入っている）
     state.add.msg = ""; state.add.goalAtEnd = true;
     renderList();
     drawMap();
@@ -498,6 +504,8 @@
       b.type = "button"; b.className = "rd-chip";
       b.textContent = (R.needsSubscription(km, state.unlimited) ? "🔒 " : "") + R.radiusLabel(km);
       b.setAttribute("aria-pressed", String(km === state.radiusKm));
+      // 錠の付いたものは範囲が変わらないので数えない（setRadius が roads_plus で送る）
+      if (!R.needsSubscription(km, state.unlimited)) { b.setAttribute("data-track", "roads_radius"); b.setAttribute("data-track-choice", km); }
       b.onclick = function () { setRadius(km); };
       box.appendChild(b);
     });
@@ -506,6 +514,7 @@
   /** 範囲を変える。⚠️ **無料の人の 100km・全国は Plus。** 範囲は変えずに Plus の札を見せる（アプリは範囲を戻して案内を出す） */
   function setRadius(km) {
     if (R.needsSubscription(km, state.unlimited)) {
+      window.TSSAnalytics?.action("roads_plus", { choice: km });
       state.plusAsked = true; renderPlus();
       var card = el("plus").firstChild;
       if (card && card.scrollIntoView) card.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -522,6 +531,7 @@
       var b = document.createElement("button");
       b.type = "button"; b.className = "rd-chip"; b.textContent = label;
       b.setAttribute("aria-pressed", String(state.filter[list].indexOf(key) >= 0));
+      b.setAttribute("data-track", "roads_filter"); b.setAttribute("data-track-choice", key);
       b.onclick = function () {
         var arr = state.filter[list], i = arr.indexOf(key);
         if (i >= 0) arr.splice(i, 1); else arr.push(key);

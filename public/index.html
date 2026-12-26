@@ -59,7 +59,7 @@
     <script defer src="/__/firebase/12.4.0/firebase-auth-compat.js"></script>
     <script defer src="/__/firebase/12.4.0/firebase-analytics-compat.js"></script>
     <script defer src="/__/firebase/init.js"></script>
-    <script defer src="/analytics.js?v=2"></script>
+    <script defer src="/analytics.js?v=3"></script>
     <script defer src="/app-link.js?v=2"></script>
     <!-- サブスクの状態（プランの上限を決める。2026-10-08） -->
     <script defer src="/subscription.js?v=3"></script>
@@ -1836,21 +1836,21 @@
               <p>峠や絶景の道を通るルートを作るバイクのナビです</p>
             </div>
             <div class="onboarding-steps">
-              <a class="ob-step ob-step-link" href="/roads.html" @click="closeOnboarding">
+              <a class="ob-step ob-step-link" href="/roads.html" data-track="top_intro" data-track-choice="roads" @click="closeOnboarding">
                 <div class="ob-step-icon">⛰️</div>
                 <div class="ob-step-text">
                   <h3>近くのおすすめ道路を見る</h3>
                   <p>峠・ワインディング・絶景の道を、曲がり具合や長さで探せます。</p>
                 </div>
               </a>
-              <a class="ob-step ob-step-link" href="/winter-closures.html" @click="closeOnboarding">
+              <a class="ob-step ob-step-link" href="/winter-closures.html" data-track="top_intro" data-track-choice="winter" @click="closeOnboarding">
                 <div class="ob-step-icon">❄️</div>
                 <div class="ob-step-text">
                   <h3>冬季閉鎖を確かめる</h3>
                   <p>スカイラインや峠が、いつまで走れるかを一覧で。</p>
                 </div>
               </a>
-              <a class="ob-step ob-step-link" href="/about.html" @click="closeOnboarding">
+              <a class="ob-step ob-step-link" href="/about.html" data-track="top_intro" data-track-choice="about" @click="closeOnboarding">
                 <div class="ob-step-icon">🧭</div>
                 <div class="ob-step-text">
                   <h3>アプリでルートを作る</h3>
@@ -1859,8 +1859,8 @@
               </a>
             </div>
             <div class="onboarding-footer">
-              <button class="ob-btn-start" @click="closeOnboarding">地図でスポットを見る</button>
-              <button class="ob-btn-skip" @click="closeOnboarding">スキップ</button>
+              <button class="ob-btn-start" data-track="top_intro" data-track-choice="map" @click="closeOnboarding">地図でスポットを見る</button>
+              <button class="ob-btn-skip" data-track="top_intro" data-track-choice="skip" @click="closeOnboarding">スキップ</button>
             </div>
           </div>
         </div>
@@ -1877,7 +1877,7 @@
           <button
             class="split-toggle-btn"
             :class="{ active: isSplitView }"
-            @click="toggleSplitView"
+            data-track="map_view" data-track-choice="split" @click="toggleSplitView"
             title="マップ＋リスト分割表示"
           >
             ⬛ 分割表示
@@ -1886,14 +1886,14 @@
             <button 
               class="tab-btn" 
               :class="{ active: currentView === 'map' }"
-              @click="switchView('map')"
+              data-track="map_view" data-track-choice="map" @click="switchView('map')"
             >
               🗺️ マップ
             </button>
             <button 
               class="tab-btn" 
               :class="{ active: currentView === 'list' }"
-              @click="switchView('list')"
+              data-track="map_view" data-track-choice="list" @click="switchView('list')"
             >
               📋 リスト
             </button>
@@ -1936,7 +1936,7 @@
               :key="region.key"
               class="region-chip"
               :class="{ active: selectedRegion === region.key }"
-              @click="selectRegion(region.key)"
+              data-track="map_region" :data-track-choice="region.key" @click="selectRegion(region.key)"
             >
               {{ region.label }}
             </button>
@@ -1952,7 +1952,7 @@
               class="region-chip point-chip"
               :class="{ active: selectedPoints.includes(p.key) }"
               :aria-pressed="selectedPoints.includes(p.key) ? 'true' : 'false'"
-              @click="togglePoint(p.key)"
+              data-track="map_point" :data-track-choice="p.key" @click="togglePoint(p.key)"
             >
               <span aria-hidden="true">{{ p.icon }}</span> {{ p.label }}
             </button>
@@ -2360,7 +2360,7 @@
           <button
             class="bottom-nav-item"
             :class="{ active: currentView === 'map' }"
-            @click="switchView('map')"
+            data-track="map_view" data-track-choice="map" @click="switchView('map')"
           >
             <span class="bottom-nav-icon">🗺️</span>
             <span class="bottom-nav-label">マップ</span>
@@ -2368,7 +2368,7 @@
           <button
             class="bottom-nav-item"
             :class="{ active: currentView === 'list' }"
-            @click="switchView('list')"
+            data-track="map_view" data-track-choice="list" @click="switchView('list')"
           >
             <span class="bottom-nav-icon">📋</span>
             <span class="bottom-nav-label">リスト</span>
@@ -2845,6 +2845,7 @@
                 };
             } catch (e) {
                 console.error('初期化エラー:', e);
+                window.TSSAnalytics?.problem('page_load', TSSAnalytics.errorName(e));
                 this.error = e.message;
                 this.isInitialLoading = false;
             }
@@ -2885,6 +2886,7 @@
                         this.mapInitialized = true;
                     } catch (error) {
                         console.error('マップ初期化エラー:', error);
+                        window.TSSAnalytics?.problem('map_init', TSSAnalytics.errorName(error));
                     }
                     });
                 }
@@ -2974,6 +2976,7 @@
                 
                 } catch (error) {
                 console.error('Firebase更新確認エラー:', error);
+                window.TSSAnalytics?.problem('page_load', TSSAnalytics.errorName(error));
                 
                 // エラー時でもキャッシュがあれば継続
                 if (!this.cacheLoaded) {
@@ -3034,11 +3037,13 @@
                         this.mapInitialized = true;
                     } catch (error) {
                         console.error('マップ初期化エラー:', error);
+                        window.TSSAnalytics?.problem('map_init', TSSAnalytics.errorName(error));
                     }
                     });
                 }
                 } catch (error) {
                 console.error('データ読み込みエラー:', error);
+                window.TSSAnalytics?.problem('page_load', TSSAnalytics.errorName(error));
                 this.error = error.message;
                 this.isInitialLoading = false;
                 this.isLoadingMore = false;
@@ -3081,6 +3086,7 @@
                         this.mapInitialized = true;
                       } catch (error) {
                         console.error('マップ初期化エラー:', error);
+                        window.TSSAnalytics?.problem('map_init', TSSAnalytics.errorName(error));
                       }
                     } else if (mapMain && this.mapInitialized) {
                       setTimeout(() => {
@@ -3159,6 +3165,7 @@
 
                 mapMain.addListener('click', async (event) => {
                   if (!event.placeId) return;
+                  window.TSSAnalytics?.action('map_poi');
                   event.stop(); // デフォルトのInfoWindowを抑制
 
                   try {
@@ -3341,6 +3348,7 @@
               },
 
               async showClusterLocations(locations) {
+                window.TSSAnalytics?.action(locations.length === 1 ? 'map_marker' : 'map_cluster');
                 this.clusterLocations = locations;
                 this.showClusterPanel = true;
 
@@ -3418,6 +3426,8 @@
                 
                 this.searchDebounceTimer = setTimeout(() => {
                   this.performSearch();
+                  // 探した結果があったかだけ送る（⚠️ 打った文字は送らない。打っている途中は数えない）
+                  if (this.searchQuery.trim()) window.TSSAnalytics?.actionLater('map_search', { result: this.filteredLocations.length ? 'hit' : 'none' });
                 }, 300); // 300ms後に検索実行
               },
 
@@ -3578,6 +3588,7 @@
                         this.mapInitialized = true;
                       } catch (e) {
                         console.error('マップ初期化エラー:', e);
+                        window.TSSAnalytics?.problem('map_init', TSSAnalytics.errorName(e));
                       }
                     } else if (mapMain) {
                       setTimeout(() => {
@@ -3708,6 +3719,7 @@
                * spot: { spotId, name, lat, lng, address, imageUrl, isCustomPin }
                */
               openTouringModal(spot) {
+                window.TSSAnalytics?.action('plan_ask', { result: firebase.auth().currentUser ? 'ok' : 'login' });
                 if (!firebase.auth().currentUser) {
                   alert('ログインが必要です');
                   return;
@@ -3779,8 +3791,10 @@
                   this.showTouringModal = false;
                   this.pendingSpotForTouring = null;
                   this.showSuccessToast(`「${plan.name}」に追加しました`);
+                  window.TSSAnalytics?.action('plan_add', { choice: 'spot', result: 'ok' });
                 } catch (e) {
                   console.error('スポット追加エラー:', e);
+                  window.TSSAnalytics?.action('plan_add', { choice: 'spot', result: 'failed' });
                   alert('追加に失敗しました');
                 }
               },
@@ -3815,6 +3829,7 @@
                   this.showTouringModal = false;
                   this.pendingSpotForTouring = null;
                   this.showSuccessToast(`「${planName}」を作成してスポットを追加しました`);
+                  window.TSSAnalytics?.action('plan_add', { choice: 'new', result: 'ok' });
                 } catch (e) {
                   console.error('プラン作成エラー:', e);
                   alert('作成に失敗しました');
@@ -3946,7 +3961,7 @@
                 alt="App Store からダウンロード"
                 class="app-store-badge">
           </a>
-          <button class="app-store-banner-close" @click="dismissAppBanner" aria-label="閉じる">✕</button>
+          <button class="app-store-banner-close" data-track="top_banner_close" @click="dismissAppBanner" aria-label="閉じる">✕</button>
         </div>
       </div>
     </div>

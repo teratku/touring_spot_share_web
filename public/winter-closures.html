@@ -22,7 +22,7 @@
 <script src="/winter-closures-lib.js?v=1"></script>
 <script src="/roads-lib.js?v=4"></script>
 <script src="/conquest/prefecture-data.js"></script>
-<script defer src="/analytics.js?v=2"></script>
+<script defer src="/analytics.js?v=3"></script>
 <script defer src="/app-link.js?v=2"></script>
 <script defer src="/menu.js?v=9"></script>
 <style>
@@ -83,8 +83,8 @@
 
   <main class="ts-main">
     <section class="ts-card wc-controls" aria-label="探し方">
-      <button class="wc-chip" type="button" id="here">📍 現在地の県</button>
-      <select class="wc-select" id="pref" aria-label="都道府県"><option value="">全国</option></select>
+      <button class="wc-chip" type="button" id="here" data-track="winter_here">📍 現在地の県</button>
+      <select class="wc-select" id="pref" data-track="winter_prefecture" aria-label="都道府県"><option value="">全国</option></select>
       <span class="wc-where" id="where"></span>
     </section>
 
@@ -140,6 +140,7 @@
     } catch (e) {
       console.error(e);
       state.failed = true;
+      window.TSSAnalytics?.problem("page_load", TSSAnalytics.errorName(e));
     }
     render();
   }
