@@ -29,19 +29,22 @@ node server.js          # → http://127.0.0.1:4317（ローカル専用）／np
 ブラウザで `http://127.0.0.1:4317` を開くと **手元のツールの入口**（2026-12-26 から。前はラリービルダーが開いた）。
 ラリービルダーは `http://127.0.0.1:4317/rally`（地図ベース。Vue3 + Google Maps）。
 
-### 入口・文書・データの扱い（読むだけ。本番のデータも読まない）
+### 入口・数字・文書・データの扱い（読むだけ。本番のデータも読まない）
 
 | 画面 | 中身 | 直す場所 |
 |---|---|---|
 | `/` | 手元のツール・別に動かすサーバ（動いているか）・ターミナルの道具の一覧 | `lib/localTools.js` |
+| `/stats` | 数値解析の結果。「週の数字」（精査の要点・週ごとのグラフ・新しい人の流れ・ストア・検索順位・動画）と「おすすめ道路」（全国と県ごとの集計・分かれ方・上位の道） | 週: アプリの repo の `tools/stats/weekly.py`（`series`）／道: `lib/roadStats.js` |
 | `/docs` | アプリと Web の文書（.md・PDF）を読む・探す。**ファイルをその場で読む**ので、元を直せば変わる。アプリの文書は、いま開いているブランチのもの | 読む場所は `lib/localDocs.js` の `SOURCES` |
 | `/data` | データの扱い（何を・いつ・どこに置き、誰が読めて、いつ消えるか）。読める人は `firestore.rules`・`storage.rules` から作る | `lib/dataHandling.js` |
 
 - ⚠️ **`public/`（公開サイト）へ移さないこと。** 方針や数字の報告が公開される
 - ⚠️ `SOURCES` に `promo/out` をフォルダごと足さないこと（鍵が入っている）。報告（`stats/reports`）と季節の控えだけを読む
+- ⚠️ **`/stats` で数え直さないこと。** 週の数字は `weekly.py series` が、毎週の報告と同じ関数で計算する（別に書くと食い違う）。
+  数字を足すときも `weekly.py` の `series_data` に足す。取り直しは `python3 -B tools/stats/weekly.py fetch`（アプリの repo で）
 - 画面を足したら `lib/localTools.js` に、規則に置き場を足したら `lib/dataHandling.js` に書く（書き忘れるとテストが落ちる）。
   データの扱いを変えたら、プライバシーポリシーも確かめる
-- テスト: `node --test test/localPortal.test.js test/dataHandling.test.js test/markdown.test.js`
+- テスト: `node --test test/localPortal.test.js test/localStats.test.js test/dataHandling.test.js test/markdown.test.js`
 
 ### ビルダーでできること
 - **ラリー情報**フォーム：rallyId / 名前 / テーマ / エリア / **都道府県**（選ぶと県別チャレンジに・region自動）/ 期間 / **季節(activeMonths)** / バッジ / 称号。
@@ -175,8 +178,8 @@ node setRallyStatus.js --year 2026 --status paused           # 年度一括
 
 | メソッド | パス | 用途 |
 |---|---|---|
-| GET | `/` `/docs` `/data` | 入口・文書・データの扱い（home.html・docs.html・data.html） |
-| GET | `/api/local/home` `docs` `doc?id=` `doc-search?q=` `doc-file?id=&path=` `data` | 上の3画面の中身（読むだけ・127.0.0.1／localhost で開いたときだけ） |
+| GET | `/` `/stats` `/docs` `/data` | 入口・数字・文書・データの扱い（home.html・stats.html・docs.html・data.html） |
+| GET | `/api/local/home` `docs` `doc?id=` `doc-search?q=` `doc-file?id=&path=` `data` `stats` `stats/reports` `stats/notes?week=` `stats/season?week=` `road-stats` | 上の画面の中身（読むだけ・127.0.0.1／localhost で開いたときだけ） |
 | GET | `/rally` | ラリービルダー（rally-builder.html） |
 | GET | `/api/spots?limit=` | アプリ保存スポット（imagedownload） |
 | GET | `/api/geocode?q=` | Web地名検索（Nominatim・日本限定） |
@@ -253,7 +256,7 @@ node setRallyStatus.js --year 2026 --status paused           # 年度一括
 ```
 admin/
   server.js                      ローカル作成サーバ
-  public/home.html・docs.html・data.html・portal.css   入口・文書・データの扱い（lib/localPortal.js）
+  public/home.html・stats.html・docs.html・data.html・portal.css   入口・数字・文書・データの扱い（lib/localPortal.js）
   public/rally-builder.html      ビルダーUI（Vue3 + Google Maps）
   lib/rallyValidation.js         ラリー検証（共用）
   lib/prefectures.js             県メタ（romaji/region・共用）

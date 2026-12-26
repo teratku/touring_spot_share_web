@@ -52,7 +52,7 @@ const SERVERS = [
 
 /** 画面の無い道具（ターミナルで動かす）。続けて打つ順に1行ずつ */
 const COMMANDS = [
-  { name: "毎週の数字の報告", text: "YouTube・アプリ・App Store の数字を取って、週の報告を書く（毎週木曜の予定の作業がしている）。",
+  { name: "毎週の数字の報告", text: "YouTube・アプリ・App Store の数字を取って、週の報告を書く（毎週木曜の予定の作業がしている）。結果は上の「数字」で見られる。",
     commands: ["cd ~/Documents/Xcode/biketeilen_iOS_clean && python3 -B tools/stats/weekly.py fetch", "cd ~/Documents/Xcode/biketeilen_iOS_clean && python3 -B tools/stats/weekly.py report"], writes: "none" },
   { name: "YouTube のアップロード", text: "上げる予定の一覧を出す（この行だけなら送らない）。", commands: ["cd ~/Documents/Xcode/biketeilen_iOS_clean && python3 tools/promo/youtube/upload.py plan"], writes: "none", doc: "app/tools/promo/youtube/README.md" },
   { name: "おすすめ道路のデータを作り直す", text: "全県を作り直す（約1分）。配信はしない。", commands: ["cd ~/Documents/touring_spot_share_web/admin && node --max-old-space-size=10000 buildRoadRecommend.js --build"], writes: "none", doc: "web/admin/README.md" },
@@ -60,7 +60,7 @@ const COMMANDS = [
 ];
 
 /** 管理ツールの画面のうち、一覧に出さないもの（理由つき） */
-const HIDDEN_FILES = { "home.html": "この入口", "docs.html": "文書（入口の上に出す）", "data.html": "データの扱い（入口の上に出す）", "streetview.html": "調整ツールから開く小さな窓" };
+const HIDDEN_FILES = { "home.html": "この入口", "stats.html": "数字（入口の上に出す）", "docs.html": "文書（入口の上に出す）", "data.html": "データの扱い（入口の上に出す）", "streetview.html": "調整ツールから開く小さな窓" };
 
 const allTools = () => SECTIONS.flatMap((s) => s.tools);
 

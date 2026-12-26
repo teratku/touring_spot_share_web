@@ -116,10 +116,10 @@ test("動いているかは、返事の有無で決める", async () => {
   assert.deepEqual(status, { valhalla: false, firestore: true });
 });
 
-test("ほかの画面の見出しに「入口」を付ける（入口・文書・データの扱いには付けない）", () => {
+test("ほかの画面の見出しに「入口」を付ける（入口・数字・文書・データの扱いには付けない）", () => {
   assert.match(withHomeLink("<body><header>\n<h1>x</h1></header>", "feedback.html"), /<header><a href="\/"[^>]*>← 入口<\/a>\n<h1>/);
   assert.match(withHomeLink('<header class="a">x</header><header>y</header>', "roads.html"), /^<header class="a"><a [^>]*>← 入口<\/a>x<\/header><header>y/);
-  assert.equal(withHomeLink("<header>x</header>", "home.html"), "<header>x</header>");
+  for (const f of ["home.html", "stats.html", "docs.html", "data.html"]) assert.equal(withHomeLink("<header>x</header>", f), "<header>x</header>", f);
   assert.equal(withHomeLink("<p>見出し無し</p>", "streetview.html"), "<p>見出し無し</p>");
 });
 

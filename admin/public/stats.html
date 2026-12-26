@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>数字</title>
+<!--
+  数値解析の結果（http://127.0.0.1:4317/stats・利用者の要望 2026-12-26）。
+  週の数字は weekly.py series（毎週の報告と同じ計算）、おすすめ道路は lib/roadStats.js。
+  ⚠️ このページで数え直さないこと（平均・割合・前との差だけ計算する）
+-->
+<link rel="stylesheet" href="/portal.css">
+<style>
+  :root { --s1:#257de0; --s2:#f47230; --ctx:#93a5b1; --grid:#e6ecef; }
+  h3 { font-size:15px; margin:0; }
+  .tabs { display:flex; gap:6px; margin-bottom:18px; border-bottom:1px solid var(--line); }
+  .tabs a { padding:8px 14px; text-decoration:none; color:var(--muted); border-bottom:3px solid transparent; margin-bottom:-1px; }
+  .tabs a[aria-current] { color:var(--teal-ink); font-weight:700; border-color:var(--teal); }
+  .bar { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; margin-bottom:14px; }
+  .bar .taken { font-size:12.5px; color:var(--muted); }
+  .panel { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px 18px; }
+  .notes ul { margin:8px 0 0; padding-left:1.3em; } .notes li { margin:6px 0; max-width:80ch; } .notes p { max-width:80ch; }
+  .notes details { margin-top:10px; } .notes summary { cursor:pointer; color:var(--teal-ink); }
+  .notes .links { display:flex; flex-wrap:wrap; gap:4px 18px; margin:12px 0 0; padding-top:10px; border-top:1px solid var(--line); font-size:13px; }
+  .notes .t { overflow-x:auto; } .notes table { width:auto; }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; }
+  .tile { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px 14px; }
+  .tile .label { font-size:12.5px; color:var(--muted); line-height:1.5; }
+  .tile .num { font-size:28px; font-weight:700; line-height:1.3; }
+  .tile .num small { font-size:13px; font-weight:400; margin-left:3px; }
+  .tile .base { font-size:12px; color:var(--muted); line-height:1.6; }
+  .charts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+  .chart { min-width:0; }
+  .chart .legend { display:flex; flex-wrap:wrap; gap:2px 14px; font-size:12px; color:var(--muted); min-height:20px; }
+  .legend i { display:inline-block; width:14px; height:3px; border-radius:2px; vertical-align:middle; margin-right:5px; }
+  .chart svg { display:block; width:100%; overflow:visible; }
+  .chart svg text { font-size:11px; fill:var(--muted); }
+  .chart svg text.last { font-size:12px; font-weight:700; fill:var(--ink); }
+  .chart details { font-size:12.5px; margin-top:4px; } .chart summary { cursor:pointer; color:var(--teal-ink); }
+  .chart .scroll { max-height:220px; overflow:auto; }
+  #tip { position:fixed; z-index:30; pointer-events:none; background:#fff; border:1px solid #c9d4db; border-radius:8px; padding:7px 10px; font-size:12.5px; line-height:1.6; box-shadow:0 3px 12px rgba(20,50,70,.16); }
+  #tip b { font-variant-numeric:tabular-nums; }
+  .scroll { overflow-x:auto; }
+  table { border-collapse:collapse; width:100%; font-size:13px; }
+  th, td { padding:6px 10px; border-bottom:1px solid var(--line); text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  th { font-size:12px; color:var(--muted); font-weight:600; position:sticky; top:0; background:var(--card); }
+  th:first-child, td:first-child, .l { text-align:left; }
+  tr.group td { background:var(--bg); font-weight:700; font-size:12px; color:var(--muted); }
+  td.jp { padding-left:26px; color:var(--muted); }
+  td.wrapok { white-space:normal; min-width:200px; }
+  th button { border:0; background:none; padding:0; color:inherit; cursor:pointer; font:inherit; }
+  th[aria-sort] button { color:var(--teal-ink); font-weight:700; }
+  .cell { display:inline-block; position:relative; min-width:86px; padding:0 4px; }
+  .cell i { position:absolute; right:0; top:2px; bottom:2px; background:#cfe2f8; border-radius:4px 0 0 4px; }
+  .cell span { position:relative; }
+  .steps { display:grid; grid-template-columns:auto minmax(80px,1fr) auto; gap:7px 12px; align-items:center; font-size:13px; }
+  .steps .track { height:16px; } .steps .track i { display:block; height:100%; min-width:2px; background:var(--s1); border-radius:0 4px 4px 0; }
+  .steps .v { font-variant-numeric:tabular-nums; white-space:nowrap; } .steps .v small { color:var(--muted); }
+  .two { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; align-items:start; }
+  .hist { display:flex; align-items:flex-end; gap:2px; height:150px; margin-top:10px; }
+  .hist div { flex:1; min-width:0; display:flex; flex-direction:column; justify-content:flex-end; height:100%; text-align:center; font-size:11.5px; font-variant-numeric:tabular-nums; }
+  .hist i { display:block; background:var(--s1); border-radius:4px 4px 0 0; min-height:1px; }
+  .edges { display:flex; gap:2px; border-top:1px solid #b9c6ce; padding-top:3px; } .edges span { flex:1; min-width:0; text-align:center; font-size:11px; line-height:1.35; color:var(--muted); }
+  .foot { font-size:12.5px; color:var(--muted); margin:8px 0 0; max-width:85ch; }
+  .spark { display:block; }
+  @media (max-width:860px) { .charts, .two { grid-template-columns:minmax(0,1fr); } }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>数字</h1>
+  <nav aria-label="入口のページ"><a href="/">入口</a><a href="/stats" aria-current="page">数字</a><a href="/docs">文書</a><a href="/data">データの扱い</a></nav>
+  <span class="only">この Mac の中だけで開くページ</span>
+</header>
+<main class="wrap">
+  <nav class="tabs" aria-label="数字の種類"><a href="#week" id="tab-week">週の数字</a><a href="#roads" id="tab-roads">おすすめ道路</a></nav>
+  <div id="week"><p class="empty">読み込んでいます</p></div>
+  <div id="roads" hidden></div>
+</main>
+<div id="tip" hidden></div>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
+/** ⚠️ ちょうど半分の端数は偶数へ丸める（毎週の報告＝Python と同じ。ふつうに丸めると 200.5 が報告は 200・ここは 201 になる） */
+const nf = (v, digits = 0) => (v == null ? "—" : v.toLocaleString("ja-JP", { maximumFractionDigits: digits, minimumFractionDigits: digits, roundingMode: "halfEven" }));
+const md = (iso) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
+const plus = (iso, days) => { const d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + days); return d.toISOString().slice(0, 10); };
+const docLink = (id) => `/docs?d=${encodeURIComponent(id)}`;
+const weekName = (w) => `${w.slice(0, 4)}年 ${md(w)}（月）〜${md(plus(w, 6))}（日）`;
+
+/* ---- 週の数字 ---- */
+const S = { d: null, week: null, span: 52, lastYear: false };
+const metric = (group, key) => S.d.metrics.find((m) => m.group === group && m.key === key);
+/** その週の値。数え始める前の週は「無い」（0 ではない） */
+const valueAt = (m, week, jp) => {
+  if (m.since && plus(week, 6) < m.since) return null;
+  const v = (jp ? m.jp : m.values)?.[week];
+  return v ?? (jp && m.values[week] != null ? 0 : null);
+};
+/** 前の4週の平均（数字のある週だけ）と、去年の同じ週。毎週の報告と同じ取り方 */
+function bases(m, week, jp) {
+  const past = [1, 2, 3, 4].map((k) => valueAt(m, plus(week, -7 * k), jp)).filter((v) => v != null);
+  return { prev: valueAt(m, plus(week, -7), jp), avg: past.length ? past.reduce((a, b) => a + b, 0) / past.length : null, year: valueAt(m, plus(week, -364), jp) };
+}
+/** 元が10より小さいときは割合を出さない（2人→3人で「+50%」と書くと大きく見える） */
+const diff = (now, base) => (now == null || base == null || base < 10 ? "" : `（${now >= base ? "+" : "−"}${nf(Math.abs((now - base) / base * 100))}%）`);
+const small = (v, m) => nf(v, m.digits ?? (v != null && v < 10 && v % 1 ? 1 : 0));
+
+const TILES = [["store", "impressions", 1, "ストアで表示された回数", "回"], ["store", "first", 1, "初めてのダウンロード", "回"], ["app", "users", 1, "アプリを使った人", "人"],
+               ["app", "new", 1, "アプリの新しい人", "人"], ["web", "users", 1, "Web を使った人", "人"], ["youtube", "views", 0, "YouTube の再生", "回"]];
+const CHARTS = [["store", "impressions"], ["store", "pages"], ["store", "first"], ["app", "users"], ["app", "new"], ["web", "users"], ["youtube", "views"], ["account", "made"]];
+const GROUPS = { store: "App Store", app: "アプリ（iOS）", web: "Web", account: "アカウント", youtube: "YouTube" };
+
+function tiles() {
+  return `<div class="tiles">${TILES.map(([g, k, jp, label, unit]) => {
+    const m = metric(g, k);
+    if (!m) return "";
+    const own = !!(jp && m.jp), now = valueAt(m, S.week, own), b = bases(m, S.week, own);
+    return `<div class="tile"><div class="label">${esc(label)}${own ? "・日本" : ""}</div><div class="num">${small(now, m)}<small>${unit}</small></div>
+      <div class="base">前の4週の平均 ${small(b.avg, m)}${diff(now, b.avg)}<br>去年の同じ週 ${small(b.year, m)}${diff(now, b.year)}</div></div>`;
+  }).join("")}</div>`;
+}
+
+/** グラフの線。日本の数字があれば主役は日本（審査の人・海外の自動の巡回が入らない） */
+function linesOf(m) {
+  const weeks = Array.from({ length: S.span }, (_, i) => plus(S.week, -7 * (S.span - 1 - i))), jp = !!m.jp;
+  const main = { name: jp ? "日本" : "全体", color: "var(--s1)", v: weeks.map((w) => valueAt(m, w, jp)) };
+  if (S.lastYear) return { weeks, lines: [main, { name: `前の年の同じ週${jp ? "（日本）" : ""}`, color: "var(--s2)", v: weeks.map((w) => valueAt(m, plus(w, -364), jp)) }] };
+  return { weeks, lines: jp ? [main, { name: "全体", color: "var(--ctx)", v: weeks.map((w) => valueAt(m, w, false)) }] : [main] };
+}
+const niceTop = (v) => { if (v <= 4) return 4; const p = 10 ** Math.floor(Math.log10(v)); return [1, 2, 4, 6, 8, 10].map((x) => x * p).find((x) => x >= v); };
+
+function chartHtml([g, k], i) {
+  const m = metric(g, k);
+  if (!m) return "";
+  const { weeks, lines } = linesOf(m), shown = lines.filter((l) => l.v.some((v) => v != null));
+  return `<section class="panel chart" data-chart="${i}"><h3>${esc(m.label.trim())}（週）</h3>
+    <div class="legend">${shown.length > 1 ? shown.map((l) => `<span><i style="background:${l.color}"></i>${esc(l.name)}</span>`).join("") : shown.map((l) => `<span>${esc(l.name)}</span>`).join("")}</div>
+    <div class="plot"></div>
+    <details><summary>表で見る</summary><div class="scroll"><table><thead><tr><th>週</th>${shown.map((l) => `<th>${esc(l.name)}</th>`).join("")}</tr></thead>
+      <tbody>${weeks.map((w, j) => `<tr><td>${w}</td>${shown.map((l) => `<td>${nf(l.v[j], m.digits)}</td>`).join("")}</tr>`).reverse().join("")}</tbody></table></div></details></section>`;
+}
+
+function drawChart(sec) {
+  const [g, k] = CHARTS[Number(sec.dataset.chart)], m = metric(g, k), { weeks, lines } = linesOf(m), box = sec.querySelector(".plot");
+  const W = Math.max(260, box.clientWidth), H = 170, L = 44, R = 40, T = 14, B = 22, n = weeks.length;
+  const all = lines.flatMap((l) => l.v).filter((v) => v != null).sort((a, b) => a - b);
+  if (!all.length) { box.innerHTML = '<p class="empty">この期間の数字はありません</p>'; return; }
+  // 1週だけ飛び抜けた山で、ほかの週がつぶれないようにする。⚠️ 新しい8週（主役の線）は切らない
+  const top = niceTop(Math.max(all[Math.floor(all.length * 0.95)] * 1.3, ...lines[0].v.slice(-8).map((v) => v ?? 0), 1));
+  const x = (i) => L + i / Math.max(1, n - 1) * (W - L - R), y = (v) => T + (1 - Math.min(v, top) / top) * (H - T - B);
+  let s = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" tabindex="0" aria-label="${esc(m.label.trim())}の週ごとの動き。左右の矢印キーで1週ずつ読めます">`;
+  for (const f of [0, .5, 1]) s += `<line x1="${L}" x2="${W - R}" y1="${y(top * f)}" y2="${y(top * f)}" stroke="${f ? "var(--grid)" : "#b9c6ce"}"/><text x="${L - 6}" y="${y(top * f) + 4}" text-anchor="end">${nf(top * f)}</text>`;
+  const every = S.span <= 26 ? 1 : S.span <= 52 ? 2 : 6;
+  weeks.forEach((w, i) => {
+    const mo = Number(w.slice(5, 7));
+    if ((i && weeks[i - 1].slice(0, 7) === w.slice(0, 7)) || (mo - 1) % every || x(i) > W - R - 8) return;
+    s += `<text x="${x(i)}" y="${H - 5}" text-anchor="middle">${mo === 1 || (every === 6) ? `${w.slice(2, 4)}年${mo}月` : `${mo}月`}</text>`;
+  });
+  const clean = weeks.findIndex((w) => plus(w, 6) >= S.d.cleanFrom);
+  if ((g === "app" || g === "web") && clean > 0) s += `<line x1="${x(clean)}" x2="${x(clean)}" y1="${T}" y2="${y(0)}" stroke="var(--ctx)" stroke-dasharray="3 3"/><text x="${x(clean) - 4}" y="${T + 2}" text-anchor="end">ここから開発機を除く</text>`;
+  for (const l of [...lines].reverse()) {
+    let d = "", pen = false, peak = null;
+    l.v.forEach((v, i) => {
+      if (v != null) { d += `${pen ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`; if (!pen && (i === n - 1 || l.v[i + 1] == null)) s += `<circle cx="${x(i)}" cy="${y(v)}" r="2.5" fill="${l.color}"/>`; }
+      pen = v != null;
+      if (v != null && v > top && (!peak || v > peak.v)) peak = { v, i };
+    });
+    s += `<path d="${d}" fill="none" stroke="${l.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+    if (peak) s += `<text x="${Math.min(x(peak.i), W - R - 14)}" y="${T - 3}" text-anchor="middle">↑${nf(peak.v)}</text>`;
+  }
+  const last = lines[0].v[n - 1];
+  if (last != null) s += `<circle cx="${x(n - 1)}" cy="${y(last)}" r="4" fill="${lines[0].color}" stroke="#fff" stroke-width="2"/><text class="last" x="${x(n - 1) + 8}" y="${y(last) + 4}">${nf(last, m.digits)}</text>`;
+  s += `<line class="cross" y1="${T}" y2="${y(0)}" stroke="#7b8d99" visibility="hidden"/></svg>`;
+  box.innerHTML = s;
+  const svg = box.firstChild, cross = svg.querySelector(".cross"), tip = $("tip");
+  let at = n - 1;
+  const show = (i, px, py) => {
+    at = Math.max(0, Math.min(n - 1, i));
+    cross.setAttribute("x1", x(at)); cross.setAttribute("x2", x(at)); cross.setAttribute("visibility", "visible");
+    tip.innerHTML = `${md(weeks[at])}〜${md(plus(weeks[at], 6))}（${weeks[at].slice(0, 4)}年）${lines.map((l) => `<div class="legend"><i style="background:${l.color}"></i>${esc(l.name)} <b>${nf(l.v[at], m.digits)}</b></div>`).join("")}`;
+    tip.hidden = false;
+    tip.style.left = Math.max(8, Math.min(px + 14, innerWidth - tip.offsetWidth - 8)) + "px"; tip.style.top = Math.min(py + 14, innerHeight - tip.offsetHeight - 8) + "px";
+  };
+  const hide = () => { tip.hidden = true; cross.setAttribute("visibility", "hidden"); };
+  svg.addEventListener("pointermove", (e) => { const r = svg.getBoundingClientRect(); show(Math.round(((e.clientX - r.left) / r.width * W - L) / (W - L - R) * (n - 1)), e.clientX, e.clientY); });
+  svg.addEventListener("pointerleave", hide);
+  svg.addEventListener("blur", hide);
+  svg.addEventListener("keydown", (e) => {
+    const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const r = svg.getBoundingClientRect(), i = cross.getAttribute("visibility") === "visible" ? at + step : at;
+    show(i, r.left + x(Math.max(0, Math.min(n - 1, i))) / W * r.width, r.top + 20);
+  });
+}
+const drawCharts = () => { $("tip").hidden = true; document.querySelectorAll("#charts .chart").forEach(drawChart); };
+
+function spark(m, jp) {
+  const v = Array.from({ length: 26 }, (_, i) => valueAt(m, plus(S.week, -7 * (25 - i)), jp)), max = Math.max(...v.map((a) => a ?? 0));
+  if (!max) return "";
+  let d = "", pen = false;
+  v.forEach((a, i) => { if (a != null) d += `${pen ? "L" : "M"}${(2 + i * 4).toFixed(1)},${(19 - a / max * 16).toFixed(1)}`; pen = a != null; });
+  return `<svg class="spark" width="106" height="22" aria-hidden="true"><path d="${d}" fill="none" stroke="var(--s1)" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
+}
+function allTable() {
+  const row = (m, jp) => {
+    const now = valueAt(m, S.week, jp), b = bases(m, S.week, jp);
+    return `<tr><td class="${jp || m.label.startsWith("　") ? "jp" : ""}">${jp ? "うち日本" : esc(m.label.trim())}${m.unit && !jp ? `（${m.unit}）` : ""}${m.since && !jp ? ` <span class="tag">${md(m.since)} から</span>` : ""}</td>
+      <td><b>${small(now, m)}</b></td><td>${small(b.prev, m)}</td><td>${small(b.avg, m)}${diff(now, b.avg)}</td><td>${small(b.year, m)}${diff(now, b.year)}</td><td>${spark(m, jp)}</td></tr>`;
+  };
+  return `<div class="panel scroll"><table><thead><tr><th>数字</th><th>この週</th><th>前の週</th><th>前の4週の平均</th><th>去年の同じ週</th><th class="l">半年の動き</th></tr></thead><tbody>${
+    Object.entries(GROUPS).map(([g, label]) => {
+      const list = S.d.metrics.filter((m) => m.group === g);
+      return list.length ? `<tr class="group"><td colspan="6">${label}</td></tr>${list.map((m) => row(m, false) + (m.jp ? row(m, true) : "")).join("")}` : "";
+    }).join("")}</tbody></table></div>`;
+}
+
+/** 新しい人の流れ（選んだ週までの8週に初めて使った人を合わせる） */
+function funnel() {
+  const f = S.d.funnel, weeks = Object.keys(f.weeks).filter((w) => w <= S.week).slice(-8);
+  if (!weeks.length) return "";
+  const sum = (ev) => weeks.reduce((a, w) => a + (f.weeks[w][ev] || 0), 0), base = sum("first_open");
+  const nw = weeks.map((w) => S.d.nextWeek[w]).filter(Boolean), came = nw.reduce((a, v) => a + v.again, 0), of = nw.reduce((a, v) => a + v.new, 0);
+  const late = S.d.metrics.find((m) => m.key === "route_build_tapped"), notYet = (ev) => { const m = S.d.metrics.find((x) => x.group === "app" && x.key === ev); return !!(m && m.since && plus(weeks.at(-1), 6) < m.since); };
+  return `<section class="panel"><h3>新しい人の流れ（日本）</h3><p class="lead">${md(weeks[0])}〜${md(plus(weeks.at(-1), 6))} に初めて使った ${nf(base)}人が、今日までにしたこと</p>
+    <div class="steps">${f.stages.map(([ev, label]) => { const v = sum(ev); if (notYet(ev)) return `<span>${esc(label)}</span><span></span><span class="v"><small>まだ数えていない</small></span>`;
+      return `<span>${esc(label)}</span><span class="track">${base && v ? `<i style="width:${v / base * 100}%"></i>` : ""}</span><span class="v">${nf(v)}人${ev === "first_open" || !base ? "" : ` <small>${Math.round(v / base * 100)}%</small>`}</span>`; }).join("")}</div>
+    ${of ? `<p class="foot">次の週にも使った人は ${nf(of)}人のうち ${nf(came)}人。</p>` : ""}
+    <p class="foot">${late && late.since ? `「ルートを生成」は ${md(late.since)} に数え始めました。` : ""}「別の候補を押した」に、最初に選ばれている候補のまま進んだ人は入りません。</p></section>`;
+}
+
+/** ストアの入口の流れ（13週ずつ。1週のダウンロードは数人なので、割合は長く取って見る） */
+function store() {
+  const sum = (end, jp) => {
+    const list = Array.from({ length: 13 }, (_, i) => S.d.store[plus(end, -7 * i)]);
+    if (list.some((v) => !v || (jp && !v.jp))) return null;
+    return ["impressions", "pages", "first"].map((k) => list.reduce((a, v) => a + (jp ? v.jp : v)[k], 0));
+  };
+  const pct = (a, b) => (b ? `${(a / b * 100).toFixed(1)}%` : "—");
+  const row = (label, end, jp) => { const v = sum(end, jp); return `<tr><td class="${jp ? "jp" : ""}">${jp ? "うち日本" : label}</td>${v ? `<td>${nf(v[0])}</td><td>${nf(v[1])}</td><td>${nf(v[2])}</td><td>${pct(v[1], v[0])}</td><td>${pct(v[2], v[1])}</td>` : '<td>—</td>'.repeat(5)}</tr>`; };
+  const src = {}, NAMES = { "app store search": "検索", "app store browse": "一覧・特集", "app referrer": "ほかのアプリ", "web referrer": "Web" };
+  for (let i = 0; i < 13; i++) for (const [k, v] of Object.entries(S.d.store[plus(S.week, -7 * i)]?.sources || {})) { const t = src[k] ??= { pages: 0, first: 0 }; t.pages += v.pages; t.first += v.first; }
+  const from = Object.entries(src).sort((a, b) => b[1].first - a[1].first || b[1].pages - a[1].pages).filter(([, v]) => v.first);
+  return `<section class="panel"><h3>ストアの入口</h3><p class="lead">表示 → ページ → 初めてのダウンロード。13週ずつ合わせた数</p>
+    <div class="scroll"><table><thead><tr><th></th><th>表示</th><th>ページ</th><th>ダウンロード</th><th>表示→ページ</th><th>ページ→DL</th></tr></thead><tbody>${
+      [["この13週", 0], ["その前の13週", 91], ["去年の同じ13週", 364]].map(([l, back]) => row(l, plus(S.week, -back), false) + row(l, plus(S.week, -back), true)).join("")}</tbody></table></div>
+    ${from.length ? `<p class="foot">この13週のダウンロードの元（全体）: ${from.map(([k, v]) => `${esc(NAMES[k] || k)} ${nf(v.first)}`).join("・")}</p>` : ""}</section>`;
+}
+
+function ranks() {
+  const days = Object.keys(S.d.ranks).sort();
+  if (!days.length) return "";
+  const show = days.length > 5 ? [days[0], ...days.slice(-4)] : days, last = days.at(-1);
+  const at = (d, w) => S.d.ranks[d]?.[w], text = (v) => (v == null ? "—" : v[0] == null ? "圏外" : `${v[0]}位`);
+  const order = (w) => at(last, w)?.[0] ?? 999;
+  const move = (w) => { const a = at(show[0], w), b = at(last, w); if (!a || !b || days.length < 2) return ""; const from = a[0] ?? 101, to = b[0] ?? 101; return from === to ? "同じ" : a[0] == null ? "圏外から入った" : b[0] == null ? "圏外へ" : to < from ? `↑ ${from - to}` : `↓ ${to - from}`; };
+  const words = Object.keys(S.d.ranks[last]).sort((a, b) => order(a) - order(b));
+  const inside = words.filter((w) => order(w) < 999 || show.some((d) => at(d, w)?.[0] != null)), out = words.filter((w) => !inside.includes(w));
+  return `<section class="panel"><h3>ストアの検索での順位（日本）</h3><p class="lead">100件の中での順番。${md(show[0])} が比べる元</p>
+    <div class="scroll"><table><thead><tr><th>言葉</th>${show.map((d) => `<th>${md(d)}</th>`).join("")}<th>元から</th></tr></thead><tbody>${
+      inside.map((w) => `<tr><td>${esc(w)}</td>${show.map((d) => `<td>${text(at(d, w))}</td>`).join("")}<td>${move(w)}</td></tr>`).join("")}</tbody></table></div>
+    ${out.length ? `<p class="foot">ずっと圏外: ${out.map(esc).join("・")}</p>` : ""}</section>`;
+}
+
+function videos() {
+  const list = S.d.videos[S.week];
+  return `<section class="panel"><h3>この週によく見られた動画</h3>${list && list.length ? `<div class="scroll"><table><thead><tr><th>動画</th><th>再生</th><th>見た割合</th></tr></thead><tbody>${
+    list.map((v) => `<tr><td class="wrapok"><a href="https://www.youtube.com/watch?v=${esc(v.video)}" target="_blank" rel="noopener">${esc(v.title || v.video)}</a> <span class="tag">${v.short ? "Shorts" : "横"}</span></td><td>${nf(v.views)}</td><td>${nf(v.averageViewPercentage)}%</td></tr>`).join("")}</tbody></table></div>`
+    : '<p class="empty">この週の動画ごとの数字は取っていません（新しい8週だけ）</p>'}</section>`;
+}
+
+async function notes() {
+  const box = $("notes"), week = S.week, r = S.d.reports, rep = r.weeks.find((x) => x.week === week);
+  const links = [rep && `<a href="${docLink(rep.id)}">この週の報告の全文</a>`, rep && rep.season && `<a href="/api/local/stats/season?week=${week}" target="_blank">季節のグラフ（年ごとに重ねる）</a>`,
+                 ...r.others.map((o) => `<a href="${docLink(o.id)}">${esc(o.title)}</a>`)].filter(Boolean);
+  const put = (body) => { if (S.week === week) box.innerHTML = `<h2>精査</h2>${body}<div class="links">${links.join("")}</div>`; };
+  if (!rep) return put(`<p class="lead">この週の報告はありません。報告は ${md(r.weeks.at(-1)?.week || week)} の週から書いています。</p>`);
+  try {
+    const res = await fetch(`/api/local/stats/notes?week=${week}`), n = await res.json();
+    put(res.ok ? `<div>${n.points}</div>${n.rest ? `<details><summary>くわしい精査を読む</summary>${n.rest}</details>` : ""}` : `<p class="lead">${esc(n.error)}</p>`);
+  } catch (e) { put('<p class="err">精査を読めませんでした。</p>'); }
+}
+
+function renderWeek() {
+  const d = S.d, weeks = Object.keys(metric("youtube", "views")?.values || d.metrics[0].values).sort().reverse().slice(0, 104);
+  const bad = d.sources.filter((s) => s.lastError || s.errors.length);
+  $("week").innerHTML = `<div class="bar"><label>見る週 <select id="pick">${weeks.map((w) => `<option value="${w}"${w === S.week ? " selected" : ""}>${weekName(w)}</option>`).join("")}</select></label>
+      <span class="taken">数字を取った日時: ${[...new Set(d.sources.map((s) => (s.fetchedAt ? `${md(s.fetchedAt)} ${s.fetchedAt.slice(11, 16)}` : "まだ")))].join("・")}</span></div>
+    ${bad.map((s) => `<p class="err">${esc(s.name)}: ${esc([s.lastError, ...s.errors].filter(Boolean).join("・"))}</p>`).join("")}
+    <section class="panel notes block" id="notes"><h2>精査</h2><p class="empty">読み込んでいます</p></section>
+    <section class="block"><h2>この週の数字</h2><p class="lead">「日本」と付いた数字は、Apple の審査の人と、海外からの自動の巡回を除くため、日本の分だけです。</p>${tiles()}</section>
+    <section class="block"><h2>週ごとの動き</h2>
+      <div class="bar"><label>期間 <select id="span"><option value="26">半年</option><option value="52">1年</option><option value="155">3年</option></select></label>
+        <label><input type="checkbox" id="lastYear"> 前の年を重ねる</label></div>
+      <div class="charts" id="charts">${CHARTS.map(chartHtml).join("")}</div>
+      <p class="foot">1週だけ飛び抜けた山は上で切り、↑ の後ろに数を書いています。アプリと Web は、10/24 より前に開発機の分が混ざります。</p></section>
+    <section class="block"><div class="two">${funnel()}${store()}${ranks()}${videos()}</div></section>
+    <section class="block"><h2>すべての数字</h2><p class="lead">比べる元が10より小さいときは、割合を出していません。</p>${allTable()}</section>
+    <section class="block"><h2>数字を取り直す</h2><p class="lead">毎週木曜の予定の作業が取り直して、精査も書きます。すぐ見たいときは、ターミナルで次を動かして、このページを開き直してください。</p>
+      <div class="bar"><code>cd ~/Documents/Xcode/biketeilen_iOS_clean && python3 -B tools/stats/weekly.py fetch</code><button class="quiet" type="button" data-copy>コピー</button></div></section>`;
+  $("span").value = String(S.span); $("lastYear").checked = S.lastYear;
+  $("pick").onchange = (e) => { S.week = e.target.value; renderWeek(); $("pick").focus(); };
+  $("span").onchange = (e) => { S.span = Number(e.target.value); recharts(); };
+  $("lastYear").onchange = (e) => { S.lastYear = e.target.checked; recharts(); };
+  drawCharts(); notes();
+}
+function recharts() { $("charts").innerHTML = CHARTS.map(chartHtml).join(""); drawCharts(); }
+
+async function loadWeek() {
+  try {
+    const r = await fetch("/api/local/stats"), d = await r.json();
+    if (!r.ok) throw new Error(d.error);
+    if (!d.metrics.length) throw new Error("数字がまだありません。下の「数字を取り直す」の作業を先にしてください");
+    S.d = d; S.week = d.week; renderWeek();
+  } catch (e) { $("week").innerHTML = `<p class="err">週の数字を読めませんでした。${esc(e.message)}</p>`; }
+}
+
+/* ---- おすすめ道路 ---- */
+const R = { d: null, sort: "count", desc: true };
+const COLS = [["count", "本数", 0], ["km", "合計 km", 0], ["score", "点数", 1], ["curviness", "曲がり具合", 0], ["width", "車道の幅 m", 1], ["vol24", "平日の台数", 0],
+              ["oneLaneShare", "1車線の区間あり", 0, "%"], ["busyShare", "混む道", 0, "%"], ["signalShare", "信号が多い道", 0, "%"]];
+const share = (a, b) => (b ? a / b * 100 : null);
+const withShares = (p) => ({ ...p, oneLaneShare: share(p.oneLane, p.laneKnown), busyShare: share(p.busy, p.known), signalShare: share(p.signals, p.known) });
+
+function edgeText(h, i) {
+  const a = h.edges[i], b = h.edges[i + 1];
+  if (h.id === "signals" && i === 0) return "なし";
+  if (b == null) return `${nf(a)}以上`.replace("0以上", h.id === "signals" ? `${a}以上` : "0以上");
+  return a === 0 || (h.id === "signals" && i === 1) ? `〜${b.toLocaleString("ja-JP")}` : `${a.toLocaleString("ja-JP")}〜`;
+}
+function hist(h) {
+  const max = Math.max(...h.counts, 1);
+  return `<section class="panel"><h3>${esc(h.label)}（${esc(h.unit)}）</h3>
+    <div class="hist" role="img" aria-label="${esc(h.label)}ごとの道の本数">${h.counts.map((c, i) => `<div title="${esc(edgeText(h, i))} ${esc(h.unit)}: ${nf(c)}本（${Math.round(c / h.total * 100)}%）">${nf(c)}<i style="height:${c / max * 82}%"></i></div>`).join("")}</div>
+    <div class="edges">${h.edges.map((_, i) => `<span>${edgeText(h, i)}</span>`).join("")}</div><p class="foot">${nf(h.total)}本の分</p></section>`;
+}
+function prefTable() {
+  const rows = R.d.prefectures.map(withShares), max = Object.fromEntries(COLS.map(([k]) => [k, Math.max(...rows.map((r) => r[k] ?? 0)) || 1]));
+  const val = (r) => (R.sort === "name" ? null : r[R.sort] ?? -1);
+  if (R.sort !== "name") rows.sort((a, b) => (R.desc ? val(b) - val(a) : val(a) - val(b)));
+  const head = (k, label) => `<th${R.sort === k ? ` aria-sort="${R.desc ? "descending" : "ascending"}"` : ""}><button type="button" data-sort="${k}">${esc(label)}${R.sort === k ? (R.desc ? " ▼" : " ▲") : ""}</button></th>`;
+  return `<table><thead><tr><th>県</th>${COLS.map(([k, l]) => head(k, l)).join("")}</tr></thead><tbody>${rows.map((r) => `<tr><td><a href="/roads?pref=${esc(r.romaji)}">${esc(r.name)}</a></td>${
+    COLS.map(([k, , dg, unit]) => `<td><span class="cell"><i style="width:${(r[k] ?? 0) / max[k] * 100}%"></i><span>${nf(r[k], dg)}${r[k] == null ? "" : unit || ""}</span></span></td>`).join("")}</tr>`).join("")}</tbody></table>`;
+}
+function renderRoads() {
+  const d = R.d, t = withShares(d.total);
+  const tile = (label, num, unit, base) => `<div class="tile"><div class="label">${label}</div><div class="num">${num}<small>${unit}</small></div><div class="base">${base}</div></div>`;
+  $("roads").innerHTML = `<section class="block"><h2>全国のおすすめ道路</h2><p class="lead">この Mac にある最新の生成物の集計です（${d.builtAt ? `${md(new Date(Date.parse(d.builtAt) + 324e5).toISOString())} に作成` : "作成日不明"}）。配信中のものと違うことがあります。</p>
+    <div class="tiles">${tile("道の数", nf(t.count), "本", `合計 ${nf(t.km)}km`)}${tile("曲がり具合", nf(t.curviness), "度/km", "中央値")}${tile("車道の幅", nf(t.width, 1), "m", "中央値")}${tile("平日1日の台数", nf(t.vol24), "台", "中央値")}
+      ${tile("1車線の区間がある道", nf(t.oneLaneShare), "%", `車線の分かる ${nf(t.laneKnown)}本のうち ${nf(t.oneLane)}本`)}${tile("混む道", nf(t.busyShare), "%", `調べのある ${nf(t.known)}本のうち ${nf(t.busy)}本`)}</div></section>
+    <section class="block"><h2>道の分かれ方</h2><p class="lead">棒の上の数字は道の本数です。</p><div class="two">${d.histograms.map(hist).join("")}</div></section>
+    <section class="block"><h2>空いていて、信号が少なく、よく曲がる道</h2><p class="lead">3つとも5段階のいちばん上に入る道は全国に ${nf(d.best.count)}本。点数の高い順に ${d.best.roads.length}本です。押すと調整ツールで開きます。</p>
+      <div class="panel scroll"><table><thead><tr><th>道</th><th class="l">県</th><th>点数</th><th>長さ km</th><th>曲がり具合</th><th>平日の台数</th><th>車道の幅 m</th></tr></thead><tbody>${
+        d.best.roads.map((r) => `<tr><td><a href="/roads?pref=${esc(r.romaji)}&id=${encodeURIComponent(r.id)}">${esc(r.name)}</a>${r.ref ? ` <span class="tag">${esc(r.ref)}号</span>` : ""}</td><td class="l">${esc(r.prefecture)}</td><td>${nf(r.score, 1)}</td><td>${nf(r.km, 1)}</td><td>${nf(r.curviness)}</td><td>${nf(r.vol24)}</td><td>${nf(r.width, 1)}</td></tr>`).join("")}</tbody></table></div></section>
+    <section class="block"><h2>県ごと</h2><p class="lead">見出しを押すと並べ替えます。点数・曲がり具合・幅・台数は、その県の道の中央値です。</p><div class="panel scroll" id="prefs">${prefTable()}</div></section>
+    <section class="block"><h2>数字の出どころ</h2><p class="foot">車道の幅・台数・信号・混む道: ${esc(d.source)}。2021年秋の平日の調べなので、休日の観光地の混み方は分かりません。位置まで合った道だけを数え、市道などデータの無い道は入れていません。
+      「混む道」は、混雑度が1以上で1日3,000台以上の道です。曲がり具合は、道の形から出した1km あたりの向きの変わり方です。車線は OpenStreetMap と同じ調査から決めています。</p></section>`;
+}
+async function loadRoads() {
+  R.d = "loading";
+  $("roads").innerHTML = '<p class="empty">全国の道を数えています。初めて開くときは10秒ほどかかります</p>';
+  try {
+    const r = await fetch("/api/local/road-stats"), d = await r.json();
+    if (!r.ok) throw new Error(d.error);
+    R.d = d; renderRoads();
+  } catch (e) { R.d = null; $("roads").innerHTML = `<p class="err">おすすめ道路の数字を読めませんでした。${esc(e.message)}</p>`; }
+}
+
+/* ---- 共通 ---- */
+function route() {
+  const roads = location.hash === "#roads";
+  $("week").hidden = roads; $("roads").hidden = !roads;
+  for (const [id, on] of [["tab-week", !roads], ["tab-roads", roads]]) on ? $(id).setAttribute("aria-current", "page") : $(id).removeAttribute("aria-current");
+  scrollTo(0, 0);
+  if (roads && !R.d) loadRoads();
+  if (!roads && S.d) drawCharts();   // 隠れている間は幅が 0 なので描き直す
+}
+document.addEventListener("click", async (e) => {
+  const s = e.target.closest("[data-sort]"), c = e.target.closest("[data-copy]");
+  if (s) { R.desc = R.sort === s.dataset.sort ? !R.desc : true; R.sort = s.dataset.sort; $("prefs").innerHTML = prefTable(); document.querySelector(`[data-sort="${R.sort}"]`).focus(); }
+  if (c) { try { await navigator.clipboard.writeText(c.previousElementSibling.textContent); c.textContent = "コピーしました"; } catch (err) { c.textContent = "コピーできません"; } setTimeout(() => { c.textContent = "コピー"; }, 1600); }
+});
+let timer;
+addEventListener("resize", () => { clearTimeout(timer); timer = setTimeout(() => { if (S.d && !$("week").hidden) drawCharts(); }, 150); });
+addEventListener("hashchange", route);
+route();
+loadWeek();
+</script>
+</body>
+</html>

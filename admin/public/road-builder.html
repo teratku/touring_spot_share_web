@@ -644,6 +644,9 @@ async function loadPrefectures({ keep = false } = {}) {
   const first = wanted || r.prefectures.find((p) => p.romaji === "tochigi" && p.built) || r.prefectures.find((p) => p.built);
   if (first) { $("pref").value = first.romaji; $("tunePref").value = first.romaji; await loadPrefecture(first.romaji); }
   if (wanted && params.get("road")) openRoadFromLink(params.get("road"));
+  // 「数字」のページ（/stats）の道の一覧から来たとき: &id=道の番号
+  const byId = wanted && params.get("id") && state.segments.find((s) => s.id === params.get("id"));
+  if (byId) select(byId);
 }
 
 /** 感想の一覧から来た道を「走った人の声」で絞って選ぶ。見つからなければ知らせる */
@@ -753,8 +756,10 @@ async function loadEnv(romaji) {
 /** その道の環境。手で直した形・足した道は測り直した方を使う */
 const envOf = (seg) => state.envMeasured[overrideKey(seg)] || (seg.added || ov(seg).shape ? null : state.env.items[seg.id]) || null;
 
+// ⚠️ 曲がり具合は、生成（手で直した道は測り直し）の値を渡す。渡さないと間引いた線から測ることになり、
+//    約2割小さく出て「上から何%」も下がる（2026-12-26 に「数字」のページと食い違って気づいた）
 const envRequest = (seg) => ({ key: overrideKey(seg), shape: shapeOf(seg), name: seg.name, ref: seg.ref,
-                               highway: seg.highway, prefecture: state.prefName });
+                               highway: seg.highway, prefecture: state.prefName, curviness: metricsOf(seg).curviness || undefined });
 
 /** 線を渡して測る。測れなければ空 */
 async function fetchEnv(items, detail) {
@@ -826,7 +831,8 @@ async function measureShapes(items) {
     const segs = allSegments();
     Object.assign(state.envMeasured, await fetchEnv(wanted.map((w) => {
       const seg = segs.find((s) => overrideKey(s) === w.key);
-      return { ...(seg ? envRequest(seg) : {}), key: w.key, shape: w.shape, highway: w.highway, prefecture: state.prefName };
+      return { ...(seg ? envRequest(seg) : {}), key: w.key, shape: w.shape, highway: w.highway, prefecture: state.prefName,
+               curviness: ((r.results || {})[w.key] || {}).curviness || undefined };
     }), false));
   } catch (e) {
     // ⚠️ 測れなくても画面は動かす。ただし黙って元の値を出すので、その旨を出す

@@ -349,7 +349,7 @@ app.post("/api/roads/env/measure", (req, res) => {
     for (const it of items || []) {
       if (!it || !it.key || !it.shape) continue;
       const m = roadEnv.measureRoad({ polyline: it.shape, name: it.name, ref: it.ref, highway: it.highway,
-                                      prefecture: it.prefecture }, env.store, env.levels, { detail: !!detail });
+                                      prefecture: it.prefecture, curviness: Number.isFinite(it.curviness) ? it.curviness : null }, env.store, env.levels, { detail: !!detail });
       if (m) results[it.key] = m;
     }
     res.json({ ready: true, source: roadEnv.SOURCE, results });

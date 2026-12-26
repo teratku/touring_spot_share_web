@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>手元のツール</title>
 <!--
-  管理ツールの入口（http://127.0.0.1:4317/）。手元のツール・文書・データの扱いをまとめる（利用者の要望 2026-12-26）。
+  管理ツールの入口（http://127.0.0.1:4317/）。手元のツール・数字・文書・データの扱いをまとめる（利用者の要望 2026-12-26）。
   ⚠️ 並べる中身は lib/localTools.js。ここに直書きしない
 -->
 <link rel="stylesheet" href="/portal.css">
@@ -21,6 +21,7 @@
   .panel time, .place { color:var(--muted); font-size:12px; white-space:nowrap; font-variant-numeric:tabular-nums; }
   .panel li.flow { display:block; }
   .place { display:block; white-space:normal; }
+  #stats { margin-bottom:14px; } #stats ul { list-style:disc; padding-left:1.3em; } #stats li { display:list-item; border:0; padding:3px 0; max-width:90ch; }
   .groups { display:grid; gap:22px; }
   .groups h3 { font-size:14px; margin:0 0 8px; color:var(--muted); }
   .tools { display:grid; grid-template-columns:repeat(auto-fill,minmax(270px,1fr)); gap:10px; }
@@ -43,10 +44,11 @@
 <body>
 <header class="top">
   <h1>手元のツール</h1>
-  <nav aria-label="入口のページ"><a href="/" aria-current="page">入口</a><a href="/docs">文書</a><a href="/data">データの扱い</a></nav>
+  <nav aria-label="入口のページ"><a href="/" aria-current="page">入口</a><a href="/stats">数字</a><a href="/docs">文書</a><a href="/data">データの扱い</a></nav>
   <span class="only">この Mac の中だけで開くページ</span>
 </header>
 <main class="wrap">
+  <section class="panel" id="stats"><h2><a href="/stats">数字</a></h2><p class="empty">読み込んでいます</p></section>
   <div class="two block">
     <section class="panel" id="data"><h2><a href="/data">データの扱い</a></h2><p class="empty">読み込んでいます</p></section>
     <section class="panel" id="docs"><h2><a href="/docs">文書</a></h2><p class="empty">読み込んでいます</p></section>
@@ -82,6 +84,16 @@ function tool(t) {
   return `<a class="tool" href="${esc(t.href)}"><b>${esc(t.name)}</b><span class="text">${esc(t.text)}</span><span class="tags">${tags.join("")}</span></a>`;
 }
 
+/** 最新の週の精査の要点。⚠️ 入口のほかの所を待たせないよう、別に読む */
+async function loadStats() {
+  const head = '<h2><a href="/stats">数字</a></h2>', more = '<p class="lead" style="margin:10px 0 0"><a href="/stats">週ごとの動きを見る</a>　<a href="/stats#roads">おすすめ道路の集計を見る</a></p>';
+  try {
+    const week = (await (await fetch("/api/local/stats/reports")).json()).weeks[0]?.week;
+    const r = week && await fetch(`/api/local/stats/notes?week=${week}`), n = r && r.ok ? await r.json() : null;
+    $("stats").innerHTML = head + (n ? `<p class="lead" style="margin:0">${Number(week.slice(5, 7))}/${Number(week.slice(8))} からの週の要点</p>${n.points}` : '<p class="lead" style="margin:0">毎週の数字と、おすすめ道路の集計。</p>') + more;
+  } catch (e) { $("stats").innerHTML = head + more; }
+}
+
 async function load() {
   let d;
   try {
@@ -113,6 +125,7 @@ document.addEventListener("click", async (e) => {
   setTimeout(() => { b.textContent = "コピー"; }, 1600);
 });
 load();
+loadStats();
 </script>
 </body>
 </html>

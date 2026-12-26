@@ -170,6 +170,17 @@ test("曲がり具合は500mごと。短い半端で跳ね上がらない", () =
   assert.equal(bins[0].from, 0);
 });
 
+test("曲がり具合は、渡された生成の値を使う（間引いた線からだと小さく出る）。渡されないときだけ線から測る", () => {
+  const html = fs.readFileSync(path.join(__dirname, "../public/road-builder.html"), "utf8");
+  const server = fs.readFileSync(path.join(__dirname, "../server.js"), "utf8");
+  assert.match(html, /const envRequest = [\s\S]{0,260}curviness: metricsOf\(seg\)\.curviness/, "選んだ道の環境に、一覧と同じ曲がり具合を渡す");
+  assert.match(server, /curviness: Number\.isFinite\(it\.curviness\) \? it\.curviness : null/);
+  const bend = [...line(139, 139.01), [139.01, 35.01]], d = doc([section({}, line(139, 139.01))]);
+  assert.equal(measure(roadOf(bend, { curviness: 731 }), d).summary.curviness, 731);
+  const own = measure(roadOf(bend, { curviness: null }), d).summary.curviness;
+  assert.ok(own > 0 && own < 731, String(own));
+});
+
 test("県境をまたぐ道は、両方の県の数字を使う", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "env-"));
   fs.writeFileSync(path.join(dir, "14.json"), JSON.stringify(doc([section({ width: 60 }, line(139, 139.02))])));

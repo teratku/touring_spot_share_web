@@ -1,6 +1,6 @@
 "use strict";
 /**
- * localPortal.js — 管理ツールの入口（/）・文書（/docs）・データの扱い（/data）の窓口。
+ * localPortal.js — 管理ツールの入口（/）・数字（/stats）・文書（/docs）・データの扱い（/data）の窓口。
  *
  * ⚠️ 利用者の要望（2026-12-26）: 手元だけで動くサイトに、文書・データの扱い・手元のツールをまとめる。
  * ⚠️ 127.0.0.1 の管理ツール専用。文書には方針や数字の報告が入っているので、公開サイト（public/）へ移さないこと
@@ -11,13 +11,15 @@ const markdown = require("./markdown");
 const localTools = require("./localTools");
 const accessRules = require("./accessRules");
 const dataHandling = require("./dataHandling");
+const localStats = require("./localStats");
+const roadStats = require("./roadStats");
 
 /** 手元のブラウザからだけ答える（127.0.0.1 を別の名前で開かせるページに、文書を読ませない） */
 const isLocalHost = (host) => /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(String(host || ""));
 
 /** ほかの画面の見出しに付ける「入口へ戻る」。⚠️ 見出しの色はページごとに違うので、色は受け継ぐ */
 const HOME_LINK = '<a href="/" title="手元のツールの入口へ" style="color:inherit;text-decoration:none;font-size:13px;white-space:nowrap;border:1px solid currentColor;border-radius:8px;padding:4px 10px;opacity:.9">← 入口</a>';
-const NO_HOME_LINK = new Set(["home.html", "docs.html", "data.html"]);
+const NO_HOME_LINK = new Set(["home.html", "stats.html", "docs.html", "data.html"]);
 function withHomeLink(html, file) {
   return NO_HOME_LINK.has(file) ? html : html.replace(/<header(?:\s[^>]*)?>/, (m) => `${m}${HOME_LINK}`);
 }
@@ -58,6 +60,7 @@ function decodeURIComponentSafe(s) { try { return decodeURIComponent(s); } catch
  */
 function mountLocalPortal(app, sendHtml) {
   app.get("/", (_req, res) => sendHtml(res, "home.html"));
+  app.get("/stats", (_req, res) => sendHtml(res, "stats.html"));
   app.get("/docs", (_req, res) => sendHtml(res, "docs.html"));
   app.get("/data", (_req, res) => sendHtml(res, "data.html"));
 
@@ -101,6 +104,34 @@ function mountLocalPortal(app, sendHtml) {
     // ⚠️ SVG の中の動きを止める（画像として見せるだけ）
     if (/\.svg$/i.test(file)) res.set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src data:");
     res.sendFile(file, { dotfiles: "allow" });
+  });
+
+  /** 週の数字（毎週の報告と同じ計算）と、書いてある精査 */
+  app.get("/api/local/stats", async (_req, res) => {
+    try { res.json({ ...(await localStats.series()), reports: localStats.reports() }); }
+    catch (e) { res.status(500).json({ error: e.message, reports: localStats.reports() }); }
+  });
+
+  app.get("/api/local/stats/reports", (_req, res) => res.json(localStats.reports()));
+
+  app.get("/api/local/stats/notes", (req, res) => {
+    const docs = localDocs.listDocs();
+    const doc = docs.find((d) => d.id === localStats.reportId(req.query.week));
+    const parts = doc && localStats.notesOf(doc.text);
+    if (!parts) return res.status(404).json({ error: "この週の精査はまだ書かれていません" });
+    const html = (text) => (text ? renderDoc({ ...doc, text }, docs).html : "");
+    res.json({ id: doc.id, title: doc.title, points: html(parts.points), rest: html(parts.rest) });
+  });
+
+  /** 季節のグラフ（weekly.py が書いた1枚の HTML） */
+  app.get("/api/local/stats/season", (req, res) => {
+    const file = localStats.seasonFile(req.query.week);
+    return file ? res.sendFile(file, { dotfiles: "allow" }) : res.status(404).send("この週のグラフはありません");
+  });
+
+  app.get("/api/local/road-stats", async (_req, res) => {
+    try { res.json(await roadStats.load()); }
+    catch (e) { res.status(500).json({ error: e.message }); }
   });
 
   app.get("/api/local/data", (_req, res) => {
