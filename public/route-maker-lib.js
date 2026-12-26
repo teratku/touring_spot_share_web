@@ -283,6 +283,8 @@
 
   /** 現在地から作った道で、保存しない始まりの長さ（m・直線）。アプリの「ルートを共有」で「出発地の近く」とみなす距離と同じ */
   var CURRENT_LOCATION_CUT_METERS = 500;
+  /** いちど離れたあとも、この道のり（m）の中で 500m 以内に戻る道なら、戻った分も切る */
+  var CURRENT_LOCATION_REENTRY_METERS = 3000;
 
   /**
    * 現在地から作った道の始まりを切る（アプリへ渡す前に使う）。切れないときは null（線を渡さない）。
@@ -290,6 +292,8 @@
    *    現在地のまま残っていた（プライバシーポリシー1（9）は「現在地から」の出発地を保存しないと書いている）。
    * ⚠️ 切るのは、線の始まりと現在地の**両方から** 500m 離れた最初の点まで。最初の立ち寄り先より先は切らない
    *    （切ると立ち寄り先が黙って消える）。そこまでに 500m 離れなければ null（アプリが同じ条件で作り直す）
+   * ⚠️ **切り口は線の点の上でなく、まっすぐな所の途中に置く**（`cutPlace`）。点は交差点・曲がり角のことがあり、
+   *    アプリが切り口まで引いた道が横の通りから入ってきて、始まりに繋げない（実際の道60本で確かめた・2026-12-26）
    * ⚠️ **知っている項目だけで組み直す。** 丸ごと写すと、点の番号を持つ項目がずれたまま残り、位置の入った項目が
    *    あとから増えたときに現在地が漏れる。サーバの応答に項目を足したら、ここに入れるか捨てるかを決める
    *    （service/test/routeMakerCurrentLocation.test.js が見る）
@@ -298,18 +302,20 @@
     if (!route || !route.polyline || !Array.isArray(route.steps)) return null;
     var points = decodePolyline(route.polyline), steps = route.steps;
     var hidden = [points[0]].concat(ok(here) ? [here] : []);
-    var cut = 0;
-    while (cut < points.length && hidden.some(function (h) { return roughDistance(points[cut], h) < CURRENT_LOCATION_CUT_METERS; })) cut++;
-    var first = steps.findIndex(function (st) { return st.endIndex > cut; });
-    var stop = steps.findIndex(function (st) { return st.isLegEnd; });
-    if (first < 0 || (stop >= 0 && first > stop)) return null;
-
     var walked = [0];
     for (var i = 1; i < points.length; i++) walked.push(walked[i - 1] + roughDistance(points[i - 1], points[i]));
+    var stop = steps.findIndex(function (st) { return st.isLegEnd; });
+    var place = cutPlace(points, walked, stop >= 0 ? steps[stop].beginIndex : points.length - 1, function (p) {
+      return hidden.some(function (h) { return roughDistance(p, h) < CURRENT_LOCATION_CUT_METERS; });
+    });
+    if (!place) return null;
+    var cut = place.index, start = walked[cut] + place.into;
+    var first = steps.findIndex(function (st) { return st.endIndex > cut; });
+    if (first < 0 || (stop >= 0 && first > stop)) return null;
     /** 点の番号 begin〜end の区間のうち、切ったあとに残る割合 */
     function kept(begin, end) {
       var all = walked[end] - walked[begin];
-      return begin >= cut || !(all > 0) ? 1 : (walked[end] - walked[cut]) / all;
+      return walked[begin] >= start || !(all > 0) ? 1 : (walked[end] - start) / all;
     }
     function spans(list) {
       return (list || []).filter(function (sp) { return sp.end > cut; }).map(function (sp) {
@@ -321,13 +327,13 @@
     var rest = steps.slice(first).map(function (st) {
       return Object.assign({}, st, { beginIndex: st.beginIndex - cut, endIndex: st.endIndex - cut });
     });
-    if (steps[first].beginIndex < cut) rest[0] = Object.assign(headStep(steps[first], kept(steps[first].beginIndex, steps[first].endIndex)),
+    if (walked[steps[first].beginIndex] < start) rest[0] = Object.assign(headStep(steps[first], kept(steps[first].beginIndex, steps[first].endIndex)),
                                                                { beginIndex: 0, endIndex: rest[0].endIndex });
     function sum(list, key) { return list.reduce(function (a, st) { return a + (st[key] || 0); }, 0); }
     var names = JSON.stringify(rest), out = {
       totalDistanceMeters: Math.max(0, route.totalDistanceMeters - (sum(steps, "distanceMeters") - sum(rest, "distanceMeters"))),
       totalDurationSeconds: Math.max(0, route.totalDurationSeconds - (sum(steps, "durationSeconds") - sum(rest, "durationSeconds"))),
-      polyline: encodePolyline(points.slice(cut)),
+      polyline: encodePolyline([place.point].concat(points.slice(cut + 1))),
       steps: rest,
       kindSpans: spans(route.kindSpans), jamSpans: spans(route.jamSpans), narrowSpans: spans(route.narrowSpans),
       wastefulLoopSpans: spans(route.wastefulLoopSpans),
@@ -353,6 +359,31 @@
         return Object.assign({}, t, { begin: Math.max(0, (t.begin || 0) - cut), end: Math.max(0, (t.end || 0) - cut) });
       });
     }
+  }
+
+  /**
+   * 切り口を決める: `index` 番目の点から次の点へ `into` m 入った所（`point`）。切れないときは null。
+   * near は「現在地に近すぎるか」、stop は最初の立ち寄り先の点の番号（そこまでに必ず線を残す）
+   */
+  function cutPlace(points, walked, stop, near) {
+    var out = 0;
+    while (out < stop && near(points[out])) out++;
+    if (out >= stop) return null;
+    // 離れたあとにまた近くを通るなら、そこまで切る（立ち寄り先まで切ることになるなら、はじめに離れた所で切る）
+    var again = -1;
+    for (var i = out; i < stop && walked[i] - walked[out] <= CURRENT_LOCATION_REENTRY_METERS; i++) if (near(points[i])) again = i;
+    if (again >= 0 && again + 1 < stop) out = again + 1;
+    // まっすぐ 50m 以上ある所の 25m 先。無ければ（山道など）500m のうちでいちばん長い所の途中
+    var best = null;
+    for (var k = out; k < stop && walked[k] - walked[out] <= 500; k++) {
+      var length = walked[k + 1] - walked[k], into = Math.min(25, length / 2), t = into / length;
+      if (!(length > 0) || (best && length <= best.length)) continue;
+      var p = { lat: points[k].lat + (points[k + 1].lat - points[k].lat) * t, lng: points[k].lng + (points[k + 1].lng - points[k].lng) * t };
+      if (near(p)) continue;
+      best = { index: k, into: into, point: p, length: length };
+      if (length >= 50) break;
+    }
+    return best || { index: out, into: 0, point: points[out] };
   }
 
   /**

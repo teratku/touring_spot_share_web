@@ -59,9 +59,6 @@ const FLOWS = [
 
 /** 気をつけること。level: fix（ポリシーや見た目と違う・直すか決める）・know（決めたとおりだが知っておく） */
 const NOTES = [
-  { id: "web-route-policy", level: "fix", title: "Webで作ったルートの「選んだ道の線と曲がり方」が、ポリシーに書かれていない",
-    text: "プライバシーポリシーの1（9）が挙げているのは、名前・行き先・出発地・条件・距離・所要時間。実際は、選んだ道の線と曲がり方も保存している。出発地も「プランの最初の場所から」のときだけと書いているが、検索で選んだ出発地も保存する。本人だけが読める場所。直し方は、ポリシーに書き足すこと。",
-    code: ["web:public/privacypolicy/privacypolicy.html（1（9））", "web:public/route-maker.html（sendToApp）"], rows: ["web-route"] },
   { id: "private-shared-route", level: "fix", title: "共有ルートを「非公開」にしても、規則の上では誰でも読める",
     text: "「非公開」は一覧から外すだけで、IDを知っていれば中身と線のファイルを開ける。",
     code: ["web:firestore.rules（shared_routes）", "web:storage.rules（routes）"], rows: ["shared-route"] },

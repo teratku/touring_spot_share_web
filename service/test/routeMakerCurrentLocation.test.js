@@ -67,7 +67,8 @@ test("現在地から500m の線・指示・名前を残さず、残りの道の
   const out = R.withoutCurrentLocation(route, at(0, 20));
   assert.strictEqual(JSON.stringify(route), before, "画面で使っている候補を書き換えた");
   const line = R.decodePolyline(out.polyline);
-  assert.strictEqual(line.length, 36, "切る場所が違う（0〜400m の点は 500m 未満・500m の点から残す）");
+  assert.strictEqual(line.length, 36, "切る場所が違う（500m の点の 25m 先から残す）");
+  assert.ok(Math.abs(meters(line[0], at(0)) - 526) < 3, `線の始まりが ${Math.round(meters(line[0], at(0)))}m（点の上でなく、まっすぐな所の途中で切る）`);
   line.forEach((p) => assert.ok(meters(p, at(0)) >= 499, "現在地から500m以内の線が残った"));
   checkWhole(out);
   const text = JSON.stringify(out);
@@ -81,9 +82,9 @@ test("途中から始まる指示は「この道を進む」だけにする（�
   assert.strictEqual(head.maneuver, "straight", "過ぎた所の右折を案内する");
   assert.strictEqual(head.instruction, "国道1号を直進します。", "「通る道」の一覧は指示の文から道の名前を読む");
   assert.deepStrictEqual([head.roadName, head.spokenRoad, head.laneCount, head.prefecture], ["国道1号", "国道1号線", 2, "埼玉県"]);
-  assert.deepStrictEqual([head.distanceMeters, head.durationSeconds], [1500, 150]);
-  assert.deepStrictEqual(head.passForks, [{ meters: 700, side: "left", kind: "sideRoad" }], "通り過ぎる側道の位置がずれた・過ぎた側道が残った");
-  assert.deepStrictEqual([head.tollMeters, head.expresswayMeters, head.tollExpresswayMeters], [1500, 40, 40], "有料の長さが指示より長い");
+  assert.deepStrictEqual([head.distanceMeters, head.durationSeconds], [1475, 148]);
+  assert.deepStrictEqual(head.passForks, [{ meters: 675, side: "left", kind: "sideRoad" }], "通り過ぎる側道の位置がずれた・過ぎた側道が残った");
+  assert.deepStrictEqual([head.tollMeters, head.expresswayMeters, head.tollExpresswayMeters], [1475, 40, 40], "有料の長さが指示より長い");
   for (const key of ["atSignal", "signalsBefore", "turnChoice", "approachLaneCount", "twoStageRightTurn", "intersectionName", "towardNames"]) {
     assert.ok(!head[key], `過ぎた曲がり角の ${key} が残った`);
   }
@@ -92,8 +93,8 @@ test("途中から始まる指示は「この道を進む」だけにする（�
 
 test("区間（色・混みやすい・細い）は残った分だけ・料金の額はそのまま・規制は切った所のものだけ外す", () => {
   const out = R.withoutCurrentLocation(sample(), at(0));
-  assert.deepStrictEqual(out.kindSpans, [{ begin: 0, end: 9, kind: "toll", meters: 900 }, { begin: 9, end: 35, kind: "surface", meters: 2600 }]);
-  assert.deepStrictEqual(out.jamSpans, [{ begin: 0, end: 5, meters: 500, extraSeconds: 50 }]);
+  assert.deepStrictEqual(out.kindSpans, [{ begin: 0, end: 9, kind: "toll", meters: 875 }, { begin: 9, end: 35, kind: "surface", meters: 2600 }]);
+  assert.deepStrictEqual(out.jamSpans, [{ begin: 0, end: 5, meters: 475, extraSeconds: 48 }]);
   assert.deepStrictEqual(out.narrowSpans, [{ begin: 17, end: 19, meters: 200, widthM: 5 }]);
   assert.deepStrictEqual(out.wastefulLoopSpans, [{ begin: 16, end: 20, meters: 400 }]);
   assert.deepStrictEqual(out.tollFee.trips, [{ system: "N", begin: 0, end: 25, cash: 500, etc: 400 }], "入口から出口までの料金が変わった");
@@ -104,12 +105,52 @@ test("区間（色・混みやすい・細い）は残った分だけ・料金�
   assert.strictEqual(R.withoutCurrentLocation(sample({ tollFee: null }), at(0)).tollFee, null);
 });
 
-test("ちょうど曲がり角で切れたら、その曲がり方は残す", () => {
+test("曲がり角の上では切らない（横の通りから入ってきて、始まりに繋げない）", () => {
   const route = sample();
   route.steps.splice(1, 1, step(3, 5, { roadName: "市道" }), step(5, 20, { roadName: "国道1号", intersectionName: "国道入口" }));
   const out = R.withoutCurrentLocation(route, at(0));
-  assert.deepStrictEqual([out.steps[0].maneuver, out.steps[0].intersectionName, out.steps[0].distanceMeters], ["turn-right", "国道入口", 1500]);
+  assert.deepStrictEqual([out.steps[0].maneuver, out.steps[0].roadName, out.steps[0].distanceMeters], ["straight", "国道1号", 1475], "角の上で切った・過ぎた角の右折が残った");
+  assert.ok(!JSON.stringify(out).includes("国道入口"));
   checkWhole(out);
+});
+
+/** 点の位置だけ決めて、1つの指示と到着だけの道を作る */
+function plain(points) {
+  const n = points.length - 1, len = Math.round(points.slice(1).reduce((a, p, i) => a + meters(points[i], p), 0));
+  return sample({ polyline: R.encodePolyline(points), totalDistanceMeters: len, totalDurationSeconds: n * 10, kindSpans: [], jamSpans: [], narrowSpans: [], wastefulLoopSpans: [],
+    tollFee: null, restrictionHits: [], steps: [step(0, n, { distanceMeters: len }), step(n, n, { maneuver: "", isLegEnd: true })] });
+}
+
+test("切り口は、まっすぐ50m以上ある所の25m先。無ければ、いちばん長い所の途中", () => {
+  // 500m を出たあと 20m おきの点が続き、580m から 100m まっすぐ
+  const bends = [0, 520, 540, 560, 580, 680, 900, 2000].map((m) => at(m));
+  assert.ok(Math.abs(meters(R.decodePolyline(R.withoutCurrentLocation(plain(bends), at(0)).polyline)[0], at(0)) - 606) < 3, "短い所で切った");
+  // ずっと細かい点の山道（500m のあいだに 50m 以上の所が無い）。いちばん長い 40m の所の真ん中
+  const hills = [0, 200, 400]; for (let m = 520; m < 800; m += 20) hills.push(m); hills.push(800, 840); for (let m = 860; m <= 1200; m += 20) hills.push(m); hills.push(2000);
+  assert.ok(Math.abs(meters(R.decodePolyline(R.withoutCurrentLocation(plain(hills.map((m) => at(m))), at(0)).polyline)[0], at(0)) - 822) < 3, "いちばん長い所を選んでいない");
+  // ⚠️ 点と点のあいだが現在地に近づく所では切らない（両端は 500m 離れていても、入ってすぐ 500m 以内になる）
+  const inward = plain([at(0), at(0, 505), at(-505, 0), at(-3000, 0)]);
+  const cut = R.decodePolyline(R.withoutCurrentLocation(inward, at(0)).polyline);
+  assert.ok(meters(cut[0], at(0)) >= 499, "切り口が現在地から500m 以内");
+  checkWhole(R.withoutCurrentLocation(inward, at(0)));
+  // 立ち寄り先の先のほうがまっすぐでも、立ち寄り先の手前で切る
+  const stopNear = plain([0, 520, 540, 900, 2000].map((m) => at(m)));
+  stopNear.steps = [step(0, 2, { distanceMeters: 540 }), step(2, 2, { maneuver: "", isLegEnd: true }), step(2, 4, { distanceMeters: 1460 }), step(4, 4, { maneuver: "", isLegEnd: true })];
+  const kept = R.withoutCurrentLocation(stopNear, at(0));
+  assert.deepStrictEqual(kept && kept.steps.map((s) => s.isLegEnd), [false, true, false, true], "立ち寄り先の先で切ろうとして、線を渡さない");
+});
+
+test("離れたあとにまた現在地の近くを通るなら、そこまで切る（3km まで・立ち寄り先は越えない）", () => {
+  const back = [0, 300, 600, 700, 600, 400, 300, 400, 600, 800, 3000];               // 700m まで行って 300m まで戻り、また離れる
+  const line = R.decodePolyline(R.withoutCurrentLocation(plain(back.map((m) => at(m))), at(0)).polyline);
+  assert.strictEqual(line.length, 3);
+  line.forEach((p) => assert.ok(meters(p, at(0)) >= 499, "戻ってきた所の線が残った"));
+  // 3km より先で戻る道（立ち寄らずに一周して戻る）は、そこまでは切らない
+  const far = [0, 300, 600, 2500, 4000, 2500, 400, 600, 3000];
+  assert.strictEqual(R.decodePolyline(R.withoutCurrentLocation(plain(far.map((m) => at(m))), at(0)).polyline).length, 7);
+  // 行き先が現在地のそばでも、はじめに離れた所からの線は渡す
+  const home = [0, 300, 600, 1000, 600, 400, 300];
+  assert.ok(R.withoutCurrentLocation(plain(home.map((m) => at(m))), at(0)), "行き先が近いだけで線を渡さない");
 });
 
 test("線の始まりと現在地の両方から500m 離す（線は道に載った所から始まるので、現在地とはずれる）", () => {
