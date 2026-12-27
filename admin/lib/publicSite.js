@@ -57,6 +57,8 @@ function mountPublicSite(app, publicDir, options) {
     if (!target) return res.status(404).send("見つかりません: " + req.path);
     res.redirect(302, target);
   });
+  // 冬季閉鎖の道ごとのページは関数が作る（functions/winterPages.js）。手元には無いので本番で開く
+  app.get(/^\/winter(\/[\w%-]*)?$/, (req, res) => res.redirect(302, HOSTING_ORIGIN + req.path));
   app.use(express.static(publicDir));
 }
 

@@ -232,7 +232,7 @@ test("送る項目は GA4 に登録済みの名前だけ・打った文字や名
 });
 
 test("すべてのページとブログの雛形が同じ版を読む（JS は1年キャッシュ）", () => {
-  const files = [...used, "functions/blog-detail-template.html", "assets-src/guide/build.py"];
+  const files = [...used, "functions/blog-detail-template.html", "functions/winterPages.js", "assets-src/guide/build.py"];
   const versions = new Set(files.flatMap((f) => [...read(f).matchAll(/\/analytics\.js\?v=(\d+)/g)].map((m) => m[1])));
   assert.deepStrictEqual([...versions], ["3"]);
   assert.ok(used.length >= 36);

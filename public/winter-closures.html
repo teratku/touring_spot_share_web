@@ -19,7 +19,7 @@
 <script defer src="/__/firebase/12.4.0/firebase-analytics-compat.js"></script>
 <script defer src="/__/firebase/init.js"></script>
 <!-- 並べ方はアプリの「冬季閉鎖」と同じ（winter-closures-lib.js） -->
-<script src="/winter-closures-lib.js?v=1"></script>
+<script src="/winter-closures-lib.js?v=2"></script>
 <script src="/roads-lib.js?v=4"></script>
 <script src="/conquest/prefecture-data.js"></script>
 <script defer src="/analytics.js?v=3"></script>
@@ -164,6 +164,9 @@
     var raw = state.all.filter(function (r) { return !state.prefecture || r.prefecture === state.prefecture; });
     var byId = {};
     raw.forEach(function (r) { byId[r.id] = r; });
+    // 道ごとのページ（/winter/<名前>）。⚠️ 県で絞る前の全部でまとめる（県境の道は1ページなので、絞ると名前が変わる）
+    var pageOf = {};
+    W.roads(state.all).forEach(function (x) { x.restrictions.forEach(function (r) { pageOf[r.id] = x.slug; }); });
     var entries = W.entries(raw, new Date());
     var count = function (s) { return entries.filter(function (e) { return e.status === s; }).length; };
     summary.innerHTML = entries.length
@@ -185,7 +188,9 @@
         var status = W.statusText(e);
         return '<li class="wc-item wc-item--' + e.status + '">' +
           '<span class="wc-icon" aria-hidden="true">❄️</span>' +
-          "<div><div><span class=\"wc-name\">" + esc(e.name) + "</span>" +
+          "<div><div>" + (pageOf[e.id]
+            ? '<a class="wc-name" href="/winter/' + encodeURIComponent(pageOf[e.id]) + '" data-track="winter_road">' + esc(e.name) + "</a>"
+            : '<span class="wc-name">' + esc(e.name) + "</span>") +
             (state.prefecture ? "" : '<span class="wc-pref">' + esc(e.prefecture) + "</span>") + "</div>" +
             '<div class="wc-period">' + esc(e.schedule || "期間は確認中") + "</div>" +
             (e.note ? '<div class="wc-note">' + esc(e.note) + "</div>" : "") +

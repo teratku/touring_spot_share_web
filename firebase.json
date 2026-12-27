@@ -94,6 +94,10 @@
         "destination": "/index.html"
       },
       {
+        "source": "/winter/**",
+        "function": "winterClosurePage"
+      },
+      {
         "source": "/s/**",
         "function": "spotShare"
       },

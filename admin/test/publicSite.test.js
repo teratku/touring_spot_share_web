@@ -45,6 +45,10 @@ test("管理ツールの画面が先で、無いパスだけ公開サイトが�
   const sdk = await fetch(`${base}/__/firebase/12.4.0/firebase-app-compat.js`, { redirect: "manual" });
   assert.strictEqual(sdk.headers.get("location"), `${HOSTING_ORIGIN}/__/firebase/12.4.0/firebase-app-compat.js`);
   assert.strictEqual((await fetch(`${base}/__/firebase/12.4.0/evil.js`, { redirect: "manual" })).status, 404);
+  // 冬季閉鎖の道のページは関数が作る。手元の一覧から押したら本番で開く
+  const winter = await fetch(`${base}/winter/gunma-shigakusatsu`, { redirect: "manual" });
+  assert.strictEqual(winter.headers.get("location"), `${HOSTING_ORIGIN}/winter/gunma-shigakusatsu`);
+  assert.strictEqual((await fetch(`${base}/winter-closures.html`)).status, 200, "一覧まで本番へ回している");
 });
 
 test("管理ツール（server.js）は無い .html を次へ回し、公開サイトを最後に付ける", () => {

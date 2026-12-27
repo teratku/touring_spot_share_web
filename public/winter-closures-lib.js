@@ -110,9 +110,48 @@
     return months.length && months.length < 12 ? months.join("・") + "月" : "";
   }
 
+  // ---- 発表で確かめた日付か（アプリの WinterClosureCertainty と同じ・利用者の判断 2026-12-27） ----
+
+  /** その開通日の前にいちばん近い閉鎖日（from は 1115 の形） */
+  function closeBefore(from, open) {
+    for (var y = open.getFullYear(); y >= open.getFullYear() - 1; y--) {
+      var d = new Date(y, Math.floor(from / 100) - 1, from % 100);
+      if (d < open) return d;
+    }
+    return null;
+  }
+  /** メモに出てくるその日（"4/21"）。"14/21" や "4/210" には当てない */
+  function mentions(note, d) {
+    return new RegExp("(^|[^0-9/])" + (d.getMonth() + 1) + "/" + d.getDate() + "(?![0-9])").test(note);
+  }
+  /**
+   * その冬の閉鎖日と開通日が、発表で確かめた日付か（false は前の年の日付なので「例年◯日ごろ」と出す）。
+   * ⚠️ 登録は毎年同じ月日で持っているので、日付だけでは今年の発表か分からない。**メモの書き方で決める**:
+   *    「2026〜27年は 11/11 13時〜4/21 10時」のように、その冬の年と日付が両方あり「未発表」が無いときだけ発表済み
+   * ⚠️ 閉鎖日と開通日は別々に見る（磐梯山ゴールドラインは閉鎖日だけ発表済み）
+   * varies: 開通日が年でかなり違い「例年◯日ごろ」と言えない道（前の年に開いた日として出す）
+   */
+  function certaintyOf(noteText, close, open) {
+    var note = String(noteText || "");
+    // 冬の呼び名は閉まる日で決める（1月に閉まる道も、その前の年からの冬）
+    var y = close.getMonth() >= 6 ? close.getFullYear() : close.getFullYear() - 1;
+    var season = y + "〜" + String((y + 1) % 100).padStart(2, "0") + "年";
+    var announced = note.indexOf(season) >= 0 && note.indexOf("未発表") < 0;
+    var vague = /(解除|開通)[^・。（）]*(頃|ごろ)/.test(note);
+    var openFixed = announced && !vague && mentions(note, open);
+    return {
+      season: season, closeFixed: announced && mentions(note, close), openFixed: openFixed,
+      // ⚠️ 今年の日付が発表で確かめられたら、そちらを答えにする
+      varies: !openFixed && note.indexOf("開通日は年でかなり違う") >= 0 &&
+              note.indexOf((open.getFullYear() - 1) + "年は") >= 0 && mentions(note, open),
+    };
+  }
+
   function entryOf(r, today) {
+    // fixed: days で数えている日（閉鎖中なら開通日、ほかは閉鎖日）が発表で確かめた日付か
+    // lastYear: 開通日が年でかなり違う道の、その日に開いた年
     var base = { name: r.name, prefecture: r.prefecture || "", schedule: scheduleOf(r), note: r.note || "",
-                 checkedAt: r.checkedAt || "", id: r.id, days: null, reopens: null };
+                 checkedAt: r.checkedAt || "", id: r.id, days: null, reopens: null, closes: null, fixed: false, lastYear: null };
     var p = normalizePeriod(r.activePeriod);
     if (!p) {
       base.status = closedByMonths(r, today) ? "closed" : "open";
@@ -127,11 +166,17 @@
       base.status = "closed";
       base.days = daysBetween(today, reopen);
       base.reopens = (reopen.getMonth() + 1) + "/" + reopen.getDate();
+      var c = certaintyOf(r.note, closeBefore(start, reopen), reopen);
+      base.fixed = c.openFixed;
+      if (c.varies) base.lastYear = reopen.getFullYear() - 1;
       return base;
     }
-    var days = daysBetween(today, nextDate(start, today));
+    var close = nextDate(start, today), end2 = nextDate(end, close);
+    var days = daysBetween(today, close);
     base.status = days <= SOON_DAYS ? "soon" : "open";
     base.days = days;
+    base.closes = (close.getMonth() + 1) + "/" + close.getDate();
+    base.fixed = certaintyOf(r.note, close, new Date(end2.getFullYear(), end2.getMonth(), end2.getDate() + 1)).closeFixed;
     return base;
   }
 
@@ -159,11 +204,50 @@
     });
   }
 
-  /** 右に出す文言（「4/25 開通予定（あと1日）」「あと13日で閉鎖」） */
+  /**
+   * 右に出す文言。発表で確かめた日付だけ「4/25 開通予定（あと1日）」「あと13日で閉鎖」と言い切る。
+   * ⚠️ 確かめていない道は「例年 4/25ごろ開通」。前の年の日付に「予定」や「あと◯日」を付けない（利用者の判断 2026-12-27）
+   */
   function statusText(e) {
     if (e.days === null) return "";
-    if (e.status === "closed") return e.reopens ? e.reopens + " 開通予定（あと" + e.days + "日）" : "";
+    if (e.status === "closed") {
+      if (e.fixed) return e.reopens + " 開通予定（あと" + e.days + "日）";
+      return e.lastYear ? e.lastYear + "年は " + e.reopens + " に開通" : "例年 " + e.reopens + "ごろ開通";
+    }
+    if (!e.fixed) return "例年 " + e.closes + "ごろ閉鎖";
     return e.days === 0 ? "今日から閉鎖" : "あと" + e.days + "日で閉鎖";
+  }
+
+  // ---- 道ごとのページ（/winter/<slug>。functions/winterPages.js が作る・利用者の判断 2026-12-27） ----
+
+  /** 登録の id → ページの名前（"winter-gunma-shigakusatsu" → "gunma-shigakusatsu"） */
+  function slugOf(id) { return String(id || "").replace(/^winter-/, ""); }
+
+  /**
+   * 道ごとにまとめる（1本＝1ページ）。
+   * ⚠️ 県境をまたぐ道は県ごとに登録がある（八幡平アスピーテライン＝秋田県・岩手県）。同じ道のページが2つできると
+   *    検索でどちらも弱くなるので、**名前と期間が同じなら県をまたいで1本**にする（X の「今週閉まる道」と同じ決まり）。
+   *    同じ県で名前が同じなら、期間が違っても1本（区間ごとに日が違う道）
+   * slug は id の並びでいちばん前のもの。slugs は同じ道のほかの id（開いたら slug へ移す）
+   * @returns [{slug, slugs, name, prefectures, restrictions}]
+   */
+  function roads(restrictions) {
+    var out = [];
+    (restrictions || []).filter(function (r) { return r && r.kind === "winterClosure" && r.id && r.name; })
+      .slice().sort(function (a, b) { return a.id < b.id ? -1 : a.id > b.id ? 1 : 0; })
+      .forEach(function (r) {
+        var pref = r.prefecture || "", schedule = scheduleOf(r);
+        var same = out.filter(function (x) {
+          return x.name === r.name && x.restrictions.some(function (y) {
+            return (y.prefecture || "") === pref || scheduleOf(y) === schedule;
+          });
+        })[0];
+        if (!same) { same = { slug: slugOf(r.id), slugs: [], name: r.name, prefectures: [], restrictions: [] }; out.push(same); }
+        same.slugs.push(slugOf(r.id));
+        if (pref && same.prefectures.indexOf(pref) < 0) same.prefectures.push(pref);
+        same.restrictions.push(r);
+      });
+    return out;
   }
 
   /** 位置からいちばん当てはまる県（囲みが重なるときは小さい囲み。アプリと同じ） */
@@ -183,6 +267,8 @@
     parseMonthDay: parseMonthDay, normalizePeriod: normalizePeriod, monthsOfPeriod: monthsOfPeriod,
     describePeriod: describePeriod, periodText: periodText, periodContains: periodContains,
     entries: entries, statusText: statusText, prefectureAt: prefectureAt,
+    nextDate: nextDate, scheduleOf: scheduleOf, slugOf: slugOf, roads: roads,
+    closeBefore: closeBefore, certaintyOf: certaintyOf,
   };
   root.TSSWinter = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;

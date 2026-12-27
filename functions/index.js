@@ -4,6 +4,7 @@ const { onDocumentUpdated } = require("firebase-functions/v2/firestore");
 const admin = require("firebase-admin");
 const fs = require("fs");
 const path = require("path");
+const winterPages = require("./winterPages");
 
 admin.initializeApp();
 const db = admin.firestore();
@@ -223,6 +224,76 @@ exports.routeShare = functions.https.onRequest(async (req, res) => {
   }
 });
 
+// ===== 冬季閉鎖の道ごとのページ =====
+// /winter/<slug>。中身は winterPages.js（利用者の判断 2026-12-27）。元はアプリと同じ road_restrictions（読むだけ）。
+// ⚠️ 1ページで全県の規制とおすすめ道路のファイルを読むので、関数の中でしばらく持っておく（住所の側でも20分持つ）
+const RESTRICTIONS_KEEP_MS = 10 * 60 * 1000;
+const RECOMMEND_KEEP_MS = 6 * 60 * 60 * 1000;
+let restrictionsKept = null;
+let recommendKept = {};
+
+async function winterRestrictions() {
+  if (!restrictionsKept || Date.now() - restrictionsKept.at > RESTRICTIONS_KEEP_MS) {
+    const snap = await db.collection("road_restrictions").get();
+    const list = [];
+    snap.forEach((doc) => {
+      const d = doc.data() || {};
+      (d.restrictions || []).forEach((r) => {
+        if (r && r.kind === "winterClosure") list.push(Object.assign({}, r, { prefecture: r.prefecture || d.prefecture || "" }));
+      });
+    });
+    restrictionsKept = { at: Date.now(), list };
+  }
+  return restrictionsKept.list;
+}
+
+/** おすすめ道路の配信データ（アプリと同じ）。⚠️ 読めなくてもページは出す（近くの道の欄が無いだけ） */
+async function recommendSegments(prefectures) {
+  if (!prefectures.length) return [];
+  try {
+    if (!recommendKept.index || Date.now() - recommendKept.at > RECOMMEND_KEEP_MS) {
+      const doc = await db.collection("road_recommend").doc("_index").get();
+      recommendKept = { at: Date.now(), index: Object.values((doc.exists && doc.data().prefectures) || {}), files: {} };
+    }
+    const kept = recommendKept;
+    const lists = await Promise.all(kept.index.filter((e) => e && e.fileName && prefectures.includes(e.prefecture)).map(async (e) => {
+      if (!kept.files[e.fileName]) {
+        const r = await fetch("https://firebasestorage.googleapis.com/v0/b/biketeilen.appspot.com/o/" +
+          encodeURIComponent("Json/road_recommend/" + e.fileName) + "?alt=media", { signal: AbortSignal.timeout(8000) });
+        if (!r.ok) throw new Error("road_recommend " + e.fileName + " " + r.status);
+        kept.files[e.fileName] = (await r.json()).segments || [];
+      }
+      return kept.files[e.fileName];
+    }));
+    return lists.flat();
+  } catch (e) {
+    console.warn("winterClosurePage: おすすめ道路を読めません", e);
+    return [];
+  }
+}
+
+exports.winterClosurePage = functions.https.onRequest(async (req, res) => {
+  try {
+    // /winter/<slug>。後ろに余分な階層があれば道の名前と合わないので 404 になる
+    let slug = "";
+    try { slug = decodeURIComponent((req.path || "").replace(/^\/winter\/?/, "").replace(/\/$/, "")); } catch (e) { slug = "?"; }
+    const restrictions = await winterRestrictions();
+    const answer = winterPages.respond(slug, restrictions, await recommendSegments(winterPages.prefecturesFor(slug, restrictions)));
+    res.set("Cache-Control", "public, max-age=600, s-maxage=1200");
+    if (answer.location) {
+      const query = (req.url || "").split("?")[1];
+      res.redirect(answer.status, answer.location + (query ? "?" + query : ""));
+      return;
+    }
+    res.status(answer.status).send(answer.html);
+  } catch (e) {
+    console.error("winterClosurePage error:", e);
+    // ⚠️ 404 にしない。検索から消える（一時の不調は 503）
+    res.set("Cache-Control", "no-store");
+    res.status(503).send(winterPages.messagePage("いま表示できません", "しばらくしてから、もう一度開いてください。"));
+  }
+});
+
 // ===== リファラル報酬（紹介した友達の初回アクション達成で付与） =====
 // 紹介者・被紹介者ともに userInfo/{uid}.firstActionCompletedAt が初めてセットされた
 // タイミングで発火。クライアントが呼び出すエンドポイントは不要（イベント駆動）。
@@ -343,12 +414,20 @@ const STATIC_SITEMAP_URLS = [
   { loc: "https://touringspotshare.com/about.html", changefreq: "monthly", priority: "0.9" },
   { loc: "https://touringspotshare.com/support.html", changefreq: "monthly", priority: "0.6" },
   { loc: "https://touringspotshare.com/routes.html", changefreq: "daily", priority: "0.8" },
+  { loc: "https://touringspotshare.com/winter-closures.html", changefreq: "daily", priority: "0.9" },
+  { loc: "https://touringspotshare.com/roads.html", changefreq: "weekly", priority: "0.9" },
+  { loc: "https://touringspotshare.com/michinoeki.html", changefreq: "monthly", priority: "0.7" },
+  { loc: "https://touringspotshare.com/features.html", changefreq: "monthly", priority: "0.7" },
   { loc: "https://touringspotshare.com/blog/blog.html", changefreq: "weekly", priority: "0.7" },
   { loc: "https://touringspotshare.com/badges/badges.html", changefreq: "monthly", priority: "0.5" },
   { loc: "https://touringspotshare.com/conquest/conquest.html", changefreq: "monthly", priority: "0.5" },
   { loc: "https://touringspotshare.com/completion/completion.html", changefreq: "monthly", priority: "0.5" },
   { loc: "https://touringspotshare.com/privacypolicy/privacypolicy.html", changefreq: "yearly", priority: "0.3" },
   { loc: "https://touringspotshare.com/termsofservice/termsofservice.html", changefreq: "yearly", priority: "0.3" },
+  // 操作ガイド（public/guide）。⚠️ ページを足したらここにも足す（admin/test/sitemap.test.js が見張る）
+  ...["", "achievements.html", "candidates.html", "discover.html", "fun-mode.html", "michinoeki.html", "nav-settings.html",
+    "nav.html", "plan.html", "record.html", "roads.html", "route.html", "small-bike.html", "spot-post.html", "web-route.html"]
+    .map((f) => ({ loc: "https://touringspotshare.com/guide/" + f, changefreq: "monthly", priority: "0.6" })),
 ];
 
 // 現状のコーパス規模を把握する手段が無いため、安全側の上限として各コレクション最新5000件に制限。
@@ -373,17 +452,20 @@ function toLastmod(ts) {
 
 exports.sitemapXml = functions.https.onRequest(async (req, res) => {
   try {
-    const [blogSnap, spotSnap, routeSnap] = await Promise.all([
+    const [blogSnap, spotSnap, routeSnap, winter] = await Promise.all([
       db.collection("blog_posts").where("status", "==", "published")
         .orderBy("createdAt", "desc").limit(SITEMAP_PER_COLLECTION_CAP).get(),
       db.collection("imagedownload")
         .orderBy("createTimeTimeStamp", "desc").limit(SITEMAP_PER_COLLECTION_CAP).get(),
       db.collection("shared_routes")
         .orderBy("createdAt", "desc").limit(SITEMAP_PER_COLLECTION_CAP).get(),
+      // ⚠️ 規制が読めなくても、ほかのページの一覧は出す
+      winterRestrictions().catch((e) => { console.warn("sitemapXml: 冬季閉鎖を読めません", e); return []; }),
     ]);
 
     const urls = [];
     STATIC_SITEMAP_URLS.forEach((u) => urls.push(sitemapUrlEntry(u.loc, null, u.changefreq, u.priority)));
+    winterPages.sitemapEntries(winter).forEach((u) => urls.push(sitemapUrlEntry(u.loc, u.lastmod, "daily", "0.8")));
     blogSnap.forEach((doc) => urls.push(sitemapUrlEntry(
       "https://touringspotshare.com/blog/blog-detail.html?id=" + doc.id,
       toLastmod(doc.data().createdAt), "weekly", "0.6"
