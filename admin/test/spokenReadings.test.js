@@ -68,8 +68,10 @@ test("指示の名前の欄を全部見る・IC と JCT は前の部分でも引
   const names = namesOfStep({
     roadName: "国道20号", intersectionName: "芝浦4丁目", towardPlaces: ["川越", "Kawagoe"],
     exitNames: ["海老名JCT"], towardNames: ["R246"], branchNames: [" 圏央道 "],
+    roadChanges: [{ meters: 500, spokenRoad: "富士川街道", roadName: "富士川街道／42", roadNames: ["富士川街道", "42"] }],
   });
-  assert.deepStrictEqual(names, ["国道20号", "芝浦4丁目", "川越", "海老名JCT", "海老名", "圏央道"]);
+  assert.deepStrictEqual(names, ["国道20号", "芝浦4丁目", "川越", "海老名JCT", "海老名", "圏央道",
+    "富士川街道／42", "富士川街道", "富士川街道"]);
 });
 
 test("経路の名前のうち、読みの分かったものだけを返す（線の番号の点で場所を決める）", () => {

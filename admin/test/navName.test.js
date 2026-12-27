@@ -105,10 +105,9 @@ test("道路名を交差点名と間違えない", (t) => {
     const name = intersectionName(m);
     if (!name) continue;
     const roads = [...(m.street_names || []), ...(m.begin_street_names || [])];
-    for (const road of roads) {
-      assert.ok(!(name === road || name.includes(road) || road.includes(name)),
-        `道路名「${road}」を交差点名として拾っている（${JSON.stringify(roads)}）`);
-    }
+    // ⚠️ 文字が重なるだけなら場所の名前（昌平橋と昌平橋通り）。つないだ名前は区切って照らす
+    const parts = roads.flatMap((road) => road.split(/[/／、]/).map((x) => x.trim()));
+    assert.ok(!parts.includes(name), `道路名「${name}」を交差点名として拾っている（${JSON.stringify(roads)}）`);
   }
 });
 
@@ -155,6 +154,32 @@ test("包含関係でも道路名と見なす", (t) => {
     verbal_transition_alert_instruction: "玉川通りを右方向です。",
     street_names: ["246", "246/玉川通り"],
   }), null, "道路名を含む名前を交差点名にしている");
+});
+
+test("道路名の一部と同じだけの交差点名は捨てない", () => {
+  // ⚠️ 実走の報告（2026-12-27・秋葉原）: 昌平橋が「信号を右折です」と名前なしで案内されていた。
+  //    ほかは全国の経路で実際に捨てていたもの
+  for (const [place, roads] of [
+    ["昌平橋", ["17", "昌平橋通り", "Shoheibashi-dori Ave."]],
+    ["県庁前", ["県庁前通り"]],
+    ["東通り入口", ["東通り"]],
+    ["三上橋東", ["31", "三上橋"]],
+    ["馬場2丁目", ["大津能登川長浜線", "otsu-notogawa-nagahama line", "2"]],
+    ["安曇野インター", ["安曇野インター堀金線", "57"]],
+  ]) {
+    assert.strictEqual(intersectionName({
+      verbal_transition_alert_instruction: `${place}を右方向です。`, street_names: roads,
+    }), place);
+  }
+});
+
+test("道路名をつないだ形・「線」を省いた形は交差点名にしない", () => {
+  const name = (head, roads) => intersectionName({
+    verbal_transition_alert_instruction: `${head}を右方向です。`, begin_street_names: roads });
+  assert.strictEqual(name("17/昌平橋通り", ["17", "昌平橋通り"]), null);
+  assert.strictEqual(name("環状7号", ["318", "環状7号線"]), null);
+  // つないだ中に道路名でないものがあれば場所の名前
+  assert.strictEqual(name("昌平橋/昌平橋通り", ["17", "昌平橋通り"]), "昌平橋/昌平橋通り");
 });
 
 // MARK: 読み上げの形

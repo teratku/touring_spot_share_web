@@ -173,6 +173,11 @@ function spokenRoadName(maneuver, opts = {}) {
   return firstJapanese(names);
 }
 
+/** つないだ名前（「246/玉川通り」）を1つずつに分ける */
+function roadParts(name) {
+  return typeof name === "string" ? name.split(/[/／、]/).map((x) => x.trim()).filter(Boolean) : [];
+}
+
 /**
  * 曲がる交差点の名前を取り出す。
  *
@@ -204,14 +209,13 @@ function intersectionName(maneuver) {
 
   // ⚠️ **道路名と同じものは交差点名ではない。** 「甲州街道を東方向です」の
   //    「甲州街道」は入る道であって、曲がる場所ではない。
-  //    ⚠️ 片方がもう片方を含むことがある（"玉川通り" と "246/玉川通り"）ので
-  //       完全一致だけで見ないこと。
-  const roads = [...(maneuver.street_names || []),
-                 ...(maneuver.begin_street_names || [])];
-  for (const road of roads) {
-    if (typeof road !== "string" || !road) continue;
-    if (head === road || head.includes(road) || road.includes(head)) return null;
-  }
+  // ⚠️ **名前の一部が重なるだけでは道路名とみなさない**（実走の報告 2026-12-27・秋葉原）。
+  //    以前は文字が含まれるかで見ていて、「昌平橋」（道は昌平橋通り）・「県庁前」（県庁前通り）・
+  //    「三上橋東」（三上橋）・「馬場2丁目」（道の番号が 2）を捨て、名前の無い「信号を右折です」になっていた。
+  //    「246/玉川通り」のようにつないだ名前は、区切って1つずつ照らす
+  const roads = new Set([...(maneuver.street_names || []), ...(maneuver.begin_street_names || [])]
+    .flatMap(roadParts));
+  if (roadParts(head).every((part) => roads.has(part) || roads.has(`${part}線`))) return null;
   return head;
 }
 

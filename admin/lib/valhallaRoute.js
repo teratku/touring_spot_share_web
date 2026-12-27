@@ -1342,6 +1342,12 @@ const TURN_BEYOND_TIMEOUT_MS = 5_000;
 const ROAD_FORK_MIN_METERS = 150;
 /** 道の分かれ目で「直進」と言える曲がりの大きさ（度）。これ以上は「右方向」「左方向」 */
 const ROAD_FORK_STRAIGHT_DEGREES = 30;
+/** 指示の無い曲がりを拾う曲がりの大きさ（度）。まっすぐの道が別にあるときはこれ以上（`findSilentBends`） */
+const SILENT_BEND_DEGREES = 35;
+/** まっすぐの道が無くても、曲がりとして拾う大きさ（度）。丁字路・十字路 */
+const SILENT_BEND_TURN_DEGREES = 60;
+/** 指示の無い曲がりで分けるとき、前後それぞれに要る長さ（m）。これより近ければ、その曲がる案内の続き */
+const SILENT_BEND_MIN_METERS = 50;
 
 /**
  * 本線の途中の「出口」→「寄る」を、手前の指示にまとめる。まとめた数を返す。
@@ -1413,6 +1419,124 @@ function findRoadForks(edges) {
   }
   return out;
 }
+
+/**
+ * 同じ名前の道のまま交差点で曲がるのに、Valhalla が指示を出さない点を探す。
+ *
+ * ⚠️ **実走の報告（2026-12-27）**: 「同じ道路だが、左折や右折が発生しているのに、曲がる指示がなかった」。
+ *    Valhalla は名前が続くと「道なり」とみなして黙ることがある。国道385号（33.39503,130.41129）の右折・
+ *    国道158号（36.20634,137.60349）の鋭い右など。全国40経路 3,043km で9か所（2026-12-28・山道も入れて数えた）。
+ *    ⚠️ 報告の走り（秋葉原・朝霞）はこれではなく、指示はあって言い方と間合いが悪かった（アプリ側の直し）
+ * ⚠️ **まっすぐ行ける道が別にあるときだけ**（道が曲がっているだけの所で喋らない）。
+ *    60度以上の曲がりは、まっすぐの道が無くても、ほかに入れる道があれば拾う
+ *
+ * @param {Array} edges `/trace_attributes` の edges
+ * @returns {Array<{begin:number,end:number,names:string[],turn:number}>} 番号は線の点
+ */
+function findSilentBends(edges) {
+  const out = [];
+  for (let i = 0; i + 1 < (edges || []).length; i++) {
+    const e = edges[i], next = edges[i + 1];
+    const relative = (heading) => ((heading - e.end_heading + 540) % 360) - 180;
+    const turn = relative(next.begin_heading), size = Math.abs(turn);
+    if (!(size >= SILENT_BEND_DEGREES)) continue;
+    const others = ((e.end_node || {}).intersecting_edges || []).filter(isEnterableRoad)
+      .map((x) => Math.abs(relative(x.begin_heading)));
+    const straight = others.some((a) => a <= ROAD_FORK_STRAIGHT_DEGREES && a <= size - 15);
+    const crossing = size >= SILENT_BEND_TURN_DEGREES && others.some((a) => a <= 120);
+    if (!straight && !crossing) continue;
+    out.push({ begin: e.end_shape_index, end: e.end_shape_index, names: next.names || [], turn });
+  }
+  return out;
+}
+
+/**
+ * 走る道の名前の区切り（同じ名前が続く区間）。橋・トンネルの名前と、名前の無い所は前の道の続きとみなす。
+ * 「この先、直進で富士川街道に入ります」と言う材料（`attachRoadChanges`）。
+ *
+ * ⚠️ 名前が1つでも重なれば同じ道（「246/玉川通り」→「玉川通り」）
+ *
+ * @param {Array} edges `/trace_attributes` の edges
+ * @returns {Array<{begin:number,end:number,names:string[]}>} 番号は線の点
+ */
+function roadNameRuns(edges) {
+  const out = [];
+  let begin = 0;
+  for (const e of edges || []) {
+    const names = (e.names || []).filter((n) => typeof n === "string" && n.trim());
+    const last = out[out.length - 1];
+    const carried = !names.length || names.every((n) => STRUCTURE_NAME.test(n) || !hasJapaneseOrNumber(n));
+    if (last && (carried || names.some((n) => last.last.includes(n)))) {
+      last.end = e.end_shape_index;
+      // ⚠️ 見比べるのはいちばん新しい名前。区間の名前には、通して続く名前（番号）が残るよう重なりを先に置く
+      if (!carried) {
+        last.names = [...last.names.filter((n) => names.includes(n)), ...last.names.filter((n) => !names.includes(n)),
+                      ...names.filter((n) => !last.names.includes(n))];
+        last.last = names;
+      }
+    } else if (!carried) {
+      out.push({ begin, end: e.end_shape_index, names, last: names });
+    }
+    begin = e.end_shape_index;
+  }
+  return out.map(({ last, ...run }) => run);
+}
+/** 橋・トンネルの名前（道の名前が変わったことにしない） */
+const STRUCTURE_NAME = /(橋|トンネル|隧道|高架|陸橋|架道橋|bridge|tunnel|viaduct|橋（[^）]*）|橋\([^)]*\))$/i;
+const hasJapaneseOrNumber = (name) => /[\u3040-\u30ff\u4e00-\u9fff]|^\d+$/.test(name);
+
+/**
+ * 指示ごとに「直進のまま道の名前が変わる所」（`roadChanges`）を付ける。
+ *
+ * ⚠️ **利用者の要望（2026-12-28）**: 「直進（別の道路に変わる時）道路名もあるとユーザーの安心度が上がる」。
+ *    全国40経路 3,043km で28か所（短い区間・橋の名前などを除いて数えた）。前は何も言っていなかった
+ * ⚠️ **指示は分けない。** 分けると古いアプリが路線の境目ごとに「直進です」と言い、次の曲がりまでの距離も切れる。
+ *    指示の頭からの距離で添え、アプリが手前で1回だけ言う（`passForks` と同じ形）
+ * ⚠️ 短い区間・同じ呼び方・曲がる所のそばは言わない。高速は言わない（JCT の案内がある）
+ *
+ * @param {Array} steps 指示
+ * @param {Array<{begin:number,end:number,names:string[]}>} runs `roadNameRuns`（経路の線の番号）
+ * @param {Array<[number,number]>} points 経路の線
+ * @param {(names:string[], step:object)=>string|null} spoken 読み上げの呼び方
+ */
+function attachRoadChanges(steps, runs, points, spoken) {
+  const cum = [0];
+  for (let i = 1; i < points.length; i++) cum.push(cum[i - 1] + metersBetween(points[i - 1], points[i]));
+  for (const st of steps) {
+    st.roadChanges = [];
+    if (st.roadKind === "expressway" || st.beginIndex == null || st.endIndex == null) continue;
+    const start = cum[st.beginIndex] || 0, finish = cum[st.endIndex] || 0;
+    let now = st.spokenRoad;
+    // この指示の中で始まる名前だけ（頭の名前は曲がる案内が言っている）
+    for (const [n, run] of (runs || []).entries()) {
+      if (run.begin <= st.beginIndex) {
+        if (run.end > st.beginIndex && !now) now = spoken(run.names, st);
+        continue;
+      }
+      if (run.begin >= st.endIndex) break;
+      const name = spoken(run.names, st);
+      if (!name || name === now) continue;
+      const meters = cum[run.begin] - start;
+      const until = Math.min(finish, cum[Math.min(run.end, points.length - 1)]);
+      // 次の区切りが同じ呼び方なら続けて数える
+      let length = until - cum[run.begin];
+      for (let k = n + 1; k < runs.length && runs[k].begin < st.endIndex && spoken(runs[k].names, st) === name; k++) {
+        length = Math.min(finish, cum[Math.min(runs[k].end, points.length - 1)]) - cum[run.begin];
+      }
+      // ⚠️ 長さは次の曲がり角までで切ってある（曲がる手前で変わる名前も、ここで落ちる）
+      if (length < ROAD_CHANGE_MIN_METERS) continue;
+      // 曲がった所のすぐ先で変わる名前は言わないが、いま走っている道としては覚える（あとで比べる）
+      if (meters < ROAD_CHANGE_NEAR_TURN_METERS) { now = name; continue; }
+      st.roadChanges.push({ meters: Math.round(meters), spokenRoad: name, roadName: run.names.join("／"),
+                            roadNames: run.names, index: run.begin });
+      now = name;
+    }
+  }
+}
+/** 曲がった所からこれより近い名前の変わり目は言わない（m） */
+const ROAD_CHANGE_NEAR_TURN_METERS = 200;
+/** 変わった先の名前がこれより短ければ言わない（m） */
+const ROAD_CHANGE_MIN_METERS = 700;
 
 /**
  * 曲がる指示で、同じ側に出られる道が何本あり、経路がそのどれに入るかを見つける。
@@ -1643,13 +1767,26 @@ async function junctionSpans(encodedShape, costing, baseUrl) {
     const last = map.length ? map[map.length - 1] : 0;
     const toRoute = (n) => (map[n] !== undefined ? map[n] : last);
     const edges = json.edges.map((e) => ({ ...e, end_shape_index: toRoute(e.end_shape_index) }));
+    // ⚠️ 名前の区切りの始まりは「前の辺の終わり」の番号。最初の辺は区間の頭（0）
+    const runs = roadNameRuns(edges);
     return [...findRoadForks(edges).map((x) => ({ ...x, kind: "fork" })),
+            ...findSilentBends(edges).map((x) => ({ ...x, kind: "bend" })),
+            ...runs.map((x) => ({ ...x, kind: "road" })),
             ...findTurnChoices(edges).map((x) => ({ ...x, kind: "choice" })),
             ...findTurnStraights(json.edges, matched)
               .map((x) => ({ ...x, begin: toRoute(x.begin), end: toRoute(x.end), kind: "straight" }))];
   } catch (e) {
     return [];
   }
+}
+
+/** 分けた指示の種類（Valhalla の番号）。30度未満は直進・60度未満は斜め・それ以上は右左折・135度からは鋭く */
+function maneuverTypeForTurn(turn) {
+  const size = Math.abs(turn), right = turn > 0;
+  if (size < ROAD_FORK_STRAIGHT_DEGREES) return 8;
+  if (size < SILENT_BEND_TURN_DEGREES) return right ? 9 : 16;
+  if (size < 135) return right ? 10 : 15;
+  return right ? 11 : 14;
 }
 
 /**
@@ -1673,14 +1810,17 @@ function splitStepsAtRoadForks(steps, points, forks) {
     if (i < 0 || steps[i].roadKind === "expressway") continue;
     const s = steps[i];
     const head = lengthOf(s.beginIndex, at), tail = lengthOf(at, s.endIndex);
-    if (head < ROAD_FORK_MIN_METERS || tail < ROAD_FORK_MIN_METERS) continue;
-    const type = fork.turn >= ROAD_FORK_STRAIGHT_DEGREES ? 9 : fork.turn <= -ROAD_FORK_STRAIGHT_DEGREES ? 16 : 8;
+    // ⚠️ 指示の無い曲がり（`findSilentBends`）は、近くても分ける（曲がれないほうが困る）
+    const least = fork.kind === "bend" ? SILENT_BEND_MIN_METERS : ROAD_FORK_MIN_METERS;
+    if (head < least || tail < least) continue;
+    const type = maneuverTypeForTurn(fork.turn);
     const headShare = head / (head + tail);
     const after = {
       ...s,
       maneuver: MANEUVER[type],
       valhallaType: type,
-      instruction: `${{ 8: "直進", 9: "右方向", 16: "左方向" }[type]}です。その先${fork.names.join("/")}です。`,
+      instruction: `${type === 8 ? "直進" : fork.turn > 0 ? "右方向" : "左方向"}です。`
+        + (fork.names.length ? `その先${fork.names.join("/")}です。` : ""),
       roadName: fork.names.join("／"),
       roadNames: fork.names,
       _maneuver: { street_names: fork.names },
@@ -1690,6 +1830,8 @@ function splitStepsAtRoadForks(steps, points, forks) {
       exitNumbers: exitNumbers({}),
       branchNames: branchNames({}),
       isCurvyAhead: shouldSayFollowTheRoad(points.slice(at, s.endIndex + 1)),
+      // 指示の無い曲がりで足した指示か（調べ用。アプリへは渡さない）
+      silentBend: fork.kind === "bend",
       distanceMeters: s.distanceMeters - Math.round(s.distanceMeters * headShare),
       durationSeconds: s.durationSeconds - Math.round(s.durationSeconds * headShare),
       beginIndex: at,
@@ -1805,6 +1947,8 @@ async function buildResult(trip, opts, costing, variantOptions, 診断) {
   const 交差点 = opts.withAdmins === false || opts.withRoadClass === false ? []
     : await spansOverLegs(trip, legMaps, (sh) => junctionSpans(sh, costing, opts.baseUrl));
   const 道の分かれ目 = splitStepsAtRoadForks(steps, points, 交差点.filter((x) => x.kind === "fork"));
+  // ⚠️ **同じ名前の道のまま曲がるのに指示の無い所も分ける**（`findSilentBends`。実走の報告 2026-12-27）
+  const 指示の無い曲がり = splitStepsAtRoadForks(steps, points, 交差点.filter((x) => x.kind === "bend"));
   // ⚠️ **同じ側に道が何本もあるときの選び方**（`findTurnChoices`）。アプリが「3本あるうち
   //    いちばん手前の道です」と言う。分けた後の指示に付ける（番号が動く）。
   //    ⚠️ まっすぐ進んだ先の同じ側の道も数える（三島 2026-11-25。`attachTurnChoices`）
@@ -1827,6 +1971,9 @@ async function buildResult(trip, opts, costing, variantOptions, 診断) {
       { prefecture: step.prefecture, style: opts.roadNameStyle });
     delete step._maneuver;
   }
+  // ⚠️ **直進のまま道の名前が変わる所**（`attachRoadChanges`）。県が決まって読み上げ名を作れるようになってから
+  attachRoadChanges(steps, 交差点.filter((x) => x.kind === "road"), points, (names, step) =>
+    spokenRoadName(names, { prefecture: step.prefecture, style: opts.roadNameStyle }));
 
   // ⚠️ **所要時間を実際の走りに近づける。** Valhalla は maxspeed 未登録の道に
   //    90km/h などを当てるので、下道の指示に上限をかける。
@@ -2069,6 +2216,8 @@ async function buildResult(trip, opts, costing, variantOptions, 診断) {
     uTurns: steps.filter((s) => s.maneuver.startsWith("uturn")).length,
     //: 道が分かれる点で分けた指示の数（`splitStepsAtRoadForks`）
     roadForkSplits: 道の分かれ目,
+    //: 同じ名前の道のまま曲がるのに指示が無く、足した指示の数（`findSilentBends`）
+    silentBendSplits: 指示の無い曲がり,
     //: 手前の指示にまとめた偽の出口の数（料金所の車線の描き方で出る。`mergeFalseExits`）
     falseExitsMerged: 偽の出口,
     //: 小道に入って戻ってくる形。見つけた数と、塞いで消せた数
@@ -3279,5 +3428,5 @@ module.exports = { routeWithValhalla, costingOptionsFor, displacementSettings, F
   adminSpans,
   FERRY_EXCLUDE_DEGREES, FERRY_EXCLUDE_TRIES, FERRY_MANEUVER,
   SHIMANAMI, shimanamiLocations, chainEntry, bridgePasses, alternatesNoMoreFerry,
-  roadClassSpans, roadClassAndForks, traceInPieces, tracePieces, encode6, decode6, passedForksOf, attachPassForks, speedSpans, SIGNAL_RADIUS_METERS, BASE, mergeFalseExits, findRoadForks, findTurnChoices, findTurnStraights, countTurnBeyond, attachTurnChoices, splitStepsAtRoadForks, forkSide, forkSides, routeIndexMap,
+  roadClassSpans, roadClassAndForks, traceInPieces, tracePieces, encode6, decode6, passedForksOf, attachPassForks, findSilentBends, roadNameRuns, attachRoadChanges, speedSpans, SIGNAL_RADIUS_METERS, BASE, mergeFalseExits, findRoadForks, findTurnChoices, findTurnStraights, countTurnBeyond, attachTurnChoices, splitStepsAtRoadForks, forkSide, forkSides, routeIndexMap,
   isTwoStageRightTurn, approachHeading };

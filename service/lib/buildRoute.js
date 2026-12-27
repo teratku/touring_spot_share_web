@@ -93,6 +93,12 @@ function toAppRoute(route) {
       ? step.passForks.filter((f) => Number.isFinite(f.meters) && (f.side === "left" || f.side === "right"))
         .map((f) => ({ meters: f.meters, side: f.side, kind: f.kind === "branch" ? "branch" : "sideRoad" }))
       : [],
+    // ⚠️ **直進のまま道の名前が変わる所**（{meters: 指示の始まりから, spokenRoad, roadName}）。
+    //    アプリは手前で「この先、直進で富士川街道に入ります」と言う（利用者の要望 2026-12-28）。古いアプリは読まない
+    roadChanges: Array.isArray(step.roadChanges)
+      ? step.roadChanges.filter((c) => Number.isFinite(c.meters) && c.spokenRoad)
+        .map((c) => ({ meters: c.meters, spokenRoad: c.spokenRoad, roadName: c.roadName || null }))
+      : [],
     // ⚠️ **曲がる手前の道の片側の車線数。** アプリは2以上のとき「左折は左端・右折は右端の車線」を推定して言う。
     //    無い・1のときは黙ること（車線数を作らない）
     approachLaneCount: Number.isInteger(step.approachLaneCount) ? step.approachLaneCount : null,

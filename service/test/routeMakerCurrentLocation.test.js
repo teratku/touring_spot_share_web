@@ -16,7 +16,7 @@ const at = (m, east = 0) => ({ lat: 35 + m * LAT, lng: 139 + (east * LAT) / Math
 const meters = (a, b) => Math.hypot((a.lat - b.lat) * 111320, (a.lng - b.lng) * 111320 * Math.cos((a.lat * Math.PI) / 180));
 const step = (begin, end, extra) => ({ maneuver: "turn-right", instruction: "右折です。", roadName: null, spokenRoad: null, roadNames: [],
   intersectionName: null, towardNames: [], valhallaType: 10, distanceMeters: (end - begin) * 100, durationSeconds: (end - begin) * 10,
-  atSignal: true, signalsBefore: [100], passForks: [], turnChoice: { count: 2, position: 1 }, approachLaneCount: 2, twoStageRightTurn: true,
+  atSignal: true, signalsBefore: [100], passForks: [], roadChanges: [], turnChoice: { count: 2, position: 1 }, approachLaneCount: 2, twoStageRightTurn: true,
   roadKind: "surface", tollMeters: 0, expresswayMeters: 0, tollExpresswayMeters: 0, beginIndex: begin, endIndex: end, isLegEnd: false, ...extra });
 
 /** 北へ 100m おきに点を置いた 4km の道。0〜300m が自宅のそばの通り、300m〜3km が国道、3km の所が最初の立ち寄り先 */
@@ -89,6 +89,20 @@ test("途中から始まる指示は「この道を進む」だけにする（�
     assert.ok(!head[key], `過ぎた曲がり角の ${key} が残った`);
   }
   assert.deepStrictEqual(out.steps[1], { ...sample().steps[2], beginIndex: 15, endIndex: 25 }, "切っていない指示まで変えた");
+});
+
+test("直進のまま道の名前が変わる所は、切った分だけ近づける。もう過ぎた名前なら、いまの道の名前にする", () => {
+  const change = (meters, n) => ({ meters, spokenRoad: `国道${n}号線`, roadName: `国道${n}号／${n}` });
+  const headOf = (...roadChanges) => {
+    const r = sample();
+    r.steps[1] = { ...r.steps[1], roadChanges };
+    return R.withoutCurrentLocation(r, at(0)).steps[0];
+  };
+  const later = headOf(change(100, 2), change(1000, 3));   // 切るのは 225m
+  assert.deepStrictEqual([later.roadName, later.spokenRoad, later.roadNames], ["国道2号／2", "国道2号線", ["国道2号", "2"]]);
+  assert.strictEqual(later.instruction, "国道2号／2を直進します。");
+  assert.deepStrictEqual(later.roadChanges, [{ ...change(1000, 3), meters: 775 }]);
+  assert.strictEqual(headOf(change(1000, 3)).roadName, "国道1号", "まだ先の名前にした");
 });
 
 test("区間（色・混みやすい・細い）は残った分だけ・料金の額はそのまま・規制は切った所のものだけ外す", () => {

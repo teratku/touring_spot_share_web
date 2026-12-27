@@ -104,7 +104,9 @@ function readingAt(table, name, lat, lon) {
 /** 指示が言うかもしれない名前（日本語のものだけ） */
 function namesOfStep(step) {
   const list = [step.roadName, step.spokenRoad, ...(step.roadNames || []), step.intersectionName,
-    ...(step.towardNames || []), ...(step.towardPlaces || []), ...(step.exitNames || []), ...(step.branchNames || [])];
+    ...(step.towardNames || []), ...(step.towardPlaces || []), ...(step.exitNames || []), ...(step.branchNames || []),
+    // 直進のまま道の名前が変わる所（「この先、直進で富士川街道に入ります」）
+    ...(step.roadChanges || []).flatMap((c) => [c.roadName, c.spokenRoad, ...(c.roadNames || [])])];
   const out = [];
   for (const n of list) {
     if (typeof n !== "string") continue;

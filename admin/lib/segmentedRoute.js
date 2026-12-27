@@ -343,6 +343,11 @@ function mergeRuns(parts, stopAfter, runs, probes) {
             passForks: [...(prev.passForks || []),
                         ...(head.passForks || []).map((f) => ({ ...f, meters: f.meters + (prev.distanceMeters || 0) }))],
           } : {}),
+          // 直進のまま道の名前が変わる所（`roadChanges`）も同じ直し方で持ち越す
+          ...(prev.roadChanges || head.roadChanges ? {
+            roadChanges: [...(prev.roadChanges || []),
+                          ...(head.roadChanges || []).map((c) => ({ ...c, meters: c.meters + (prev.distanceMeters || 0) }))],
+          } : {}),
         };
         own = own.slice(1);
       }

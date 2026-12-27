@@ -392,15 +392,22 @@
    */
   function headStep(step, share) {
     var meters = Math.round((step.distanceMeters || 0) * share), gone = (step.distanceMeters || 0) - meters;
+    // 直進のまま道の名前が変わる所（roadChanges）。もう過ぎた変わり目があれば、いま走っている道はその名前
+    var changes = step.roadChanges || [];
+    var road = changes.filter(function (c) { return c.meters <= gone; }).pop()
+      || { roadName: step.roadName, spokenRoad: step.spokenRoad, roadNames: step.roadNames };
     var out = {
       maneuver: "straight", valhallaType: 8,
-      instruction: (step.roadName ? step.roadName + "を" : "") + "直進します。",
-      roadName: step.roadName || null, spokenRoad: step.spokenRoad || null, roadNames: step.roadNames || [],
+      instruction: (road.roadName ? road.roadName + "を" : "") + "直進します。",
+      roadName: road.roadName || null, spokenRoad: road.spokenRoad || null,
+      roadNames: road.roadNames || (road.roadName ? road.roadName.split("／") : []),
       prefecture: step.prefecture || null, laneCount: step.laneCount == null ? null : step.laneCount,
       isCurvyAhead: !!step.isCurvyAhead, roadKind: step.roadKind,
       distanceMeters: meters, durationSeconds: Math.round((step.durationSeconds || 0) * share),
       passForks: (step.passForks || []).filter(function (f) { return f.meters > gone; })
         .map(function (f) { return Object.assign({}, f, { meters: f.meters - gone }); }),
+      roadChanges: changes.filter(function (c) { return c.meters > gone; })
+        .map(function (c) { return Object.assign({}, c, { meters: c.meters - gone }); }),
       isLegEnd: step.isLegEnd === true,
     };
     // 有料・高速の長さは、指示の長さを超えないように切り詰める

@@ -692,13 +692,15 @@ function switchParts({ prevNames, headNames, headKind = "expressway", headToward
   const p1 = { lengthMeters: 160, durationSeconds: 20, points: [[139.3322, 35.3878], [139.3317, 35.3864]],
     steps: [{ maneuver: "turnLeft", valhallaType: 15, instruction: "下砂田を左方向です。", roadName: prevNames.join("／"),
               roadNames: prevNames, roadKind: "surface", distanceMeters: 160, durationSeconds: 20, beginIndex: 0, endIndex: 1,
-              passForks: [{ meters: 60, side: "left", kind: "sideRoad" }] },
+              passForks: [{ meters: 60, side: "left", kind: "sideRoad" }],
+              roadChanges: [{ meters: 70, spokenRoad: "旧道" }] },
             { maneuver: "none", valhallaType: 4, instruction: "目的地に到着しました。", roadKind: "surface",
               distanceMeters: 0, durationSeconds: 0, beginIndex: 1, endIndex: 1, isLegEnd: true }] };
   const p2 = { lengthMeters: 26000, durationSeconds: 1390, points: [[139.3317, 35.3864], turnTo, [139.3290, 35.3800]],
     steps: [{ maneuver: "straight", valhallaType: 1, instruction: "南西方向です。", roadName: headNames.join("／"),
               roadNames: headNames, roadKind: headKind, towardNames: headToward, distanceMeters: 26000, durationSeconds: 1390,
-              beginIndex: 0, endIndex: 2, passForks: [{ meters: 9386, side: "left", kind: "sideRoad" }] },
+              beginIndex: 0, endIndex: 2, passForks: [{ meters: 9386, side: "left", kind: "sideRoad" }],
+              roadChanges: [{ meters: 9000, spokenRoad: "新道" }] },
             { maneuver: "none", valhallaType: 4, instruction: "目的地に到着しました。", roadKind: "surface",
               distanceMeters: 0, durationSeconds: 0, beginIndex: 2, endIndex: 2, isLegEnd: true }] };
   return [p1, p2];
@@ -776,6 +778,8 @@ test("同じ道が続く切り替え地点では、出発を足し、そのあ�
   assert.deepStrictEqual(merged.steps[0].passForks,
     [{ meters: 60, side: "left", kind: "sideRoad" }, { meters: 9546, side: "left", kind: "sideRoad" }],
     "足した出発のあいだの分かれ道を落とした・ずらしていない");
+  assert.deepStrictEqual(merged.steps[0].roadChanges.map((c) => [c.meters, c.spokenRoad]), [[70, "旧道"], [9160, "新道"]],
+    "足した出発のあいだの道の名前の変わり目を落とした・ずらしていない");
 });
 
 test("実際の経路: 県道63号から伊勢原IC で小田原厚木道路へ入る切り替え地点に「分岐を右方向」が出る（Valhalla）", async (t) => {

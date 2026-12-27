@@ -9,7 +9,8 @@
 const test = require("node:test");
 const assert = require("node:assert");
 const { findRoadForks, findTurnChoices, findTurnStraights, countTurnBeyond, attachTurnChoices,
-        splitStepsAtRoadForks } = require("../lib/valhallaRoute");
+        splitStepsAtRoadForks, findSilentBends, roadNameRuns, attachRoadChanges,
+        routeWithValhalla, BASE } = require("../lib/valhallaRoute");
 
 const R125 = ["125", "国道125号"];
 const R3 = ["さいたま栗橋線", "3", "主要地方道さいたま栗橋線"];
@@ -297,4 +298,132 @@ test("曲がる指示に先の道を足す（順は変えない）・問い合�
   } finally {
     global.fetch = realFetch;
   }
+});
+
+// MARK: 同じ名前の道のまま曲がるのに指示の無い所（実走の報告 2026-12-27）
+
+const R385 = ["385", "国道385号"];
+const bendOf = (turn, others, names = R385) => findSilentBends([
+  { names: R385, end_shape_index: 10, begin_heading: 0, end_heading: 0, end_node: { intersecting_edges: others } },
+  { names, end_shape_index: 30, begin_heading: (turn + 360) % 360, end_heading: 0 },
+]);
+
+test("まっすぐの道が別にあって、経路が35度以上曲がるなら拾う", () => {
+  assert.deepStrictEqual(bendOf(-40, [road(5)]), [{ begin: 10, end: 10, names: R385, turn: -40 }]);
+  assert.strictEqual(bendOf(35, [road(350)]).length, 1);
+  assert.deepStrictEqual(bendOf(34, [road(5)]), [], "ゆるい曲がりで喋る");
+});
+
+test("まっすぐの道が無ければ、60度以上の曲がりだけ拾う", () => {
+  assert.deepStrictEqual(bendOf(50, [road(270)]), [], "道が曲がっているだけの所で喋る");
+  assert.strictEqual(bendOf(90, [road(270)]).length, 1, "丁字路で曲がるのに黙る");
+  assert.deepStrictEqual(bendOf(90, []), [], "交差点でない曲がりで喋る");
+  assert.deepStrictEqual(bendOf(90, [road(180)]), [], "来た道だけの所で喋る");
+});
+
+test("入れない道・歩道・店の出入り口は、別の道に数えない", () => {
+  assert.deepStrictEqual(bendOf(50, [road(0, "backward")]), []);
+  assert.deepStrictEqual(bendOf(50, [road(0, "both", { use: "footway" })]), []);
+  assert.deepStrictEqual(bendOf(50, [road(0, "both", { road_class: "service_other" })]), []);
+});
+
+test("まっすぐの道と経路の向きが近ければ拾わない（どちらもまっすぐに見える）", () => {
+  assert.deepStrictEqual(bendOf(40, [road(28)]), []);
+});
+
+test("指示の無い曲がりは、曲がりの大きさで言い方を変え、近くても分ける", () => {
+  for (const [turn, maneuver, type] of [[-40, "turnSlightLeft", 16], [59, "turnSlightRight", 9], [60, "turnRight", 10],
+                                        [-92, "turnLeft", 15], [140, "turnSharpRight", 11], [-150, "turnSharpLeft", 14]]) {
+    const steps = [step(0, 18)];
+    // 頭から約84m（道の分かれ目なら 150m 未満で分けない所）
+    assert.strictEqual(splitStepsAtRoadForks(steps, line(19), [{ begin: 1, names: R385, turn, kind: "bend" }]), 1);
+    assert.strictEqual(steps[1].maneuver, maneuver);
+    assert.strictEqual(steps[1].valhallaType, type);
+    assert.strictEqual(steps[1].silentBend, true);
+    assert.strictEqual(steps[1].instruction, `${turn > 0 ? "右" : "左"}方向です。その先385/国道385号です。`);
+  }
+  // 名前の無い道でも曲がる指示は出す
+  const plain = [step(0, 18)];
+  splitStepsAtRoadForks(plain, line(19), [{ begin: 6, names: [], turn: 90, kind: "bend" }]);
+  assert.strictEqual(plain[1].instruction, "右方向です。");
+  // 50m 未満なら、その曲がる案内の続きとみなす
+  const near = [step(0, 180)];
+  const fine = Array.from({ length: 181 }, (_, i) => [36 + i * 0.0001, 139]);
+  assert.strictEqual(splitStepsAtRoadForks(near, fine, [{ begin: 4, names: R385, turn: 90, kind: "bend" }]), 0);
+  assert.strictEqual(splitStepsAtRoadForks(near, fine, [{ begin: 177, names: R385, turn: 90, kind: "bend" }]), 0);
+});
+
+// MARK: 直進のまま道の名前が変わる所（利用者の要望 2026-12-28）
+
+const named = (names, end) => ({ names, end_shape_index: end });
+
+test("名前が重なるあいだは同じ道・橋とトンネルと名前の無い所は前の道の続き", () => {
+  const runs = roadNameRuns([named(["246", "玉川通り"], 3), named(["玉川通り"], 5), named(["二子橋"], 6), named([], 7),
+                             named(["新二子トンネル"], 8), named(["Futako Bridge"], 9), named(["玉川通り", "国道246号"], 10),
+                             named(["富士川街道", "42"], 20)]);
+  assert.deepStrictEqual(runs.map((r) => [r.begin, r.end]), [[0, 10], [10, 20]]);
+  assert.strictEqual(runs[0].names[0], "玉川通り", "通して続く名前を先に置いていない");
+  assert.deepStrictEqual(runs[1].names, ["富士川街道", "42"]);
+  assert.deepStrictEqual(roadNameRuns([named(["二子橋"], 3), named(["県道1号"], 8)]).map((r) => r.begin), [3]);
+  // 名前の無い所・橋で終わっても、前の道の続き
+  assert.deepStrictEqual(roadNameRuns([named(["県道1号"], 3), named([], 8), named(["二子橋"], 9)]).map((r) => [r.begin, r.end]), [[0, 9]]);
+  assert.deepStrictEqual(roadNameRuns(null), []);
+});
+
+const say = (names) => names.find((n) => /[^0-9]/.test(n)) || null;
+const changesOf = (runs, extra) => {
+  const steps = [{ beginIndex: 0, endIndex: 40, spokenRoad: "県道5号線", ...extra }];
+  attachRoadChanges(steps, runs, line(41), say);
+  return steps[0].roadChanges;
+};
+const run = (begin, end, ...names) => ({ begin, end, names });
+
+test("名前の変わり目を、指示の頭からの距離で添える", () => {
+  const [change, ...rest] = changesOf([run(0, 10, "県道5号線"), run(10, 40, "富士川街道", "42")]);
+  assert.strictEqual(rest.length, 0);
+  assert.strictEqual(change.spokenRoad, "富士川街道");
+  assert.strictEqual(change.roadName, "富士川街道／42");
+  // この線は1点が約84m（緯度139度とみなされる）
+  assert.ok(Math.abs(change.meters - 839) < 5, String(change.meters));
+});
+
+test("短い区間・同じ呼び方・曲がる所のそば・高速では添えない", () => {
+  assert.deepStrictEqual(changesOf([run(0, 10, "県道5号線"), run(10, 16, "旧道"), run(16, 40, "県道5号線")]), [], "約500m の区間で喋る");
+  assert.deepStrictEqual(changesOf([run(0, 10, "県道5号線", "a"), run(10, 40, "県道5号線", "b")]), [], "同じ呼び方");
+  assert.deepStrictEqual(changesOf([run(0, 1, "県道5号線"), run(1, 40, "旧道")]), [], "曲がった直後");
+  assert.deepStrictEqual(changesOf([run(0, 39, "県道5号線"), run(39, 80, "旧道")]), [], "次の曲がり角の手前");
+  assert.deepStrictEqual(changesOf([run(0, 10, "県道5号線"), run(10, 40, "旧道")], { roadKind: "expressway" }), []);
+  assert.deepStrictEqual(changesOf([run(0, 10, "県道5号線"), run(10, 40, "42")]), [], "呼べない名前");
+});
+
+test("続けて変わるときは、いま走っている道の名前と比べる", () => {
+  const names = changesOf([run(0, 10, "県道5号線"), run(10, 20, "旧道"), run(20, 40, "県道5号線")]).map((c) => c.spokenRoad);
+  assert.deepStrictEqual(names, ["旧道", "県道5号線"]);
+  // 曲がったすぐ先で変わった名前に、あとで戻っても言わない
+  assert.deepStrictEqual(changesOf([run(0, 1, "県道5号線"), run(1, 40, "旧道")]), []);
+  assert.deepStrictEqual(changesOf([run(0, 1, "県道5号線"), run(1, 20, "旧道"), run(20, 40, "県道5号線")])
+    .map((c) => c.spokenRoad), ["県道5号線"]);
+});
+
+test("同じ呼び方の区切りは続けて長さを数える", () => {
+  const same = changesOf([run(0, 10, "県道5号線"), run(10, 14, "旧道", "a"), run(14, 40, "旧道", "b")]);
+  assert.strictEqual(same.length, 1);
+  assert.ok(Math.abs(same[0].meters - 839) < 5, `はじめの区切りの所で言っていない: ${same[0].meters}`);
+});
+
+const up = async () => {
+  try { return (await fetch(`${BASE}/status`, { signal: AbortSignal.timeout(2000) })).ok; } catch (e) { return false; }
+};
+
+test("実際の経路: 昌平橋に名前が付き、国道158号の鋭い右に指示が付く", async (t) => {
+  if (!(await up())) return t.skip(`Valhalla が居ない（${BASE}）`);
+  const akihabara = await routeWithValhalla([139.7713, 35.6950], [139.7665, 35.7010], { displacement: "large", avoidHighways: true });
+  assert.ok(akihabara.steps.some((x) => x.intersectionName === "昌平橋"),
+    `材料が悪い: ${akihabara.steps.map((x) => x.intersectionName).join(",")}`);
+  // 国道158号の鋭い曲がり。国道の続きなので Valhalla は黙っている
+  const r158 = await routeWithValhalla([137.6235, 36.2063], [137.5835, 36.2063], { displacement: "large", avoidHighways: true });
+  const bends = r158.steps.filter((x) => x.silentBend);
+  assert.strictEqual(r158.silentBendSplits, bends.length);
+  assert.deepStrictEqual(bends.map((x) => [x.maneuver, x.roadNames.includes("158")]), [["turnSharpRight", true]]);
+  assert.ok(r158.steps.every((x) => Array.isArray(x.roadChanges)), "名前の変わり目が付いていない");
 });
