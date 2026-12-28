@@ -36,6 +36,9 @@ const REVERSAL_DEGREES = 150;
 const REVERSAL_GAP_METERS = 40;
 /** 曲がる指示から、これより離れた折り返しは道なり（ヘアピン）とみなす（m） */
 const NEAR_TURN_METERS = 60;
+/** 塞ぐ点が、来た道からこれより近ければ、来た道の上とみなす（m）と、来た道をどこまで見るか（m） */
+const BESIDE_METERS = 1.5;
+const BESIDE_LOOK_METERS = 120;
 /** 塞いで引き直す回数の上限 */
 const MAX_ROUNDS = 4;
 /** 引き直しに使ってよい時間（ms）。走行中に待たせない */
@@ -65,6 +68,10 @@ const RAD = Math.PI / 180;
 const bearing = (a, b) => (Math.atan2((b[0] - a[0]) * Math.cos(a[1] * RAD), b[1] - a[1]) / RAD + 360) % 360;
 const turnBetween = (a, b) => Math.abs(((b - a + 540) % 360) - 180);
 
+/** `point` から、`heading` の真後ろへ `meters` の点 */
+const behindPoint = ([lng, lat], heading, meters) =>
+  [lng - (meters * Math.sin(heading * RAD)) / (111_320 * Math.cos(lat * RAD)), lat - (meters * Math.cos(heading * RAD)) / 111_320];
+
 /** 線の頭から `upTo` までの、頭からの m */
 function cumulative(points, upTo = Infinity) {
   const cum = [0];
@@ -81,21 +88,42 @@ function pointAt(points, cum, meters) {
   return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 }
 
+/** `point` と、線の `from`〜`to`（頭からの m）との離れ（m） */
+function offLine([lng, lat], points, cum, from, to) {
+  const kx = 111_320 * Math.cos(lat * RAD), xy = (p) => [(p[0] - lng) * kx, (p[1] - lat) * 111_320];
+  let least = Infinity;
+  for (let i = 1; i < cum.length && cum[i - 1] < to; i++) {
+    if (cum[i] <= from) continue;
+    const a = xy(points[i - 1]), b = xy(points[i]);
+    const [dx, dy] = [b[0] - a[0], b[1] - a[1]], len = dx * dx + dy * dy;
+    const t = len > 0 ? Math.max(0, Math.min(1, -(a[0] * dx + a[1] * dy) / len)) : 0;
+    least = Math.min(least, Math.hypot(a[0] + t * dx, a[1] + t * dy));
+  }
+  return least;
+}
+
 /**
  * 経路の頭のほうにある、折り返す所。
  *
  * @param {{points:Array, steps:Array}} route 引いた経路
  * @param {Array<[number,number]>} stops 立ち寄り先・行き先（そのそばは見ない）
  * @param {number} within 頭からここまでを見る（m）
+ * @param {number} [riding] 走っている向き（度）。渡すと、**出発してすぐの折り返し**も見つける
  * @returns {Array<{meters:number, block:[number,number]}>} 頭からの m と、塞ぐ点（折り返した先の道の上）
  */
-function uTurnSpots(route, stops = [], within = SEARCH_METERS) {
-  const points = route.points || [], steps = route.steps || [];
-  if (points.length < 3) return [];
-  const cum = cumulative(points, within + 200), total = cum[cum.length - 1];
+function uTurnSpots(route, stops = [], within = SEARCH_METERS, riding = undefined) {
+  const drawn = route.points || [], steps = route.steps || [];
+  if (drawn.length < 3) return [];
+  // ⚠️ **出発点の手前に、いま走ってきた道を足すこと。** 折り返しは前後の道の向きを比べて見つけるので、足さないと
+  //    頭の60m ほどが見えない。引き直しは角の手前から引くことが多く、ちょうどそこで折り返していた
+  //    （2026-12-28。曲がり損ね47回のうち、残っていた8回の多くがこれ）
+  const lead = Number.isFinite(riding) && !startsBackward(route, riding) ? 2 * ARM_METERS : 0;
+  const points = lead ? [behindPoint(drawn[0], riding, lead), ...drawn] : drawn;
+  const cum = cumulative(points, within + lead + 200), total = cum[cum.length - 1];
+  const begins = (s) => cum[s.beginIndex + (lead ? 1 : 0)];
   const heading = (from, to) => bearing(pointAt(points, cum, Math.max(0, from)), pointAt(points, cum, Math.min(total, to)));
-  const turns = steps.slice(1).filter((s) => !s.isLegEnd && s.beginIndex < cum.length).map((s) => cum[s.beginIndex]);
-  const found = steps.filter((s) => /^uturn/.test(String(s.maneuver)) && s.beginIndex < cum.length).map((s) => cum[s.beginIndex]);
+  const turns = steps.slice(1).filter((s) => !s.isLegEnd && begins(s) !== undefined).map(begins);
+  const found = steps.filter((s) => /^uturn/.test(String(s.maneuver)) && begins(s) !== undefined).map(begins);
   for (let m = ARM_METERS; m < total - ARM_METERS; m += 10) {
     const a = pointAt(points, cum, m - ARM_METERS), b = pointAt(points, cum, m + ARM_METERS);
     if (metersBetween(a, b) >= REVERSAL_GAP_METERS) continue;
@@ -106,14 +134,20 @@ function uTurnSpots(route, stops = [], within = SEARCH_METERS) {
   }
   const out = [];
   for (const m of found.sort((x, y) => x - y)) {
-    if (m > within) continue;
+    if (m - lead > within) continue;
     const here = pointAt(points, cum, m);
     if (stops.some((p) => metersBetween(p, here) <= NEAR_STOP_METERS)) continue;
     // 折り返しきった所の少し先＝戻る側の道
     const before = heading(m - 2 * ARM_METERS, m - ARM_METERS);
     let k = m;
     while (k < m + 80 && turnBetween(before, heading(k, k + 10)) < REVERSAL_DEGREES) k += 5;
-    out.push({ meters: m, block: pointAt(points, cum, Math.min(total, k + 15)) });
+    // ⚠️ **来た道の上を塞がないこと。** 上下線がすぐ1本に戻る所では、折り返した先が来た道と同じ線になる。そこを塞ぐと
+    //    前へも進めなくなり、真後ろへ出る経路が返る（東京タワー通り 2026-12-28）。手前の、離れている所まで戻す
+    const onTheWay = (d) => offLine(pointAt(points, cum, d), points, cum, m - BESIDE_LOOK_METERS, m) < BESIDE_METERS;
+    let at = Math.min(total, k + 15);
+    while (at > m && onTheWay(at)) at -= 1;
+    if (at <= m) at = Math.min(total, k + 15);
+    out.push({ meters: Math.max(0, m - lead), block: pointAt(points, cum, at) });
   }
   return out;
 }
@@ -173,7 +207,7 @@ async function withoutUTurns(draw, { first: given, from, heading, stops = [], wi
   //    そこで止めると、少し遠回りすれば前へ抜けられる場面でも、折り返しが残る（実測6件のうち3件）
   const toBlock = (route, spots) => [...spots.map((s) => s.block), ...(startsBackward(route, heading) ? behindBlocks(route) : [])];
   const blocks = [];
-  let current = first, spots = uTurnSpots(first, stops, within);
+  let current = first, spots = uTurnSpots(first, stops, within, heading);
   let best = candidateOf(first, spots);
   for (let round = 0; round < MAX_ROUNDS && now() - startedAt < BUDGET_MS; round++) {
     const more = toBlock(current, spots);
@@ -185,7 +219,7 @@ async function withoutUTurns(draw, { first: given, from, heading, stops = [], wi
     // ⚠️ 出発の道まで塞いで、横の道に載った。その経路は走り出せない
     if (from && metersBetween(from, next.points[0]) > Math.max(MAX_SNAP_METERS, metersBetween(from, first.points[0]) + 5)) break;
     current = next;
-    spots = uTurnSpots(next, stops, within);
+    spots = uTurnSpots(next, stops, within, heading);
     const candidate = candidateOf(next, spots);
     if (score(candidate) < score(best)) best = candidate;
   }

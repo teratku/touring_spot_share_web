@@ -69,6 +69,54 @@ test("ふつうの角・ヘアピンの山道・立ち寄り先のそばは折�
 
 // MARK: 真後ろへの出発
 
+test("出発してすぐの折り返しも、走っている向きを渡せば見つける", async () => {
+  // ⚠️ 折り返しは前後の道の向きを比べて見つける。出発点の手前に道が無いと、頭の60m ほどが見えない。
+  //    引き直しは角の手前から引くことが多く、ちょうどそこで折り返していた（走行シミュレーター 2026-12-28）
+  // ⚠️ 東向きで試す。北向きだと、比べる道が無いときの向き（0度）とたまたま合って見つかる
+  const soon = (at) => route([[0, 0], [at, 0], [at, -12], [-1000, -12]], { maneuvers: ["turnRight", "turnRight"], seconds: 160 });
+  for (const at of [10, 20, 40]) {
+    if (at === 10) assert.deepStrictEqual(U.uTurnSpots(soon(at), []), [], "向きが無いのに見つけた（この検査の意味が無い）");
+    const spots = U.uTurnSpots(soon(at), [], undefined, 90);
+    assert.strictEqual(spots.length, 1, `${at}m 先で折り返すのを見落とした`);
+    assert.ok(Math.abs(spots[0].meters - at) < 30, `${at}m: 場所が違う ${spots[0].meters}`);
+    // 塞ぐのは折り返した先の道（12m 南の線の上）
+    const [x, y] = [(spots[0].block[0] - 139) * LNG, (spots[0].block[1] - 35) * LAT];
+    assert.ok(Math.abs(y + 12) < 2 && x < at, `${at}m: 塞ぐ点が折り返した先でない ${x},${y}`);
+  }
+  // 遠くの折り返しは、向きを渡しても同じ所
+  assert.deepStrictEqual(U.uTurnSpots(MEDIAN(), [], undefined, 0).map((u) => Math.round(u.meters / 20)),
+                         U.uTurnSpots(MEDIAN(), []).map((u) => Math.round(u.meters / 20)));
+  // ふつうに右へ曲がる・横の道から出る・街区を回るのは数えない
+  for (const r of [route([[0, 0], [0, 20], [500, 20]], { maneuvers: ["turnRight"] }), route([[0, 0], [20, 0], [20, 800]], { maneuvers: ["turnLeft"] }),
+                   route([[0, 0], [0, 20], [90, 20], [90, -900]], { maneuvers: ["turnRight", "turnRight"] })]) {
+    assert.deepStrictEqual(U.uTurnSpots(r, [], undefined, 0), [], "ふつうの角を数えた");
+  }
+  // 真後ろへ出る経路は `startsBackward` で数えるので、ここでは二重に数えない（出てすぐ曲がっても）
+  assert.deepStrictEqual(U.uTurnSpots(route([[0, 0], [0, -40], [5, -40], [5, -1000]], { maneuvers: ["turnLeft", "turnRight"] }), [], undefined, 0), []);
+  // 手前に足した道のぶん、場所や見る範囲がずれない
+  assert.ok(Math.abs(U.uTurnSpots(UTURN(), [], undefined, 0)[0].meters - 300) < 2, "折り返す所がずれた");
+  assert.deepStrictEqual([310, 290].map((within) => U.uTurnSpots(UTURN(), [], within, 0).length), [1, 0], "見る範囲がずれた");
+  // 引き直しで本当に使っている（渡し忘れない）。塞いだあとの経路も同じように見る
+  const calls = [], around = route([[0, 0], [400, 0], [400, 300], [-1000, 300]]);
+  const got = await U.withoutUTurns(async (blocks) => { calls.push(blocks.length); return calls.length < 3 ? soon(10) : around; }, { heading: 90 });
+  assert.deepStrictEqual([calls, got.route === around], [[0, 1, 2], true], "出発してすぐ折り返す道を選んだ");
+});
+
+test("上下線がすぐ1本に戻る所では、来た道の上を塞がない", () => {
+  // ⚠️ 塞ぐと前へも進めなくなり、真後ろへ出る経路が返る（東京タワー通り 2026-12-28。塞ぐ点を戻すと、折り返さない道が見つかった）
+  const spotsOf = (corners) => U.uTurnSpots(route(corners, { maneuvers: ["uturnRight"] }), []);
+  // 北へ300m → 3m 横へ渡り、12m 戻ると元の線に戻る
+  const [merged] = spotsOf([[0, 0], [0, 300], [3, 300], [3, 292], [0, 286], [0, -1000]]);
+  const [x, y] = [(merged.block[0] - 139) * LNG, (merged.block[1] - 35) * LAT];
+  assert.ok(x >= 1.4 && y > 285 && y <= 300.5, `来た道の上を塞いだ ${x.toFixed(1)},${y.toFixed(1)}`);
+  // 離れたままの上下線では、折り返しきった少し先を塞ぐ（今までどおり）
+  const [apart] = spotsOf([[0, 0], [0, 300], [12, 300], [12, -1000]]);
+  assert.ok(Math.abs((apart.block[0] - 139) * LNG - 12) < 0.5 && (apart.block[1] - 35) * LAT < 295, "離れた上下線の塞ぐ点が変わった");
+  // 同じ線を戻るだけ（行き止まり）なら、塞ぐ所は無い。点は返す（回数を数えるのに要る）
+  const [same] = spotsOf([[0, 0], [0, 300], [0, -1000]]);
+  assert.ok(Number.isFinite(same.block[0]) && Number.isFinite(same.block[1]));
+});
+
 test("真後ろへ出発する経路は、向きの合う道から出発し直す", async () => {
   // ⚠️ 上下線が別の線の国道で、反対側の線に吸い付くと向き（heading）が無視される（186場面中48）
   assert.ok(U.startsBackward(BACKWARD(), 0));

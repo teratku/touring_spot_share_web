@@ -1902,6 +1902,7 @@ function rrTraceRows(t, name) {
       }
       return [["近い角", lead + " → " + ({ snap:"道の先が無い（T字路など）ので元のまま",
         extra:"1km を超える大回りになるので元のまま", notPast:"先から引いた出発点が角の手前に吸われたので元のまま",
+        backward:"先から引くと真後ろへ出るので元のまま",
         failed:"先から引けないので元のまま" }[t.reason] || escapeHtml(t.reason)), "warn"]];
     }
     case "noRoute":

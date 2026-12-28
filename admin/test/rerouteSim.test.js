@@ -670,6 +670,18 @@ test("ずらした出発点が角の手前に吸われたら元の経路のま�
   assert.ok(out.trace.some((t) => t.kind === "ahead" && t.reason === "notPast"), JSON.stringify(out.trace));
 });
 
+test("先から引いた経路が真後ろへ出るなら、元の経路のまま（間に合わない角でも）", async () => {
+  // ⚠️ 継ぐと、継ぎ目で折り返す線になる。そこには指示も無い（走行シミュレーター 2026-12-28・秩父）
+  for (const [corner, speed] of [[100, 11.1], [40, 13.9]]) {
+    const fetch = wholeOnly((b, n) => (n === 1 ? nearTurn(b.from, corner)
+      : straightTo({ ...b, to: [b.from[0], b.from[1] - 1000 / 111_195] }, ["straight", "turnRight"])));
+    const out = await S.simulateReroute({ route: northRoute(2), legs: NEAR_DEST, position: POS, heading: 0,
+                                          speed, bike: { displacement: "large" }, fetchRoute: fetch });
+    assert.strictEqual(S.firstAction(out.route).meters, corner, "真後ろへ出る経路を継いだ");
+    assert.ok(out.trace.some((t) => t.kind === "ahead" && t.reason === "backward"), JSON.stringify(out.trace));
+  }
+});
+
 test("先から引いた経路には向き直しの誘導点を挟まない", async () => {
   // ⚠️ 近い角を通り過ぎたので、戻る形（右・右）になるのは当然。最初の動きは十分先
   const fetch = wholeOnly((b, n) => (n === 1 ? nearTurn(b.from, 60) : straightTo(b, ["straight", "turnRight", "turnRight"])));

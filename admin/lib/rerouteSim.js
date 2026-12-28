@@ -33,6 +33,7 @@
 
 const { distance, backtracks, project } = require("./navGeometry");
 const { DISPLACEMENTS } = require("./valhallaRoute");
+const { startsBackward } = require("./uTurnFree");
 
 // MARK: 定数（⚠️ アプリの値。勝手に変えないこと）
 
@@ -453,7 +454,7 @@ function aheadPlan(route, speed) {
 
 /**
  * ずらした出発点から引いた経路（`shifted`）の頭に、手前の線を継ぐ。使えなければ `{ reason }`。
- * reason: "snap"（道の先が無い）/ "notPast"（角の手前に吸われた）/ "extra"（大回り）
+ * reason: "snap"（道の先が無い）/ "notPast"（角の手前に吸われた）/ "backward"（真後ろへ出る）/ "extra"（大回り）
  */
 function joinAhead(plan, shifted, original, skippedMeters = 0) {
   const start = shifted.points[0];
@@ -464,6 +465,8 @@ function joinAhead(plan, shifted, original, skippedMeters = 0) {
   const corner = prefix[prefix.length - 1];
   const past = distance(corner, start) * Math.cos(rad(angleDelta(plan.heading, bearing(corner, start))));
   if (!(past >= AHEAD_MIN_PAST_METERS)) return { reason: "notPast" };
+  // ⚠️ 真後ろへ出る経路を継ぐと、継ぎ目で折り返す線になる（そこには指示も無い）。近い角で曲がるほうがよい
+  if (startsBackward(shifted, plan.heading)) return { reason: "backward" };
   const shift = prefix.length;
   let added = distance(prefix[prefix.length - 1], start);
   for (let k = 1; k < prefix.length; k++) added += distance(prefix[k - 1], prefix[k]);
