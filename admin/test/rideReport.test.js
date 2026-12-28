@@ -1,6 +1,6 @@
 "use strict";
 const test = require("node:test"), assert = require("node:assert");
-const { report, judgeMiss, sideOf, nearLine } = require("../lib/rideReport");
+const { report, judgeMiss, sideOf, nearLine, countUTurns, plannedUTurnsOf } = require("../lib/rideReport");
 const { ahead } = require("../lib/rideStray");
 
 // 南から北へ600m走り、右へ曲がって600m。1秒に10m
@@ -131,6 +131,23 @@ test("引き直しの Uターンを数える。もとの経路にもあった U�
   o.routes = [{ ...ROUTE, line: before, steps: [step("depart", A, 0, 30), { ...step("uturn-right", N, 30, 60), end: before[60] }, { ...step("turn-left", B, 60, 90, { legEnd: true }), end: before[90] }] }, o.routes[1]];
   const s = report(o).summary;
   assert.equal(s.planned.uTurns, 1); assert.equal(s.rerouteUTurns, 0);
+  // 予定に入っている、信号で止まる時間（古い経路サーバの答えには無い）
+  assert.equal(s.planned.signalSeconds, 0);
+  o.routes[0].signalSeconds = 36;
+  assert.equal(report(o).summary.planned.signalSeconds, 36);
+});
+
+test("はじめの経路の Uターンは、ルート作りと同じ数え方", () => {
+  // 角の手前まで行き、来た道を戻る線。指示は「右」だけ（Uターンとは付かない）
+  const N = ahead(A, 0, 300), line = [...fill(A, N, 30), ...fill(N, A, 30), ...fill(A, D, 30), D];
+  const turned = (road, stop = D) => ({ ...ROUTE, line, steps: [step("depart", A, 0, 30, { road: "中央通り／437" }), step("turn-right", N, 30, 90, { road }),
+    step("straight", stop, stop === N ? 30 : 90, 90, { legEnd: true, end: stop })] });
+  assert.equal(countUTurns(turned("中央通り")).length, 1);
+  assert.equal(plannedUTurnsOf(turned("中央通り")).length, 1);
+  // 名前の違う道へ出る・名前の無い道を回る（駅前の広場など）は、Uターンと言わない
+  assert.equal(plannedUTurnsOf(turned("駅前通り")).length, 0); assert.equal(plannedUTurnsOf(turned(undefined)).length, 0);
+  // 立ち寄り先で向きを変えるのは数えない
+  assert.equal(plannedUTurnsOf(turned("中央通り", N)).length, 0);
 });
 
 test("曲がり損ねの見立て", () => {

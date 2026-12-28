@@ -5,7 +5,7 @@
  *
  * 入力の並び（ticks の1行）: [秒, 緯度, 経度, 時速km, 向き, 経路の番号, いまの指示の番号, 曲がるまでm, 外れているか, 残りm]
  */
-const { uTurnSpots } = require("./uTurnFree");
+const { uTurnSpots, plannedUTurns } = require("./uTurnFree");
 const { meters } = require("./rideStray");
 
 const T = 0, LAT = 1, LNG = 2, KMH = 3, ROUTE = 5, STEP = 6, OFF = 8, LEFT = 9;
@@ -37,10 +37,18 @@ function nearLine(p, line, limit) {
 /** 経路を、Uターンを数える部品（lib/uTurnFree.js）の形にする */
 const forCounting = (route) => ({
   points: route.line.map(([lat, lng]) => [lng, lat]), distanceMeters: route.meters,
-  steps: route.steps.map((s) => ({ maneuver: s.maneuver, beginIndex: s.begin, isLegEnd: s.legEnd })),
+  steps: route.steps.map((s) => ({ maneuver: s.maneuver, beginIndex: s.begin, isLegEnd: s.legEnd, names: s.road ? s.road.split("／") : [] })),
 });
 const stopsOf = (route) => route.steps.filter((s) => s.legEnd).map((s) => [s.end[1], s.end[0]]);
 const countUTurns = (route) => uTurnSpots(forCounting(route), stopsOf(route), Infinity);
+/**
+ * はじめの経路の Uターン。⚠️ **ルート作り（経路サーバ）と同じ数え方にする。** `countUTurns` は引き直しのために見逃さないほうへ
+ * 倒してあり、駅前の広場を回るだけでも数える（上野駅前。Uターンではないのに「はじめの経路に Uターン 1」と出ていた）
+ */
+const plannedUTurnsOf = (route) => {
+  const away = countUTurns(route).map((u) => u.meters);   // 立ち寄り先で向きを変えるのは数えない
+  return plannedUTurns(forCounting(route)).filter((u) => away.includes(u.meters));
+};
 /** もとの経路にもあった Uターンとみなす近さ（m） */
 const SAME_UTURN_METERS = 60;
 
@@ -158,7 +166,7 @@ function report(o) {
   return {
     summary: {
       seconds: Math.round((o.arrived ?? o.ticks[o.ticks.length - 1]?.[T] ?? o.began) - o.began), meters: Math.round(ridden), arrived: o.arrived != null,
-      planned: { seconds: o.routes[0].seconds, meters: o.routes[0].meters, uTurns: countUTurns(o.routes[0]).length },
+      planned: { seconds: o.routes[0].seconds, signalSeconds: o.routes[0].signalSeconds || 0, meters: o.routes[0].meters, uTurns: plannedUTurnsOf(o.routes[0]).length },
       turns: turns.length, noVoice: turns.filter((t) => t.verdict === "none").length, late: turns.filter((t) => t.verdict === "late").length,
       voices: o.voices.length, cut: o.voices.filter((v) => v.cut).length, dropped: dropped.filter((d) => !d.same).length,
       reroutes: reroutes.length, rerouteUTurns: reroutes.reduce((s, r) => s + r.uTurns, 0), riddenUTurns: o.notes.filter((n) => n.kind === "uturn").length,
@@ -167,4 +175,4 @@ function report(o) {
   };
 }
 
-module.exports = { report, judgeMiss, sideOf, passedTurns, judgeTurns, judgeReroutes, judgeDropped, quietSpans, nearLine, countUTurns, LATE_SECONDS, NEAR_SECONDS, QUIET_SECONDS };
+module.exports = { report, judgeMiss, sideOf, passedTurns, judgeTurns, judgeReroutes, judgeDropped, quietSpans, nearLine, countUTurns, plannedUTurnsOf, LATE_SECONDS, NEAR_SECONDS, QUIET_SECONDS };
