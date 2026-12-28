@@ -65,6 +65,7 @@ const { midFrom, kmlUrl, parseKml } = require("./lib/myMapsKml");
 const { decode: decodePolylineServer, encode: encodePolyline } = require("./lib/polyline");
 const { mountPublicSite } = require("./lib/publicSite");
 const { mountLocalPortal, withHomeLink } = require("./lib/localPortal");
+const { mountRideSim } = require("./lib/rideSim");
 const { cellKeysInBounds, parseCellKey, cellWays } = require("./lib/osmGridLayer");
 
 const PROJECT_ID = "biketeilen";
@@ -2617,6 +2618,10 @@ app.get("/api/referrals/:uid", async (req, res) => {
     res.status(500).json({ error: e.message });
   }
 });
+
+// 走行シミュレーター（/ride-sim）。アプリの案内のコードを手元で走らせる（lib/rideSim.js）
+mountRideSim(app, { restrictionsFor: restrictionsForScope("app"), valhalla: VALHALLA_URL, port: PORT });
+app.get("/ride-sim", (_req, res) => sendHtml(res, "ride-sim.html"));
 
 // 公開サイト（../public。例: /conquest/conquest.html）。⚠️ **最後に付けること**（管理ツールの画面と窓口を先に）
 mountPublicSite(app, path.join(__dirname, "..", "public"));

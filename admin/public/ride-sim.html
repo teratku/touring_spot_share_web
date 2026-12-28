@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>走行シミュレーター</title>
+<!--
+  走行シミュレーター（http://127.0.0.1:4317/ride-sim・利用者の要望 2026-12-28
+  「実機でテストするには時間がかかるので web でシミュレートしたい」）。
+  案内を動かすのはアプリのコードそのもの（アプリの tools/navsim → lib/rideSim.js）。
+  ⚠️ この画面に、声の文や引き直しの決まりを書かないこと
+-->
+<link rel="stylesheet" href="/portal.css">
+<style>
+  body { display:flex; flex-direction:column; height:100vh; }
+  main { flex:1; min-height:0; display:grid; grid-template-columns:minmax(340px,430px) 1fr; }
+  #side { overflow-y:auto; padding:14px 16px 40px; border-right:1px solid var(--line); background:var(--bg); }
+  #stage { position:relative; min-height:0; display:flex; flex-direction:column; }
+  #map { flex:1; min-height:0; position:relative; overflow:hidden; touch-action:none; }
+  #map canvas { display:block; }
+  .credit { position:absolute; right:6px; bottom:4px; font-size:11px; background:rgba(255,255,255,.85); padding:0 6px; border-radius:4px; }
+  .box { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px 14px; margin-bottom:12px; }
+  .box h2 { font-size:14px; margin:0 0 8px; }
+  .row { display:flex; align-items:center; gap:6px 8px; flex-wrap:wrap; margin:6px 0; }
+  .place { display:grid; grid-template-columns:22px 1fr auto; align-items:center; gap:8px; margin:6px 0; }
+  .place b { width:22px; height:22px; border-radius:50%; color:#fff; display:grid; place-items:center; font-size:12px; }
+  .place input { width:100%; }
+  .x { border:0; background:none; color:var(--muted); cursor:pointer; font-size:16px; padding:2px 6px; border-radius:6px; }
+  .x:hover { color:var(--bad); }
+  .found { list-style:none; margin:0 0 6px 30px; padding:0; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  .found button { display:block; width:100%; text-align:left; border:0; background:#fff; padding:6px 10px; font-size:13px; cursor:pointer; }
+  .found button:hover { background:var(--teal-soft); }
+  .grid2 { display:grid; grid-template-columns:auto 1fr; gap:6px 10px; align-items:center; font-size:13px; }
+  .grid2 select, .grid2 input { width:100%; padding:5px 8px; font-size:13px; }
+  .go { background:var(--teal-ink); color:#fff; border:0; border-radius:10px; padding:9px 18px; font-weight:700; cursor:pointer; }
+  .go.second { background:#fff; color:var(--teal-ink); border:1.5px solid var(--teal-ink); font-weight:600; }
+  .go:disabled { opacity:.45; cursor:default; }
+  summary { cursor:pointer; color:var(--teal-ink); font-size:13px; }
+  .hint { color:var(--muted); font-size:12.5px; margin:4px 0; line-height:1.6; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; }
+  .chip { background:var(--warn-soft); color:var(--warn); border-radius:99px; padding:2px 4px 2px 10px; font-size:12.5px; display:inline-flex; align-items:center; }
+  .chip .x { font-size:13px; color:inherit; padding:0 6px; }
+  .tiles { display:grid; grid-template-columns:repeat(2,1fr); gap:8px; margin-bottom:12px; }
+  .tile { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:8px 12px; }
+  .tile .l { font-size:12px; color:var(--muted); } .tile .n { font-size:21px; font-weight:700; line-height:1.35; font-variant-numeric:tabular-nums; }
+  .tile .n small { font-size:12px; font-weight:400; } .tile .s { font-size:12px; line-height:1.5; }
+  .is-bad { color:var(--bad); font-weight:600; } .is-warn { color:var(--warn); font-weight:600; } .is-good { color:var(--good); }
+  .tabs { display:flex; gap:2px; border-bottom:1px solid var(--line); margin-bottom:8px; flex-wrap:wrap; }
+  .tabs button { border:0; background:none; padding:6px 10px; font-size:13px; cursor:pointer; color:var(--muted); border-bottom:3px solid transparent; margin-bottom:-1px; }
+  .tabs button[aria-selected=true] { color:var(--teal-ink); font-weight:700; border-color:var(--teal); }
+  ol.list { list-style:none; margin:0; padding:0; }
+  ol.list li { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:7px 10px; margin-bottom:6px; font-size:13px; line-height:1.6; }
+  ol.list li[data-t] { cursor:pointer; } ol.list li[data-t]:hover { border-color:var(--teal); }
+  ol.list li.on { border-color:var(--teal-ink); background:var(--teal-soft); }
+  ol.list .t { font-variant-numeric:tabular-nums; color:var(--muted); font-size:12px; margin-right:8px; }
+  ol.list .sub { color:var(--muted); font-size:12px; }
+  ol.list select { font-size:12px; padding:3px 6px; margin-top:3px; }
+  ol.list li.ev { background:#f7f9fa; }
+  ol.list li.log { background:none; border:0; padding:2px 4px; margin:0; font-family:var(--mono); font-size:11.5px; color:#46596a; overflow-wrap:anywhere; }
+  .badge { display:inline-block; border-radius:6px; padding:0 7px; font-size:11.5px; font-weight:600; }
+  .badge.ok { background:var(--good-soft); color:var(--good); } .badge.late { background:var(--warn-soft); color:var(--warn); } .badge.none { background:var(--bad-soft); color:var(--bad); }
+  #say { position:absolute; left:12px; right:12px; top:12px; display:none; background:rgba(20,34,46,.92); color:#fff; border-radius:12px; padding:10px 16px; font-size:17px; line-height:1.5; pointer-events:none; }
+  #say small { display:block; font-size:12px; opacity:.8; }
+  #say.old { opacity:.55; }
+  #bar { display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:8px 14px; background:#fff; border-top:1px solid var(--line); }
+  #bar input[type=range] { flex:1; min-width:140px; accent-color:var(--teal-ink); }
+  #bar output { font-variant-numeric:tabular-nums; font-size:13px; min-width:15em; }
+  #play { width:42px; height:34px; border-radius:8px; border:0; background:var(--teal-ink); color:#fff; cursor:pointer; font-size:14px; }
+  #menu { position:absolute; display:none; background:#fff; border:1px solid var(--line); border-radius:10px; box-shadow:0 6px 24px rgba(0,0,0,.18); overflow:hidden; z-index:5; min-width:210px; }
+  #menu button { display:block; width:100%; text-align:left; border:0; background:none; padding:8px 14px; font-size:13px; cursor:pointer; }
+  #menu button:hover { background:var(--teal-soft); }
+  .legend { position:absolute; left:10px; bottom:8px; background:rgba(255,255,255,.9); border-radius:8px; padding:4px 10px; font-size:12px; line-height:1.7; pointer-events:none; }
+  .legend i { display:inline-block; width:22px; height:5px; border-radius:3px; margin-right:6px; vertical-align:middle; }
+  .record { display:grid; grid-template-columns:1fr auto auto; gap:4px 10px; align-items:center; font-size:13px; padding:6px 0; border-top:1px solid var(--line); }
+  .record.off b { text-decoration:line-through; color:var(--muted); font-weight:400; }
+  .record label { font-size:12px; color:var(--muted); }
+  #busy { color:var(--teal-ink); font-size:13px; }
+  @media (max-width:820px) { body { height:auto; } main { display:flex; flex-direction:column-reverse; } #stage { height:62vh; position:sticky; top:0; } #side { border-right:0; } }
+</style>
+</head>
+<body>
+<header class="top"><h1>走行シミュレーター</h1><span class="only">手元だけで動きます。本番には何も送りません</span></header>
+<main>
+  <div id="side">
+    <div class="box">
+      <h2>走る道</h2>
+      <div class="row"><label for="example" class="hint" style="margin:0">例から選ぶ</label><select id="example"><option value="">—</option></select></div>
+      <div id="places"></div>
+      <button class="quiet" id="addStop">＋ 行き先を足す</button>
+      <p class="hint">名前を入れて探すか、地図をクリックして決めます。</p>
+      <details><summary>バイク・時刻・声の設定</summary>
+        <div class="grid2" style="margin-top:8px">
+          <label for="displacement">排気量</label><select id="displacement"><option value="moped50">50cc以下</option><option value="small125">125cc以下</option><option value="medium250">250cc以下</option><option value="large" selected>251cc以上</option></select>
+          <label for="departAt">走る日時</label><input type="datetime-local" id="departAt">
+          <label for="avoid">避ける道</label><select id="avoid"><option value="">避けない</option><option value="t">有料を避ける</option><option value="h">高速を避ける</option><option value="th">有料も高速も避ける</option></select>
+          <label for="speed">走る速さ</label><select id="speed"><option value="0.7">遅め（0.7倍）</option><option value="1" selected>予定どおり</option><option value="1.3">速め（1.3倍）</option></select>
+          <label for="gpsNoise">位置のずれ</label><select id="gpsNoise"><option value="0">なし</option><option value="6">少し（約6m）</option><option value="15">大きい（約15m）</option></select>
+          <label for="latency">通信</label><select id="latency"><option value="1.2">ふつう</option><option value="6">遅い（6秒）</option><option value="18">とても遅い（18秒）</option></select>
+          <label for="stopSeconds">立ち寄り先で</label><select id="stopSeconds"><option value="20">止まって「次へ」を押す</option><option value="0">止まらず走り去る</option></select>
+          <label for="count">直前の数え方</label><select id="count"><option value="once">1回だけ言う</option><option value="countdown">距離を刻む</option><option value="off">数えない</option></select>
+        </div>
+      </details>
+      <div id="eventBox" hidden style="margin-top:10px"><p class="hint" style="margin:0 0 4px">起こすこと</p><div class="chips" id="events"></div></div>
+      <div class="row" style="margin-top:12px"><button class="go" id="run">走らせる</button><button class="go second" id="sweep">全部の角で曲がり損ねてみる</button></div>
+      <div id="busy" role="status"></div>
+    </div>
+    <details class="box" id="phoneBox"><summary>走った記録（いつもの道・走った道の印を試す） <span id="phoneCount" class="sub"></span></summary>
+      <p class="hint">この Mac の中だけにある、作り物の記録です。走らせたあと「記録に残す」を押すと、次の走りから効きます。いつもの道を試すには、途中に行き先を足して別の道で走らせて「2回走ったことにする」を押し、足した行き先を消してもう一度走らせます。</p>
+      <div class="row"><button class="quiet" data-keep="1">この走りを記録に残す</button><button class="quiet" data-keep="2">2回走ったことにする</button><button class="quiet" data-keep="nav">記録せず、ナビだけで走ったことにする</button></div>
+      <div id="phone"></div>
+    </details>
+    <div id="result"></div>
+  </div>
+  <div id="stage">
+    <div id="map"><div id="say"></div><div id="menu"></div>
+      <div class="legend" id="legend" hidden><div><i style="background:#257de0"></i>はじめの経路</div><div class="re" hidden><i style="background:#8a4fd0"></i>引き直した経路</div><div class="re" hidden><i style="background:#e0552b"></i>実際に走った道</div><div class="was" hidden><i style="background:#8b98a3"></i>いつもの道を使わない経路</div><div class="cells" hidden><i style="background:rgb(150,212,173)"></i>走った道の印</div></div>
+      <a class="credit" href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a></div>
+    <div id="bar">
+      <button id="play" disabled aria-label="再生">▶</button>
+      <select id="rate" aria-label="再生の速さ"><option value="1">×1</option><option value="2">×2</option><option value="5" selected>×5</option><option value="15">×15</option><option value="60">×60</option></select>
+      <label style="font-size:13px"><input type="checkbox" id="sound" checked> 声（×2まで）</label>
+      <input type="range" id="seek" min="0" max="0" step="0.5" value="0" disabled aria-label="走りの位置">
+      <output id="now"></output>
+    </div>
+  </div>
+</main>
+<script src="/ride-map.js"></script>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const mm = (s) => { s = Math.max(0, Math.round(s)); return s >= 3600 ? `${Math.floor(s / 3600)}時間${Math.floor(s % 3600 / 60)}分` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+const km = (m) => (m >= 1000 ? (m / 1000).toFixed(1) + "km" : Math.round(m) + "m");
+const ARROW = { left: "←", right: "→", uturn: "↩" }, SIDE = { left: "左", right: "右", uturn: "Uターン" };
+// ⚠️ 例は公共の場所だけ（自宅の近くなどを入れない）
+const EXAMPLES = [
+  { name: "秋葉原: 同じ道のまま曲がる", stops: [[35.6946, 139.7709, "須田町"], [35.7076, 139.7601, "本郷三丁目"]], displacement: "large" },
+  { name: "街なか: 上野 → 東京タワー", stops: [[35.7138, 139.7770, "上野駅"], [35.6586, 139.7454, "東京タワー"]], displacement: "small125" },
+  { name: "峠: 小田原 → 芦ノ湖", stops: [[35.2564, 139.1553, "小田原駅"], [35.1927, 139.0246, "元箱根"]], displacement: "large" },
+  { name: "高速: 八王子 → 河口湖", stops: [[35.6556, 139.3389, "八王子駅"], [35.4983, 138.7686, "河口湖駅"]], displacement: "large" },
+  { name: "立ち寄り: 秩父駅 → 道の駅 → 長瀞", stops: [[35.9978, 139.0853, "秩父駅"], [36.0063, 139.0862, "道の駅ちちぶ"], [36.0951, 139.1106, "長瀞駅"]], displacement: "large" },
+];
+const EVENT = { straight: "曲がらずにまっすぐ行く", opposite: "逆へ曲がる", back: "引き返して逆向きに走る", stop: "60秒止まる", offline: "ここから2分、圏外", to: "ここへ寄り道する" };
+const state = { stops: [{ name: "" }, { name: "" }], events: [], out: null, tab: "turns", sweep: null, t: 0, playing: false, picking: null, follow: true, spoken: -1, seq: 0 };
+const map = new RideMap($("map"));
+
+// MARK: 走る道
+const COLORS = ["#1e8e5a", "#c0392b"];
+const dot = (i) => (i === 0 ? { label: "出", color: COLORS[0] } : i === state.stops.length - 1 ? { label: "着", color: COLORS[1] } : { label: String(i), color: "#a85a08" });
+function drawPlaces() {
+  $("places").innerHTML = state.stops.map((s, i) => `<div class="place"><b style="background:${dot(i).color}">${dot(i).label}</b>
+    <input type="search" data-i="${i}" value="${esc(s.name)}" placeholder="${i ? "行き先" : "出発地"}（駅・地名・住所）" aria-label="${i ? "行き先" + i : "出発地"}">
+    ${state.stops.length > 2 && i ? `<button class="x" data-del="${i}" aria-label="消す">×</button>` : "<span></span>"}</div><ul class="found" data-found="${i}" hidden></ul>`).join("");
+}
+$("places").addEventListener("click", (e) => {
+  const del = e.target.dataset.del; if (del) { state.stops.splice(+del, 1); changed(); drawPlaces(); return; }
+  const pick = e.target.closest("[data-pick]"); if (pick) { const [i, k] = pick.dataset.pick.split(","); setStop(+i, found[k]); }
+});
+$("places").addEventListener("focusin", (e) => { if (e.target.dataset.i != null) state.picking = +e.target.dataset.i; });
+let found = [];
+$("places").addEventListener("change", async (e) => {
+  const i = +e.target.dataset.i, q = e.target.value.trim(); if (!q) return;
+  const at = q.match(/^\s*(-?\d+\.\d+)\s*[,、\s]\s*(-?\d+\.\d+)\s*$/);
+  if (at) return setStop(i, { lat: +at[1], lng: +at[2], name: q });
+  const list = $("places").querySelector(`[data-found="${i}"]`); list.hidden = false; list.innerHTML = "<li><button disabled>探しています…</button></li>";
+  try {
+    const r = await fetch("https://msearch.gsi.go.jp/address-search/AddressSearch?q=" + encodeURIComponent(q)).then((r) => r.json());
+    // 名前がぴったり同じもの、名前が入っているものの順
+    found = r.map((f) => ({ name: f.properties.title, lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0] })).sort((a, b) => (b.name === q) - (a.name === q) || b.name.includes(q) - a.name.includes(q));
+    // 同じ名前で場所もほぼ同じもの（駅の出口など）は1つに
+    found = found.filter((f, k) => !found.slice(0, k).some((g) => g.name === f.name && Math.hypot(g.lat - f.lat, g.lng - f.lng) < 0.02)).slice(0, 8);
+    list.innerHTML = found.length ? found.map((f, k) => `<li><button data-pick="${i},${k}">${esc(f.name)}</button></li>`).join("") : "<li><button disabled>見つかりません。地図をクリックして決めてください</button></li>";
+  } catch (err) { list.innerHTML = "<li><button disabled>探せませんでした。地図をクリックして決めてください</button></li>"; }
+});
+function setStop(i, p) { state.stops[i] = { lat: p.lat, lng: p.lng, name: p.name }; state.picking = state.stops.findIndex((s) => s.lat == null); changed(); drawPlaces(); if (state.stops.every((s) => s.lat != null)) map.fit(state.stops.map((s) => [s.lat, s.lng])); else map.move(p.lat, p.lng); }
+$("addStop").onclick = () => { state.stops.splice(state.stops.length - 1, 0, { name: "" }); state.picking = state.stops.length - 2; changed(); drawPlaces(); };
+EXAMPLES.forEach((x, i) => $("example").append(new Option(x.name, i)));
+$("example").onchange = (e) => { const x = EXAMPLES[e.target.value]; if (!x) return; state.stops = x.stops.map(([lat, lng, name]) => ({ lat, lng, name })); $("displacement").value = x.displacement; changed(); drawPlaces(); map.fit(state.stops.map((s) => [s.lat, s.lng])); };
+/** 道が変わったら、前の結果と起こすことを消す */
+function changed() { state.events = []; state.out = null; state.sweep = null; stop(); drawEvents(); drawResult(); drawMap(); drawPhone(); }
+
+// MARK: 起こすこと
+function drawEvents() {
+  $("eventBox").hidden = !state.events.length;
+  $("events").innerHTML = state.events.map((e, i) => `<span class="chip">${esc(e.where ? e.where + "で" : "")}${esc(EVENT[e.kind])}<button class="x" data-ev="${i}" aria-label="やめる">×</button></span>`).join("");
+}
+$("events").addEventListener("click", (e) => { if (e.target.dataset.ev != null) { state.events.splice(+e.target.dataset.ev, 1); drawEvents(); run(); } });
+
+// MARK: 頼む
+function request() {
+  const a = $("avoid").value, count = $("count").value, [start, ...stops] = state.stops, at = $("departAt").value;
+  return {
+    start, stops: stops.map((s) => ({ lat: s.lat, lng: s.lng, name: s.name || undefined, avoidTolls: a.includes("t"), avoidHighways: a.includes("h") })),
+    displacement: $("displacement").value, departAt: new Date(at || Date.now()).toISOString().replace(/\.\d+Z$/, "Z"),
+    speed: +$("speed").value, gpsNoise: +$("gpsNoise").value, latency: +$("latency").value, stopSeconds: +$("stopSeconds").value,
+    settings: count === "once" ? {} : count === "off" ? { navCountsBeforeTurn: false } : { navDistanceCountStyle: "countdown" },
+    events: state.events.map(({ kind, lat, lng, to, seconds }) => ({ kind, lat, lng, to, seconds })),
+  };
+}
+async function ask(name, text, more = {}) {
+  if (state.stops.some((s) => s.lat == null)) { $("busy").innerHTML = '<span class="err">出発地と行き先を決めてください</span>'; return null; }
+  const seq = ++state.seq; stop(); $("busy").textContent = text; $("run").disabled = $("sweep").disabled = true;
+  try {
+    const r = await fetch("/api/ride-sim/" + name, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...request(), phone: true, hidden: hiddenNames(), ...more }) });
+    const o = await r.json(); if (seq !== state.seq) return null;
+    if (o.error) throw new Error(o.error);
+    $("busy").textContent = ""; return o;
+  } catch (e) { $("busy").innerHTML = `<span class="err" style="white-space:pre-wrap">${esc(e.message)}</span>`; return null; }
+  finally { if (seq === state.seq) $("run").disabled = $("sweep").disabled = false; }
+}
+async function run(more) {
+  const o = await ask("run", "走らせています…（アプリのコードを直したあとの1回目は、組み直すので1分ほど）", more); if (!o) return;
+  // ⚠️ 試しただけの走りの印は残らない（仮の端末の中身は、残したときだけ変わる）
+  if (more) setPhone(o.phone);
+  const first = !state.out; state.out = o; state.sweep = null; state.base = state.events.length ? state.base || o : o;
+  $("seek").max = o.ticks.length - 1; $("seek").disabled = $("play").disabled = false; seek(0); drawResult(); drawMap(); if (first) map.fit(o.routes[0].line);
+}
+async function sweep() {
+  state.events = []; drawEvents();
+  const o = await ask("sweep", "全部の角で1回ずつ曲がり損ねています…"); if (!o) return;
+  state.sweep = o; drawResult(); drawMap();
+}
+$("run").onclick = () => run(); $("sweep").onclick = sweep;
+
+// MARK: 走った記録（仮の端末）
+const hiddenNames = () => (state.phone ? state.phone.records.filter((r) => r.hidden).map((r) => r.name) : []);
+function setPhone(p) { state.phone = p; drawPhone(); drawMap(); }
+async function phone(body) {
+  const r = await fetch("/api/ride-sim/phone", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.json()).catch((e) => ({ error: e.message }));
+  if (r.error) $("busy").innerHTML = `<span class="err">${esc(r.error)}</span>`; else setPhone(r);
+}
+function drawPhone() {
+  const p = state.phone, can = !!(state.out && !state.sweep); if (!p) return;
+  $("phoneCount").textContent = p.records.length ? `記録 ${p.records.length}件` : "";
+  for (const b of document.querySelectorAll("[data-keep]")) b.disabled = !can;
+  const roads = p.roads.map((r) => `${r.ridden ? '<span class="badge ok">走行済み</span>' : `<span class="badge late">${Math.round(r.share * 100)}%</span>`} ${esc(r.name)}`);
+  $("phone").innerHTML = p.records.map((r, i) => `<div class="record ${r.hidden ? "off" : ""}"><b>${esc(r.title)}</b><span>${km(r.meters)}</span><button class="x" data-remove="${i}" aria-label="記録を消す">消す</button><label><input type="checkbox" data-hide="${i}" ${r.hidden ? "checked" : ""}> 消したことにする</label></div>`).join("")
+    + (p.marks.length ? `<p class="hint">走った道の印 ${p.marks.length.toLocaleString()}升（地図の緑）${p.records.length ? "" : "。記録せずにナビだけで走った分です"}</p>` : '<p class="hint">走った道の印はありません</p>')
+    + (roads.length ? `<p class="hint" style="margin-bottom:2px">おすすめ道路（${Math.round(p.threshold * 100)}%で走行済み）</p><div style="font-size:13px;line-height:1.9">${roads.join("<br>")}</div>` : "")
+    + (p.records.length || p.marks.length ? '<div class="row"><button class="quiet" data-remove="*">記録と印を全部消す</button></div>' : "");
+}
+$("phoneBox").addEventListener("click", (e) => {
+  const keep = e.target.dataset.keep, gone = e.target.dataset.remove;
+  if (keep) { const name = state.stops.map((s) => (s.name || "").slice(0, 10)).filter((_, i, a) => i === 0 || i === a.length - 1).join(" → ") + (state.events.length ? "（寄り道など）" : ""); run(keep === "nav" ? { keepNav: true } : { keep: +keep, title: name }); }
+  // 消したあとも「消したことにする」の選びは残す
+  if (gone === "*") phone({ remove: ["*"] }); else if (gone != null) phone({ remove: [state.phone.records[gone].name], hidden: hiddenNames() });
+});
+$("phoneBox").addEventListener("change", (e) => { const i = e.target.dataset.hide; if (i != null) { state.phone.records[i].hidden = e.target.checked; phone({ hidden: hiddenNames() }); } });
+$("phoneBox").addEventListener("toggle", () => drawMap());
+
+// MARK: 結果
+const verdict = (t) => (t.verdict === "ok" ? `<span class="badge ok">${t.before}秒前</span>` : t.verdict === "late" ? `<span class="badge late">${t.before < 0 ? "言い終わる前に曲がる" : "遅い・" + t.before + "秒前"}</span>` : '<span class="badge none">声なし</span>');
+const turnName = (t) => `${ARROW[t.side]} ${esc(t.crossing || t.road?.split("／")[0] || "名前の無い角")}`;
+function drawResult() {
+  const el = $("result"), o = state.out;
+  $("legend").hidden = !o; for (const x of document.querySelectorAll(".legend .re")) x.hidden = !(o && o.routes.length > 1);
+  if (state.sweep) { el.innerHTML = sweepHtml(state.sweep); return; }
+  if (!o) { el.innerHTML = ""; return; }
+  const s = o.report.summary, long = o.report.quiet.reduce((m, q) => Math.max(m, q.seconds), 0);
+  drawPhone();
+  el.innerHTML = `${(o.usual || []).map((u) => `<div class="box" style="padding:8px 14px;font-size:13px">${esc(u)}${o.withoutUsual ? `<br><span class="hint">使わないときは ${km(o.withoutUsual.meters)}・予定 ${mm(o.withoutUsual.seconds)}（地図の灰色）</span>` : ""}</div>`).join("")}${o.warning ? `<p class="err">${esc(o.warning)}</p>` : ""}
+    <div class="tiles">
+    <div class="tile"><div class="l">曲がった角</div><div class="n">${s.turns}<small> か所</small></div><div class="s">${s.noVoice ? `<span class="is-bad">声なし ${s.noVoice}</span> ` : ""}${s.late ? `<span class="is-warn">声が遅い ${s.late}</span>` : ""}${s.noVoice || s.late ? "" : '<span class="is-good">全部で声が間に合った</span>'}</div></div>
+    <div class="tile"><div class="l">引き直し</div><div class="n">${s.reroutes}<small> 回</small></div><div class="s">${s.reroutes ? (s.rerouteUTurns ? `<span class="is-bad">Uターンの指示 ${s.rerouteUTurns}</span>` : '<span class="is-good">Uターンの指示なし</span>') : "外れていない"}</div></div>
+    <div class="tile"><div class="l">走った</div><div class="n">${mm(s.seconds)}<small> ・${km(s.meters)}</small></div><div class="s">${s.arrived ? "着いた" : '<span class="is-warn">着く前に終わった</span>'}・予定 ${mm(s.planned.seconds)}${s.planned.uTurns ? `・<span class="is-warn">はじめの経路に Uターン ${s.planned.uTurns}</span>` : ""}</div></div>
+    <div class="tile"><div class="l">声</div><div class="n">${s.voices}<small> 回</small></div><div class="s">${[s.cut ? `途中で切れた ${s.cut}` : "", s.dropped ? `言わずに捨てた ${s.dropped}` : "", long ? `最長 ${mm(long)} 無言` : ""].filter(Boolean).join("・") || "切れた声なし"}</div></div></div>
+    <div class="tabs" role="tablist">${[["turns", "曲がる角"], ["voices", "声と出来事"], ["reroutes", `引き直し${s.reroutes ? " " + s.reroutes : ""}`], ["log", "アプリの印刷"]].map(([k, n]) => `<button role="tab" data-tab="${k}" aria-selected="${state.tab === k}">${n}</button>`).join("")}</div>
+    <ol class="list" id="list">${LISTS[state.tab](o)}</ol>`;
+}
+const LISTS = {
+  turns: (o) => (o.report.turns.map((t) => `<li data-t="${t.t}"><span class="t">${mm(t.t - o.began)}</span><b>${turnName(t)}</b> ${verdict(t)}<br><span class="sub">${t.voice ? "「" + esc(t.voice) + "」" : "直前25秒に、この向きの声がありません"}</span>
+      ${t.route === 0 ? `<br><select data-turn="${t.step}" aria-label="この角で起こすこと"><option value="">案内どおり曲がる</option>${["straight", "opposite"].map((k) => `<option value="${k}">${EVENT[k]}</option>`).join("")}</select>` : ""}</li>`).join("") || '<li class="ev">曲がる角がありません</li>')
+      + '<p class="hint">角ごとに選ぶと、その場で走らせ直します。地図の線をクリックすると「止まる・圏外・引き返す」も選べます。</p>',
+  voices: (o) => [...o.voices.map((v) => [v.t, `<li data-t="${v.t}"><span class="t">${mm(v.t - o.began)}</span>${esc(v.text)}${v.cut ? ' <span class="badge late">途中で切れた</span>' : ""}${v.t - v.askedAt > 1.5 ? ` <span class="sub">（${(v.t - v.askedAt).toFixed(0)}秒待たせた）</span>` : ""}</li>`]),
+      ...o.report.dropped.map((d) => [d.t, `<li data-t="${d.t}" class="ev"><span class="t">${mm(d.t - o.began)}</span><s>${esc(d.text)}</s> <span class="badge ${d.same ? "ok" : "none"}">${d.same ? "直前と同じ文なので言わない" : "言わずに捨てた"}</span></li>`]),
+      ...o.notes.filter((n) => n.kind !== "notice").map((n) => [n.t, `<li data-t="${n.t}" class="ev"><span class="t">${mm(n.t - o.began)}</span>${n.kind === "uturn" ? '<span class="badge none">Uターン</span> ' : ""}<b>${esc(n.text)}</b></li>`]),
+      ...o.report.quiet.map((q) => [q.t, `<li data-t="${q.t}" class="ev"><span class="t">${mm(q.t - o.began)}</span><span class="sub">ここから ${mm(q.seconds)} 声なし</span></li>`])].sort((a, b) => a[0] - b[0]).map((x) => x[1]).join(""),
+  reroutes: (o) => o.report.reroutes.map((r, i) => `<li data-t="${r.t}"><span class="t">${mm(r.t - o.began)}</span><b>${i + 1}回目</b> ${r.uTurns ? `<span class="badge none">Uターン ${r.uTurns}</span>` : '<span class="badge ok">Uターンなし</span>'}
+      <br><span class="sub">${r.waited == null ? "" : `頼んでから ${r.waited}秒・`}${r.back ? `元の道に戻るまで ${km(r.back.meters)}（${mm(r.back.seconds)}）` : "元の道には戻らない道"}・残り ${km(r.meters)}・${r.minutes}分</span></li>`).join("") || '<li class="ev">引き直しはありません</li>',
+  log: (o) => o.log.map((l) => `<li class="log" data-t="${l.t}">${mm(l.t - o.began)} ${esc(l.text)}</li>`).join(""),
+};
+function sweepHtml(o) {
+  const did = o.rows.filter((r) => r.happened), n = (f) => did.filter(f).length;
+  return `<div class="tiles"><div class="tile"><div class="l">試した角</div><div class="n">${did.length}<small> / ${o.rows.length} か所</small></div><div class="s">ほかは、外れる道が無い角</div></div>
+    <div class="tile"><div class="l">Uターンを指示した角</div><div class="n ${n((r) => r.uTurns) ? "is-bad" : "is-good"}">${n((r) => r.uTurns)}<small> か所</small></div><div class="s">引き直しが2回以上 ${n((r) => r.reroutes > 1)}・声が遅い ${n((r) => r.bad.length)}</div></div></div>
+    <p class="hint">角を押すと、そこで曲がり損ねた走りを再生できます。</p>
+    <ol class="list">${o.rows.map((r, i) => `<li ${r.happened ? `data-sweep="${i}" style="cursor:pointer"` : ""}><b>${turnName(r)}</b> ${!r.happened ? `<span class="sub">${esc(r.why)}</span>` : `${r.reroutes === 0 ? '<span class="badge late">引き直さなかった</span>' : r.uTurns ? `<span class="badge none">Uターン ${r.uTurns}</span>` : '<span class="badge ok">Uターンなし</span>'}
+      ${r.reroutes > 1 ? `<span class="badge late">引き直し ${r.reroutes}回</span>` : ""}<br><span class="sub">${esc(r.did)}。${r.blind == null ? "" : `${r.blind}秒で新しい案内・`}${r.addedSeconds == null ? "" : r.addedSeconds > 0 ? `曲がれたときより ${mm(r.addedSeconds)} 遅く着く` : "着く時刻はほぼ同じ"}</span>
+      ${r.bad.map((b) => `<br><span class="is-warn">${ARROW[b.side]} ${esc(b.crossing || "次の角")}: ${b.verdict === "none" ? "声なし" : b.before < 0 ? "言い終わる前に曲がる" : `声が ${b.before}秒前`}</span>`).join("")}`}</li>`).join("")}</ol>`;
+}
+$("result").addEventListener("click", (e) => {
+  if (e.target.dataset.tab) { state.tab = e.target.dataset.tab; return drawResult(); }
+  if (e.target.closest("select")) return;
+  const li = e.target.closest("li"); if (!li) return;
+  if (li.dataset.sweep) { const r = state.sweep.rows[li.dataset.sweep]; state.events = [{ kind: r.did.includes("逆へ") ? "opposite" : "straight", lat: r.lat, lng: r.lng, where: r.crossing || "角" }]; state.tab = "voices"; drawEvents(); return run().then(() => { const n = state.out && state.out.notes.find((n) => n.kind === "stray"); if (n) { seek(n.t - state.out.ticks[0][0] - 15); state.follow = true; map.zoom = 16; paintNow(); } }); }
+  if (li.dataset.t) { seek(+li.dataset.t - state.out.ticks[0][0] - 2); state.follow = true; if (map.zoom < 15) map.zoom = 15.5; paintNow(); }
+});
+$("result").addEventListener("change", (e) => {
+  if (e.target.dataset.turn == null || !e.target.value) return;
+  const s = state.out.routes[0].steps[e.target.dataset.turn];
+  state.events.push({ kind: e.target.value, lat: s.lat, lng: s.lng, where: s.crossing || "角" }); state.tab = "voices"; drawEvents(); run();
+});
+
+// MARK: 地図
+function drawMap() {
+  const o = state.out, lines = [], marks = [], cells = $("phoneBox").open && state.phone ? state.phone.marks : [];
+  document.querySelector(".legend .was").hidden = !(o && o.withoutUsual); document.querySelector(".legend .cells").hidden = !cells.length; if (cells.length) $("legend").hidden = false;
+  if (o) {
+    if (o.withoutUsual) lines.push({ line: o.withoutUsual.line, color: "#8b98a3", width: 6 });
+    lines.push({ line: o.routes[0].line, color: "#257de0", edge: "#fff", width: 6 });
+    o.routes.slice(1).forEach((r) => lines.push({ line: r.line, color: "#8a4fd0", width: 5, dash: [2, 9] }));
+    if (o.routes.length > 1) lines.push({ line: o.ticks.map((k) => [k[1], k[2]]), color: "#e0552b", width: 2.5 });
+    if (!state.sweep) for (const t of o.report.turns) marks.push({ id: "turn", t: t.t, lat: t.lat, lng: t.lng, color: t.verdict === "ok" ? "#1e8e5a" : t.verdict === "late" ? "#c77912" : "#b3322a", r: 6 });
+    for (const n of o.notes.filter((n) => ["stray", "uturn"].includes(n.kind))) marks.push({ id: "note", t: n.t, lat: n.lat, lng: n.lng, color: "#e0552b", label: "!", r: 9 });
+  }
+  if (state.sweep) state.sweep.rows.forEach((r, i) => marks.push({ id: "sweep", i, lat: r.lat, lng: r.lng, color: !r.happened ? "#93a5b1" : r.uTurns ? "#b3322a" : r.reroutes > 1 || r.bad.length ? "#c77912" : "#1e8e5a", r: 9, label: r.happened ? "" : "–" }));
+  state.stops.forEach((s, i) => { if (s.lat != null) marks.push({ lat: s.lat, lng: s.lng, ...dot(i), r: 11 }); });
+  map.set({ lines, marks, cells });
+}
+map.onDrag = () => { state.follow = false; hideMenu(); };
+map.onMark = (m) => { hideMenu(); if (m.id === "sweep") $("result").querySelector(`[data-sweep="${m.i}"]`)?.click(); else { seek(m.t - state.out.ticks[0][0] - 6); paintNow(); } };
+const hideMenu = () => { $("menu").style.display = "none"; };
+map.onClick = (p, [x, y]) => {
+  hideMenu();
+  if (!state.out) { let i = state.picking; if (i == null || i < 0) i = state.stops.findIndex((s) => s.lat == null); if (i < 0) i = state.stops.length - 1; return setStop(i, { ...p, name: `地図の点 ${p.lat.toFixed(4)}, ${p.lng.toFixed(4)}` }); }
+  // 線の近くなら、その場で起こすこと
+  const line = state.out.routes[0].line; let best = { d: Infinity };
+  for (let i = 1; i < line.length; i++) {
+    const a = map.toScreen(...line[i - 1]), b = map.toScreen(...line[i]), dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy, t = l ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / l)) : 0;
+    const d = Math.hypot(a[0] + dx * t - x, a[1] + dy * t - y); if (d < best.d) best = { d, lat: line[i - 1][0] + (line[i][0] - line[i - 1][0]) * t, lng: line[i - 1][1] + (line[i][1] - line[i - 1][1]) * t };
+  }
+  const on = best.d < 14, items = on ? [["stop", { seconds: 60 }], ["offline", { seconds: 120 }], ["back", {}]] : [["to", { to: p }]];
+  $("menu").innerHTML = items.map(([k], i) => `<button data-m="${i}">${EVENT[k]}</button>`).join("") + (on ? "" : '<button data-m="start">ここを出発地にする</button><button data-m="goal">ここを行き先に足す</button>');
+  Object.assign($("menu").style, { display: "block", left: Math.min(x, map.w - 220) + "px", top: Math.min(y, map.h - 130) + "px" });
+  $("menu").onclick = (e) => {
+    const m = e.target.dataset.m; if (m == null) return; hideMenu();
+    const name = `地図の点 ${p.lat.toFixed(4)}, ${p.lng.toFixed(4)}`;
+    if (m === "start") return setStop(0, { ...p, name });
+    if (m === "goal") { state.stops.push({ ...p, name }); changed(); return drawPlaces(); }
+    const [kind, more] = items[m]; state.events.push({ kind, lat: best.lat, lng: best.lng, where: on ? "地図の点" : "", ...more }); state.tab = "voices"; drawEvents(); run();
+  };
+};
+
+// MARK: 再生
+function stop() { state.playing = false; $("play").textContent = "▶"; if (window.speechSynthesis) speechSynthesis.cancel(); }
+function seek(i) { if (!state.out) return; state.t = Math.max(0, Math.min(state.out.ticks.length - 1, i)); state.spoken = nowT() - 0.01; if (window.speechSynthesis) speechSynthesis.cancel(); paintNow(); }
+const nowT = () => { const k = state.out.ticks, i = Math.floor(state.t); return k[i][0] + (state.t - i) * ((k[i + 1] || k[i])[0] - k[i][0]); };
+function paintNow() {
+  const o = state.out; if (!o) return map.setRider(null);
+  const i = Math.floor(state.t), a = o.ticks[i], b = o.ticks[i + 1] || a, f = state.t - i, t = nowT();
+  const lat = a[1] + (b[1] - a[1]) * f, lng = a[2] + (b[2] - a[2]) * f;
+  map.setRider({ lat, lng, heading: a[4] + (((b[4] - a[4] + 540) % 360) - 180) * f, color: a[8] ? "#b3322a" : "#00748a" });
+  if (state.follow && (state.playing || map.zoom > 14)) map.move(lat, lng);
+  $("seek").value = state.t;
+  $("now").textContent = `${mm(t - o.began)}  ${a[3]}km/h  ${a[8] ? "ルートから外れている" : a[7] >= 0 ? `次まで ${km(a[7])}` : ""}`;
+  const v = o.voices.findLast((v) => v.t <= t), say = $("say");
+  if (v && t - v.end < 12) { say.style.display = "block"; say.className = t <= v.end ? "" : "old"; say.innerHTML = esc(v.text) + (v.cut ? "<small>（途中で切れた）</small>" : ""); } else say.style.display = "none";
+  const list = $("list"); if (list && state.tab === "voices") { let on = null; for (const li of list.children) { if (li.dataset.t && +li.dataset.t <= t) on = li; li.classList.remove("on"); } if (on) { on.classList.add("on"); if (state.playing) on.scrollIntoView({ block: "nearest" }); } }
+}
+let last = 0;
+function frame(at) {
+  if (!state.playing) return;
+  const rate = +$("rate").value, dt = Math.min(0.2, (at - last) / 1000); last = at;
+  state.t += dt * rate;
+  if (state.t >= state.out.ticks.length - 1) { state.t = state.out.ticks.length - 1; paintNow(); return stop(); }
+  const t = nowT();
+  if ($("sound").checked && rate <= 2 && window.speechSynthesis) for (const v of state.out.voices) if (v.t > state.spoken && v.t <= t) {
+    speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(v.read); u.lang = "ja-JP"; u.rate = rate; speechSynthesis.speak(u);
+  }
+  state.spoken = t; paintNow(); requestAnimationFrame(frame);
+}
+$("play").onclick = () => {
+  if (state.playing) return stop();
+  if (state.t >= state.out.ticks.length - 1) seek(0);
+  state.playing = true; state.follow = true; $("play").textContent = "❚❚"; if (map.zoom < 14.5) map.zoom = 15.5; last = performance.now(); state.spoken = nowT() - 0.01; requestAnimationFrame(frame);
+};
+$("seek").oninput = (e) => { seek(+e.target.value); };
+document.addEventListener("keydown", (e) => { if (e.code === "Space" && !/INPUT|SELECT|BUTTON|SUMMARY/.test(e.target.tagName) && state.out) { e.preventDefault(); $("play").click(); } if (e.key === "Escape") hideMenu(); });
+
+// MARK: はじめ
+{ const d = new Date(Date.now() - new Date().getTimezoneOffset() * 60000); $("departAt").value = d.toISOString().slice(0, 16); }
+// ほかの画面から: /ride-sim#p=緯度,経度,名前;緯度,経度,名前&d=small125
+{ const h = new URLSearchParams(location.hash.slice(1)), p = h.get("p"); if (p) { const s = p.split(";").map((x) => { const [lat, lng, name] = x.split(","); return { lat: +lat, lng: +lng, name: name || `${(+lat).toFixed(4)}, ${(+lng).toFixed(4)}` }; }).filter((s) => isFinite(s.lat) && isFinite(s.lng)); if (s.length > 1) { state.stops = s; if (h.get("d")) $("displacement").value = h.get("d"); setTimeout(() => { map.fit(s.map((x) => [x.lat, x.lng])); run(); }, 50); } } }
+drawPlaces(); drawMap(); phone({});
+</script>
+</body>
+</html>

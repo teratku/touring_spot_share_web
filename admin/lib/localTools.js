@@ -12,6 +12,7 @@ const SECTIONS = [
   { title: "道とナビ", tools: [
     { href: "/roads", file: "road-builder.html", name: "おすすめ道路 調整ツール", text: "道を足す・外す・札を付ける・区間を直す。通行規制の登録もここ。県ごとに配信する。", writes: "button" },
     { href: "/valhalla", file: "valhalla.html", name: "Valhalla ルート生成 確認", text: "アプリと同じ条件でルートを引き、案内の声・引き直し・おすすめ道路の選び方を確かめる。", writes: "none", needs: "valhalla" },
+    { href: "/ride-sim", file: "ride-sim.html", name: "走行シミュレーター", text: "実際に走らずに、アプリの案内を試す。曲がり損ねる・逆向きに出る・圏外などを起こして、声と引き直しを確かめる。", writes: "none", needs: "valhalla" },
     { href: "/readings", file: "nav-readings.html", name: "ナビの読み替え", text: "地名や道の名前の読み違いを直し、アプリへ配る。", writes: "button" },
     { href: "/feedback", file: "feedback.html", name: "走った道の感想", text: "送られた感想を読む。札にするかは調整ツールで決める。", writes: "none" },
   ] },

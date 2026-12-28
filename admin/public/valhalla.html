@@ -433,6 +433,7 @@
           </select></label>
         <span id="driveAt" class="hint" style="margin:0"></span>
       </div>
+      <p class="hint" style="margin:4px 0"><a id="rideSim" href="/ride-sim">走行シミュレーターで走らせる</a>（アプリの案内のコードで、時間どおりに走る。曲がり損ねたときの引き直しも試せる）</p>
       <div class="row" style="margin-top:6px">
         <label style="font-size:11px;color:var(--muted)">
           <input type="checkbox" id="driveNumbered" checked> 道を番号で言う</label>
@@ -2200,6 +2201,12 @@ document.getElementById("gpx").onclick = () => downloadTrace("gpx");
 document.getElementById("gpxPts").onclick = () => downloadTrace("simctl");
 
 document.getElementById("driveRun").onclick = driveToggle;
+// 出発地・行き先・経由地をそのまま渡す（道の条件は向こうで選ぶ）
+document.getElementById("rideSim").onclick = (e) => {
+  if (!state.from || !state.to) return;
+  const p = [state.from, ...state.vias, state.to].map((x) => `${x[1]},${x[0]}`).join(";");
+  e.currentTarget.href = "/ride-sim#p=" + p + "&d=" + encodeURIComponent(document.getElementById("displacement").value);
+};
 document.getElementById("driveTry").onclick = () => {
   refreshVoices();
   const on = document.getElementById("driveVoice");
