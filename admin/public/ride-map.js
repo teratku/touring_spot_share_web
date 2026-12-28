@@ -114,7 +114,10 @@
         const [x, y] = this.toScreen(this.rider.lat, this.rider.lng);
         g.save(); g.translate(x, y); g.rotate(this.rider.heading * Math.PI / 180);
         g.beginPath(); g.arc(0, 0, 15, 0, 7); g.fillStyle = "rgba(255,255,255,.92)"; g.fill(); g.lineWidth = 2; g.strokeStyle = this.rider.color; g.stroke();
-        g.beginPath(); g.moveTo(0, -11); g.lineTo(8, 8); g.lineTo(0, 4); g.lineTo(-8, 8); g.closePath(); g.fillStyle = this.rider.color; g.fill(); g.restore();
+        g.beginPath(); g.moveTo(0, -11); g.lineTo(8, 8); g.lineTo(0, 4); g.lineTo(-8, 8); g.closePath(); g.fillStyle = this.rider.color; g.fill();
+        // ブレーキ灯（うしろ）
+        if (this.rider.brakes) { g.beginPath(); g.arc(0, 12, 5, 0, 7); g.fillStyle = "#ff2d1f"; g.fill(); g.lineWidth = 1.5; g.strokeStyle = "#fff"; g.stroke(); }
+        g.restore();
       }
     }
   }

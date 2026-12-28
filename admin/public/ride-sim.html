@@ -62,6 +62,10 @@
   #say { position:absolute; left:12px; right:12px; top:12px; display:none; background:rgba(20,34,46,.92); color:#fff; border-radius:12px; padding:10px 16px; font-size:17px; line-height:1.5; pointer-events:none; }
   #say small { display:block; font-size:12px; opacity:.8; }
   #say.old { opacity:.55; }
+  #meter { position:absolute; right:12px; bottom:26px; background:rgba(20,34,46,.9); color:#fff; border-radius:14px; padding:8px 14px 10px; min-width:128px; text-align:right; pointer-events:none; }
+  #meter b { font-size:34px; line-height:1.1; font-variant-numeric:tabular-nums; } #meter small { font-size:13px; opacity:.8; margin-left:4px; }
+  #meter span { display:block; font-size:13px; font-weight:600; min-height:1.5em; color:#b9c6d0; }
+  #meter.slow span { color:#ff8f80; } #meter.fast span { color:#7fe0a8; }
   #bar { display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:8px 14px; background:#fff; border-top:1px solid var(--line); }
   #bar input[type=range] { flex:1; min-width:140px; accent-color:var(--teal-ink); }
   #bar output { font-variant-numeric:tabular-nums; font-size:13px; min-width:15em; }
@@ -112,12 +116,12 @@
     <div id="result"></div>
   </div>
   <div id="stage">
-    <div id="map"><div id="say"></div><div id="menu"></div>
+    <div id="map"><div id="say"></div><div id="menu"></div><div id="meter" hidden><b></b><small>km/h</small><span></span></div>
       <div class="legend" id="legend" hidden><div><i style="background:#257de0"></i>はじめの経路</div><div class="re" hidden><i style="background:#8a4fd0"></i>引き直した経路</div><div class="re" hidden><i style="background:#e0552b"></i>実際に走った道</div><div class="was" hidden><i style="background:#8b98a3"></i>いつもの道を使わない経路</div><div class="cells" hidden><i style="background:rgb(150,212,173)"></i>走った道の印</div></div>
       <a class="credit" href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a></div>
     <div id="bar">
       <button id="play" disabled aria-label="再生">▶</button>
-      <select id="rate" aria-label="再生の速さ"><option value="1">×1</option><option value="2">×2</option><option value="5" selected>×5</option><option value="15">×15</option><option value="60">×60</option></select>
+      <select id="rate" aria-label="再生の速さ"><option value="1">×1</option><option value="2" selected>×2</option><option value="5">×5</option><option value="15">×15</option><option value="60">×60</option></select>
       <label style="font-size:13px"><input type="checkbox" id="sound" checked> 声（×2まで）</label>
       <input type="range" id="seek" min="0" max="0" step="0.5" value="0" disabled aria-label="走りの位置">
       <output id="now"></output>
@@ -345,14 +349,28 @@ map.onClick = (p, [x, y]) => {
 function stop() { state.playing = false; $("play").textContent = "▶"; if (window.speechSynthesis) speechSynthesis.cancel(); }
 function seek(i) { if (!state.out) return; state.t = Math.max(0, Math.min(state.out.ticks.length - 1, i)); state.spoken = nowT() - 0.01; if (window.speechSynthesis) speechSynthesis.cancel(); paintNow(); }
 const nowT = () => { const k = state.out.ticks, i = Math.floor(state.t); return k[i][0] + (state.t - i) * ((k[i + 1] || k[i])[0] - k[i][0]); };
+/** 1秒ごとの位置のあいだで、もうどこまで進んだか（0〜1）。⚠️ まっすぐ割ると速さが1秒ごとに段になり、減速・加速に見えない */
+function eased(ticks, i, f) {
+  const gap = (n) => { const a = ticks[n], b = ticks[n + 1]; return a && b ? Math.hypot(b[1] - a[1], (b[2] - a[2]) * Math.cos(a[1] * Math.PI / 180)) : null; };
+  const d = gap(i); if (!d) return f;
+  const before = ((gap(i - 1) ?? d) + d) / 2 / d, after = ((gap(i + 1) ?? d) + d) / 2 / d;   // 両端での速さ（この1秒の平均を1とする）
+  return Math.max(0, Math.min(1, (f ** 3 - 2 * f ** 2 + f) * Math.min(3, before) + (3 * f ** 2 - 2 * f ** 3) + (f ** 3 - f ** 2) * Math.min(3, after)));
+}
+/** 速度計。1秒に時速2km より大きく変わっていれば、減速・加速 */
+function pace(ticks, i, f) {
+  const a = ticks[i][3], b = (ticks[i + 1] || ticks[i])[3], kmh = Math.round(a + (b - a) * f);
+  return { kmh, state: kmh < 1 ? "stop" : b - a <= -2 ? "slow" : b - a >= 2 ? "fast" : "" };
+}
+const PACE = { stop: "停車", slow: "▼ 減速", fast: "▲ 加速", "": "" };
 function paintNow() {
-  const o = state.out; if (!o) return map.setRider(null);
+  const o = state.out; $("meter").hidden = !o; if (!o) return map.setRider(null);
   const i = Math.floor(state.t), a = o.ticks[i], b = o.ticks[i + 1] || a, f = state.t - i, t = nowT();
-  const lat = a[1] + (b[1] - a[1]) * f, lng = a[2] + (b[2] - a[2]) * f;
-  map.setRider({ lat, lng, heading: a[4] + (((b[4] - a[4] + 540) % 360) - 180) * f, color: a[8] ? "#b3322a" : "#00748a" });
+  const go = eased(o.ticks, i, f), p = pace(o.ticks, i, f), lat = a[1] + (b[1] - a[1]) * go, lng = a[2] + (b[2] - a[2]) * go;
+  map.setRider({ lat, lng, heading: a[4] + (((b[4] - a[4] + 540) % 360) - 180) * f, color: a[8] ? "#b3322a" : "#00748a", brakes: p.state === "slow" || p.state === "stop" });
+  $("meter").className = p.state; $("meter").querySelector("b").textContent = p.kmh; $("meter").querySelector("span").textContent = PACE[p.state];
   if (state.follow && (state.playing || map.zoom > 14)) map.move(lat, lng);
   $("seek").value = state.t;
-  $("now").textContent = `${mm(t - o.began)}  ${a[3]}km/h  ${a[8] ? "ルートから外れている" : a[7] >= 0 ? `次まで ${km(a[7])}` : ""}`;
+  $("now").textContent = `${mm(t - o.began)}  ${a[8] ? "ルートから外れている" : a[7] >= 0 ? `次まで ${km(a[7])}` : ""}`;
   const v = o.voices.findLast((v) => v.t <= t), say = $("say");
   if (v && t - v.end < 12) { say.style.display = "block"; say.className = t <= v.end ? "" : "old"; say.innerHTML = esc(v.text) + (v.cut ? "<small>（途中で切れた）</small>" : ""); } else say.style.display = "none";
   const list = $("list"); if (list && state.tab === "voices") { let on = null; for (const li of list.children) { if (li.dataset.t && +li.dataset.t <= t) on = li; li.classList.remove("on"); } if (on) { on.classList.add("on"); if (state.playing) on.scrollIntoView({ block: "nearest" }); } }

@@ -19,6 +19,29 @@ test("押した時刻より前の描き替えが来ても、頭より前へ戻�
   assert.equal(p.step(1100, 1000), 0.2); assert.equal(p.painted.at(-1), 100.2);
 });
 
+// 速さのつなぎ方と速度計
+const drawn = vm.createContext({ Math }); vm.runInContext(`${pick("function eased", "/** 速度計")} ${pick("function pace", "const PACE")} this.eased = eased; this.pace = pace;`, drawn);
+/** 北へ走る並び。1秒ごとに進む m */
+const going = (...meters) => { let y = 0; return [0, ...meters].map((m, i) => [i, 35 + (y += m) / 111320, 139, Math.round((meters[i] ?? m) * 3.6)]); };
+
+test("1秒ごとの位置のあいだを、速さが滑らかに変わるようにつなぐ", () => {
+  const T = going(14, 12, 9, 6, 5, 7, 10, 0, 0, 3, 8), at = (t) => { const i = Math.min(Math.floor(t), T.length - 2); return (T[i][1] + (T[i + 1][1] - T[i][1]) * drawn.eased(T, i, t - i) - 35) * 111320; };
+  const speed = (t) => (at(t + 0.01) - at(t - 0.01)) / 0.02;
+  for (let i = 0; i < T.length - 1; i++) {
+    assert.ok(Math.abs(drawn.eased(T, i, 0)) < 1e-9 && Math.abs(drawn.eased(T, i, 1) - 1) < 1e-9, "1秒ごとの位置からずれた");
+    for (let f = 0; f < 1; f += 0.05) assert.ok(at(i + f + 0.05) >= at(i + f) - 1e-6, `${i}秒: 後ろへ戻った`);
+  }
+  // 減速しているあいだ、秒の変わり目で速さが跳ばない（まっすぐ割ると 14→12→9→6 と段になる）
+  for (const t of [1, 2, 3, 4, 5]) assert.ok(Math.abs(speed(t + 0.02) - speed(t - 0.02)) < 0.8, `${t}秒で速さが跳んだ`);
+  assert.ok(speed(1.1) > speed(1.9) && speed(2.1) > speed(2.9), "減速に見えない");
+  assert.equal(drawn.eased([[0, 35, 139, 0]], 0, 0.3), 0.3);
+});
+
+test("速度計は、減速・加速・停車を見分ける", () => {
+  const T = [50, 44, 43, 43, 48, 0, 0].map((kmh, i) => [i, 35, 139, kmh]), of = (i, f = 0) => { const p = drawn.pace(T, i, f); return [p.kmh, p.state]; };
+  assert.deepEqual([of(0), of(0, 0.5), of(1), of(2), of(3), of(5), of(6)], [[50, "slow"], [47, "slow"], [44, ""], [43, ""], [43, "fast"], [0, "stop"], [0, "stop"]]);
+});
+
 test("長く描き替えが無くても、まとめて進みすぎない・終わりで止まる", () => {
   const p = player(5);
   assert.equal(p.step(9000, 1000), 1); assert.equal(p.step(9000, 1000), 2); assert.equal(p.stopped, true); assert.equal(p.painted.at(-1), 102);

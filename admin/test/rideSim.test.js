@@ -57,6 +57,23 @@ test("アプリの案内のコードを実際に走らせる", async (t) => {
     assert.ok(o.report.summary.turns >= 3); assert.equal(o.report.summary.noVoice, 0);
     assert.ok(o.voices.some((v) => /まもなく.+です/.test(v.text)));
   });
+  await t.test("曲がり角の手前で減速し、曲がったあと加速する。止まる所の手前でもブレーキを掛ける", async () => {
+    const o = await post("run", Q), T = o.ticks, kmh = (i) => T[Math.max(0, Math.min(T.length - 1, i))][3];
+    const slow = o.report.turns.filter((x) => x.verdict === "ok").map((x) => T.findIndex((k) => k[0] >= x.t)).filter((i) => i > 8 && i < T.length - 8)
+      .map((i) => { const at = [-2, -1, 0, 1, 2].map((d) => i + d).reduce((a, b) => (kmh(b) < kmh(a) ? b : a)); return [kmh(at - 5), kmh(at), kmh(at + 5)]; });
+    assert.ok(slow.length >= 3, `曲がり角が少ない: ${slow.length}`);
+    // 5秒前の道がもともと遅い所（短い区間）もあるので、はっきり落ちた角がいくつもあることを見る
+    assert.ok(slow.every(([, at]) => at <= 35), JSON.stringify(slow));
+    assert.ok(slow.filter(([before, at, after]) => before >= at + 10 && after >= at + 10).length >= 2, JSON.stringify(slow));
+    // 案内どおりに走るあいだ、急ブレーキ・急加速が無い（1秒に時速9km まで）
+    const end = T.findIndex((k) => k[0] >= o.arrived) - 1;
+    for (let i = 1; i < end; i++) assert.ok(kmh(i) - kmh(i - 1) <= 9 && kmh(i - 1) - kmh(i) <= 9, `${T[i][0]}秒: ${kmh(i - 1)}→${kmh(i)}km/h`);
+    // 「止まる」: その前から落ち、止まっているあいだは0、そのあと走り出す
+    const L = o.routes[0].line, p = L[Math.floor(L.length * 0.55)], s = (await post("run", { ...Q, events: [{ kind: "stop", lat: p[0], lng: p[1], seconds: 30 }] })).ticks.map((k) => k[3]);
+    const zero = s.indexOf(0), run = s.slice(zero).findIndex((v) => v > 0);
+    assert.ok(zero > 0 && run >= 24 && run <= 31, `止まっていたのは${run}秒`);
+    assert.ok(s[zero - 6] > s[zero - 4] && s[zero - 4] > s[zero - 2] && s[zero - 1] <= 20, JSON.stringify(s.slice(zero - 8, zero + 1)));
+  });
   await t.test("同じ頼みは同じ結果になる", async () => {
     const [a, b] = await Promise.all([post("run", Q), post("run", Q)]);
     assert.ok(a.voices.length > 5); assert.deepEqual(a.voices, b.voices); assert.deepEqual(a.ticks, b.ticks);
