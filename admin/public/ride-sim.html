@@ -140,7 +140,7 @@ const EXAMPLES = [
   { name: "高速: 八王子 → 河口湖", stops: [[35.6556, 139.3389, "八王子駅"], [35.4983, 138.7686, "河口湖駅"]], displacement: "large" },
   { name: "立ち寄り: 秩父駅 → 道の駅 → 長瀞", stops: [[35.9978, 139.0853, "秩父駅"], [36.0063, 139.0862, "道の駅ちちぶ"], [36.0951, 139.1106, "長瀞駅"]], displacement: "large" },
 ];
-const EVENT = { straight: "曲がらずにまっすぐ行く", opposite: "逆へ曲がる", back: "引き返して逆向きに走る", stop: "60秒止まる", offline: "ここから2分、圏外", to: "ここへ寄り道する" };
+const EVENT = { straight: "曲がらずにまっすぐ行く", opposite: "逆へ曲がる", back: "引き返して逆向きに走る", stop: "60秒止まる", offline: "ここから2分、圏外", weak: "ここから2分、電波が弱い（返事が来ない）", skip: "立ち寄り先の「とばす」を押す", to: "ここへ寄り道する" };
 const state = { stops: [{ name: "" }, { name: "" }], events: [], out: null, tab: "turns", sweep: null, t: 0, playing: false, picking: null, follow: true, spoken: -1, seq: 0 };
 const map = new RideMap($("map"));
 
@@ -270,7 +270,7 @@ function drawResult() {
 const LISTS = {
   turns: (o) => (o.report.turns.map((t) => `<li data-t="${t.t}"><span class="t">${mm(t.t - o.began)}</span><b>${turnName(t)}</b> ${verdict(t)}<br><span class="sub">${t.voice ? "「" + esc(t.voice) + "」" : "直前25秒に、この向きの声がありません"}</span>
       ${t.route === 0 ? `<br><select data-turn="${t.step}" aria-label="この角で起こすこと"><option value="">案内どおり曲がる</option>${["straight", "opposite"].map((k) => `<option value="${k}">${EVENT[k]}</option>`).join("")}</select>` : ""}</li>`).join("") || '<li class="ev">曲がる角がありません</li>')
-      + '<p class="hint">角ごとに選ぶと、その場で走らせ直します。地図の線をクリックすると「止まる・圏外・引き返す」も選べます。</p>',
+      + '<p class="hint">角ごとに選ぶと、その場で走らせ直します。地図の線をクリックすると「止まる・圏外・電波が弱い・引き返す」も選べます。</p>',
   voices: (o) => [...o.voices.map((v) => [v.t, `<li data-t="${v.t}"><span class="t">${mm(v.t - o.began)}</span>${esc(v.text)}${v.cut ? ' <span class="badge late">途中で切れた</span>' : ""}${v.t - v.askedAt > 1.5 ? ` <span class="sub">（${(v.t - v.askedAt).toFixed(0)}秒待たせた）</span>` : ""}</li>`]),
       ...o.report.dropped.map((d) => [d.t, `<li data-t="${d.t}" class="ev"><span class="t">${mm(d.t - o.began)}</span><s>${esc(d.text)}</s> <span class="badge ${d.same ? "ok" : "none"}">${d.same ? "直前と同じ文なので言わない" : "言わずに捨てた"}</span></li>`]),
       ...o.notes.filter((n) => n.kind !== "notice").map((n) => [n.t, `<li data-t="${n.t}" class="ev"><span class="t">${mm(n.t - o.began)}</span>${n.kind === "uturn" ? '<span class="badge none">Uターン</span> ' : ""}<b>${esc(n.text)}</b></li>`]),
@@ -329,9 +329,9 @@ map.onClick = (p, [x, y]) => {
     const a = map.toScreen(...line[i - 1]), b = map.toScreen(...line[i]), dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy, t = l ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / l)) : 0;
     const d = Math.hypot(a[0] + dx * t - x, a[1] + dy * t - y); if (d < best.d) best = { d, lat: line[i - 1][0] + (line[i][0] - line[i - 1][0]) * t, lng: line[i - 1][1] + (line[i][1] - line[i - 1][1]) * t };
   }
-  const on = best.d < 14, items = on ? [["stop", { seconds: 60 }], ["offline", { seconds: 120 }], ["back", {}]] : [["to", { to: p }]];
+  const on = best.d < 14, items = on ? [["stop", { seconds: 60 }], ["offline", { seconds: 120 }], ["weak", { seconds: 120 }], ["back", {}], ...(state.stops.length > 2 ? [["skip", {}]] : [])] : [["to", { to: p }]];
   $("menu").innerHTML = items.map(([k], i) => `<button data-m="${i}">${EVENT[k]}</button>`).join("") + (on ? "" : '<button data-m="start">ここを出発地にする</button><button data-m="goal">ここを行き先に足す</button>');
-  Object.assign($("menu").style, { display: "block", left: Math.min(x, map.w - 220) + "px", top: Math.min(y, map.h - 130) + "px" });
+  Object.assign($("menu").style, { display: "block", left: Math.min(x, map.w - 220) + "px", top: Math.min(y, map.h - 190) + "px" });
   $("menu").onclick = (e) => {
     const m = e.target.dataset.m; if (m == null) return; hideMenu();
     const name = `地図の点 ${p.lat.toFixed(4)}, ${p.lng.toFixed(4)}`;

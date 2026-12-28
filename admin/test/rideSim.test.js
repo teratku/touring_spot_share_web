@@ -65,15 +65,48 @@ test("アプリの案内のコードを実際に走らせる", async (t) => {
     const o = await post("sweep", Q), did = o.rows.filter((r) => r.happened);
     assert.ok(did.length >= 2); assert.ok(did.every((r) => r.reroutes >= 1 && r.blind > 0 && r.blind < 60), JSON.stringify(did));
   });
-  await t.test("圏外では引き直せない", async () => {
+  await t.test("圏外・弱い電波では一度だけ知らせ、電波が戻ったら引き直す", async () => {
     const calm = await post("run", Q), turn = calm.report.turns[1], [lat, lng] = calm.routes[0].line[1];
-    const o = await post("run", { ...Q, events: [{ kind: "offline", lat, lng, seconds: 600 }, { kind: "miss", lat: turn.lat, lng: turn.lng }] });
-    const said = o.notes.map((n) => n.text);
-    assert.ok(o.notes.some((n) => n.kind === "stray")); assert.equal(o.report.summary.reroutes, 0);
-    assert.ok(said.includes("圏外になった（600秒）") && said.includes("引き直しを始めた"), JSON.stringify(said));
+    const miss = { kind: "miss", lat: turn.lat, lng: turn.lng, meters: 5000 };
+    const lost = (kind, seconds) => post("run", { ...Q, events: [{ kind, lat, lng, seconds }, miss], endAfterEvents: 20 });
+    const [never, off, weak] = await Promise.all([lost("offline", 600), lost("offline", 150), lost("weak", 150)]);
+    assert.ok(never.notes.some((n) => n.kind === "stray")); assert.equal(never.report.summary.reroutes, 0);
+    const count = (o, w) => o.voices.filter((v) => v.text.includes(w)).length;
+    for (const o of [never, off, weak]) {
+      // ⚠️ 答えが無いのは道のせいではない。「通れない道」と言って止めない（2026-12-28 に見つけた）
+      assert.deepEqual([count(o, "再検索します"), count(o, "通信できないので"), count(o, "通れない道")], [1, 1, 0], JSON.stringify(o.voices.map((v) => v.text)));
+    }
+    // 返事が来ないと分かったら、頼み方を変えて続けて待たない（1回分の20秒で知らせる）
+    const asked = weak.notes.find((n) => n.text === "引き直しを始めた").t, told = weak.voices.find((v) => v.text.includes("通信できないので")).t;
+    assert.ok(told - asked < 22, `知らせるまで${told - asked}秒`);
+    for (const [o, wait] of [[off, 5], [weak, 35]]) {
+      const back = o.notes.find((n) => n.text === "電波が戻った").t, first = o.routes[1];
+      assert.ok(first && first.t >= back && first.t - back <= wait, `戻って${first && first.t - back}秒`);
+    }
     // 通らない場所に置いた出来事は、起きなかったと分かる
     const far = await post("run", { ...Q, events: [{ kind: "stop", lat: 35.6, lng: 139.6 }] });
     assert.ok(far.notes.some((n) => /起きなかった/.test(n.text)));
+  });
+  await t.test("圏外で「とばす」「立ち寄る」を押しても、電波が戻ったら経路に入る", async () => {
+    const chichibu = { ...Q, start: { lat: 35.9987, lng: 139.0853 }, stops: [{ lat: 36.0063, lng: 139.0862, name: "道の駅ちちぶ" }, { lat: 36.0951, lng: 139.1106, name: "長瀞駅" }] };
+    const [L, to] = [(await post("run", chichibu)).routes[0].line, { lat: 36.02674, lng: 139.08933 }];
+    const dot = (i) => ({ lat: L[i][0], lng: L[i][1] }), before = Math.floor(L.length * 0.06), after = Math.floor(L.length * 0.16);   // 道の駅の手前・先
+    const near = (route, p) => Math.min(...route.line.map(([lat, lng]) => Math.hypot((lat - p.lat) * 111000, (lng - p.lng) * 90000)));
+    const press = (kind, at, lost = "offline", seconds = 45) => post("run", { ...chichibu, events: [{ kind: lost, ...dot(at - 12), seconds }, { kind, ...dot(at), to }], endAfterEvents: 60 });
+    const [skip, add, late, came] = await Promise.all([press("skip", before), press("add", before), press("add", after), press("skip", before, "weak", 90)]);
+    for (const o of [skip, add, late]) {
+      const time = (w) => o.notes.find((n) => n.text.includes(w))?.t;
+      assert.ok(time("を押した") < time("電波が戻った"), "電波が戻ってから押している（材料が悪い）");
+      assert.ok(o.routes[1]?.t >= time("電波が戻った") && o.routes[1].t - time("電波が戻った") <= 5, JSON.stringify(o.notes.map((n) => [n.t, n.text])));
+      assert.equal(o.voices.filter((v) => v.text.includes("通信できないので")).length, 1);
+    }
+    // とばした所は同じ道沿いなので、近さでは見分けられない。区間の終わり（着く所）の数で見る
+    const ends = (r) => r.steps.filter((s) => s.legEnd).length;
+    assert.deepEqual([skip, add, late].map((o) => o.routes.slice(0, 2).map(ends)), [[2, 1], [2, 3], [2, 2]]);
+    // とばすつもりの所に着いて「次へ」を押したら、もう頼むことは無い（頼むと、要らない引き直しで案内が替わる）
+    assert.ok(came.notes.some((n) => n.text.includes("「次へ」を押した")), "着いていない（材料が悪い）");
+    assert.equal(came.notes.filter((n) => n.text === "引き直しを始めた").length, 1);
+    for (const o of [add, late]) assert.ok(near(o.routes[0], to) > near(o.routes[1], to) + 100, `足した所まで${near(o.routes[0], to)}→${near(o.routes[1], to)}m`);
   });
   await t.test("記録を残すと印が付き、消すと、その記録の印がすぐ消える", async () => {
     // 試しただけの走りは残らない
