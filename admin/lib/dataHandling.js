@@ -117,7 +117,7 @@ const ROWS = [
     places: [device("Application Support/RoadRidden/（記録ごとに1つ・ナビの分は1つ）"), device("UserDefaults roadRiddenOverrides")], ends: "記録を消すと、その記録の分と、同じ道にナビ中に付いた分がすぐ消える（2.7.2 までは、ナビ中に付いた分が残る）。記録せずにナビだけで走った分と、手で付けた「走行済み」は、アプリを消すまで残る", policy: "1（11）",
     use: "おすすめ道路の走行済み、候補の「走った道」、走った道の後回し", code: ["app:touringSpotShare/saveRoute/RoadRiddenCoverage.swift", "app:touringSpotShare/saveRoute/nav/NavRiddenSpans.swift"] },
   { id: "usual-way", area: "ride", name: "いつもの道の控え", what: "記録ごとの出だしと終わりの12kmの線（時刻は無い）", when: "記録を保存したあと・アプリを開いたとき",
-    places: [device("Application Support/RoadRidden/usual_heads.json"), device("UserDefaults navUsesUsualWay")], ends: "記録を消すと、次に見直したときに外れる", policy: "1（3）",
+    places: [device("Application Support/RoadRidden/usual_heads.json"), device("UserDefaults navUsesUsualWay")], ends: "記録を消すと、すぐに外れる", policy: "1（3）",
     use: "出発地・目的地の近くで何度も通っている道を使うルートにする。経路サーバには、その道の上の点（それぞれ12点まで）だけを送る。2.7.2 の次の版から",
     code: ["app:touringSpotShare/saveRoute/nav/UsualWay.swift"] },
   { id: "ride-ledger", area: "ride", name: "記録の台帳", what: "記録ごとの日付・距離・県ごとの長さ", when: "記録を保存したあと", places: [device("Application Support/RideLedger.json")],
