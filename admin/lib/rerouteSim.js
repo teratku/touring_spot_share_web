@@ -33,7 +33,7 @@
 
 const { distance, backtracks, project } = require("./navGeometry");
 const { DISPLACEMENTS } = require("./valhallaRoute");
-const { startsBackward } = require("./uTurnFree");
+const { startsBackward, turnsOf } = require("./uTurnFree");
 
 // MARK: 定数（⚠️ アプリの値。勝手に変えないこと）
 
@@ -216,6 +216,17 @@ function pointAlong(points, meters) {
 }
 const lengthOf = (points) => points.reduce((a, p, i) => (i ? a + distance(points[i - 1], p) : 0), 0);
 
+/** 経路の上の、おすすめ道路の範囲（頭からの m・`NavRouteSplice.funRanges`）。⚠️ `start`・`end` は [緯度, 経度] */
+const MAX_FUN_ROAD_GAP_METERS = 100;
+function funRanges(route) {
+  return (route.funRoads || []).flatMap((f) => {
+    if (!Array.isArray(f.start) || !Array.isArray(f.end)) return [];
+    const [a, b] = [f.start, f.end].map(([lat, lng]) => project([lng, lat], route.points));
+    if (!a || !b || a.lateralDistance > MAX_FUN_ROAD_GAP_METERS || b.lateralDistance > MAX_FUN_ROAD_GAP_METERS) return [];
+    return [[Math.min(a.along, b.along), Math.max(a.along, b.along)]];
+  });
+}
+
 /**
  * 元の道に繋ぐ所の候補（手前から順。`NavRouteSplice.rejoins`）。
  *
@@ -230,6 +241,7 @@ function rejoinSearch(route, current, position) {
   const lineOf = (s) => route.points.slice(s.beginIndex, s.endIndex + 1);
   const here = steps[current].isLegEnd ? null : project(position, lineOf(steps[current]));
   const base = here ? here.along : 0;
+  const passed = steps.slice(0, current).reduce((a, s) => a + lengthOf(lineOf(s)), 0) + base, funRoads = funRanges(route);
   const list = [];
   let start = 0, index = current, stopped = "short";
   let line = lineOf(steps[index]), length = lengthOf(line);
@@ -254,6 +266,9 @@ function rejoinSearch(route, current, position) {
       heading: bearing(pointAlong(line, Math.max(0, offset - 10)).point, pointAlong(line, Math.min(length, offset + 10)).point),
       restSeconds: Math.round((steps[index].durationSeconds || 0) * share
         + steps.slice(index + 1).reduce((a, s) => a + (s.durationSeconds || 0), 0)),
+      // ⚠️ 数える右左折はサーバと同じ（`uTurnFree.turnsOf`）
+      restTurns: turnsOf({ steps: steps.slice(index) }),
+      passesFunRoad: funRoads.some(([from, to]) => to > passed && from < passed + at),
     });
   }
   return { list, reason: list.length ? "found" : stopped };
@@ -658,7 +673,8 @@ function rerouteBody(origin, legs, heading, bike = {}, rejoins = []) {
   if (legs.some((l) => l.isRoadCourse)) body.variant = "fun";
   if (plan.legConditions) body.legConditions = plan.legConditions;
   // ⚠️ 元の道に繋ぐ所の候補。サーバがUターンしない道を引いて1つ選び、`rejoinIndex` で返す
-  if (rejoins.length) body.rejoin = rejoins.map((r) => ({ to: r.point, heading: r.heading, restSeconds: r.restSeconds }));
+  if (rejoins.length) body.rejoin = rejoins.map((r) => ({ to: r.point, heading: r.heading, restSeconds: r.restSeconds,
+                                                              restTurns: r.restTurns, passesFunRoad: r.passesFunRoad }));
   return body;
 }
 

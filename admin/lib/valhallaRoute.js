@@ -2401,6 +2401,9 @@ function costingOptionsFor(opts = {}) {
     else variantOptions[k] = v;
   }
 
+  // ⚠️ **曲がる回数を減らして引く**（`lib/uTurnFree.js` の引き直しだけが渡す）。配信APIからは来ない
+  if (Number.isFinite(opts.maneuverPenalty)) variantOptions.maneuver_penalty = opts.maneuverPenalty;
+
   // ⚠️ **船に乗せない。** `shortest` のときは効かないので、下で塞ぎ直す
   //    （FERRY_EXCLUDE_DEGREES の説明を読むこと）
   // ⚠️ **利用者が「フェリーを避ける」を外したときだけ乗せる**（`avoidFerries: false`）。

@@ -65,6 +65,23 @@ test("繋ぐ所の候補は、元の道の先に手前から並び、曲がり�
   near(list[0].restSeconds, 460, 1, "そこから先に残る時間でない");
 });
 
+test("候補に、残りの右左折の数とおすすめ道路をとばすかを付ける（NavRouteSpliceTests と同じ場面）", () => {
+  const route = northRoute();
+  // 1km ごとの角: 右 → 分岐を左 → 右 → 左。分岐は数えない
+  ["straight", "turnRight", "keepLeft", "turnRight", "turnLeft"].forEach((m, i) => { route.steps[i].maneuver = m; });
+  const list = (r = route, from = 0, lat = 35.0) => S.rejoinSearch(r, from, at(lat)).list;
+  assert.deepStrictEqual(list().map((r) => r.restTurns), [3, 3, 2, 1]);
+  // 1.5km〜3km のおすすめ道路（`start`・`end` は [緯度, 経度]）。その手前に繋ぐならとばさない
+  const road = (a, b, east = 0) => ({ name: "あ", start: [35 + a / M, 139 + east], end: [35 + b / M, 139 + east] });
+  for (const f of [road(1500, 3000), road(3000, 1500)]) {
+    assert.deepStrictEqual(list({ ...route, funRoads: [f] }).map((r) => r.passesFunRoad), [false, false, true, true]);
+  }
+  assert.ok(list({ ...route, funRoads: [road(2200, 3500)] }, 2, 35.018).every((r) => r.passesFunRoad), "いまの所までの道のりを足していない");
+  assert.ok(!list({ ...route, funRoads: [road(2050, 2400)] }, 2, 35.018 + 500 / M).some((r) => r.passesFunRoad), "指示の途中までの道のりを足していない");
+  assert.ok(!list({ ...route, funRoads: [road(1500, 3000)] }, 3, 35 + 3100 / M).some((r) => r.passesFunRoad), "走り終えた道を数えた");
+  assert.ok(!list({ ...route, funRoads: [road(1500, 3000, 0.01)] }).some((r) => r.passesFunRoad), "経路から離れた道を数えた");
+});
+
 test("候補はいまの位置から数える", () => {
   const { list } = S.rejoinSearch(northRoute(), 0, at(35.0053));
   assert.deepStrictEqual(list.map((r) => r.stepIndex), [0, 1, 2, 4], "指示の頭から数えている");
@@ -393,7 +410,8 @@ test("外れたら繋ぐ所の候補を送り、サーバが選んだ所に繋�
   assert.strictEqual(fetch.calls.length, 1);
   const [body] = fetch.calls;
   const { list } = S.rejoinSearch(route, 0, [139.001, 35.004]);
-  assert.deepStrictEqual(body.rejoin, list.map((r) => ({ to: r.point, heading: r.heading, restSeconds: r.restSeconds })), "候補の形が違う");
+  assert.deepStrictEqual(body.rejoin, list.map((r) => ({ to: r.point, heading: r.heading, restSeconds: r.restSeconds,
+                                                      restTurns: r.restTurns, passesFunRoad: r.passesFunRoad })), "候補の形が違う");
   // ⚠️ 合流点は止まる場所にしない（止めると合流点で「到着しました」と言う）
   assert.strictEqual(body.stopAt, undefined, "合流点を止まる場所にしている");
   // ⚠️ `to` は、候補を知らない古いサーバが引く所（1.5km より先）

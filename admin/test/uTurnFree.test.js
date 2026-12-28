@@ -245,21 +245,90 @@ test("繋ぐ所に逆向き・離れて着いた道は選ばない", async () =>
   assert.strictEqual(await U.drawRejoin([option(1000, 0)], async () => { throw new Error("x"); }, {}), null);
 });
 
+// MARK: 曲がる回数の少ない繋ぎ方（利用者 2026-12-28「赤矢印の方がユーザーとしては曲がる回数も少ないしわかりやすいのではないか？」）
+
+/** 左折が `turns` 回ある経路。`narrow` は細い道の長さ（m） */
+const turning = (turns, seconds, narrow = 0) => {
+  const corners = [[0, 0], [0, 100]];
+  for (let i = 0; i < turns; i++) corners.push([corners[corners.length - 1][0] - 100 * ((i + 1) % 2), corners[corners.length - 1][1] + 100 * (i % 2)]);
+  const r = route(corners, { seconds });
+  return { ...r, classSpans: [{ roadClass: "secondary", meters: 500 }, ...(narrow ? [{ roadClass: "residential", meters: narrow }] : [])] };
+};
+/** 着いた所を候補の場所に合わせる */
+const endAt = (r, o) => { const e = r.points[r.points.length - 1], d = [o.to[0] - e[0], o.to[1] - e[1]];
+  return { ...r, points: r.points.map((p, i) => (i === r.points.length - 1 ? [p[0] + d[0], p[1] + d[1]] : p)) }; };
+
+test("少し先に繋げば曲がる回数が減るなら、そちらに繋ぐ（秋葉原: 手前に繋いで6回曲がらせていた）", async () => {
+  const pick = async ({ near = {}, far = {}, nearTurns = 4, farTurns = 1, narrow = 0 } = {}) => {
+    const options = [{ to: xy(0, 400), restSeconds: 211, restTurns: 2, ...near }, { to: xy(0, 1000), restSeconds: 166, restTurns: 1, ...far }];
+    const got = await U.drawRejoin(options, async (o) => endAt(o.restSeconds === options[0].restSeconds ? turning(nearTurns, 77) : turning(farTurns, 276 - options[1].restSeconds, narrow), o), {});   // 目的地までの時間はいつも276秒
+    return got.index;
+  };
+  assert.strictEqual(await pick(), 1, "手前に繋いで何度も曲がらせた");
+  assert.strictEqual(await pick({ far: { passesFunRoad: true } }), 0, "曲がる回数のために、おすすめ道路をとばした");
+  assert.strictEqual(await pick({ far: { restSeconds: 211 - U.SKIP_FOR_TURNS_SECONDS } }), 1);
+  assert.strictEqual(await pick({ far: { restSeconds: 211 - U.SKIP_FOR_TURNS_SECONDS - 1 } }), 0, "元の道を長くとばした");
+  assert.strictEqual(await pick({ nearTurns: 2, farTurns: 3, near: { restTurns: 4 } }), 1, "繋いだ先で曲がる回数を数えていない");
+  assert.strictEqual(await pick({ farTurns: 5 }), 0, "目的地まで数えると同じ回数なのに、先へとばした");
+  // ⚠️ 残りの回数が無いと、手前ほど少なく見えて比べられない
+  assert.strictEqual(await pick({ far: { restTurns: undefined } }), 0);
+  assert.strictEqual(await pick({ narrow: U.CRAMPED_SLACK_METERS }), 1);
+  assert.strictEqual(await pick({ narrow: U.CRAMPED_SLACK_METERS + 1 }), 0, "曲がる回数のために、細い道へ入れた");
+});
+
+test("同じ所へ繋ぐ道も、曲がる回数の少ないほうを選ぶ。細い道・遅すぎる道は選ばない", async () => {
+  const o = { to: xy(0, 400), restSeconds: 200, restTurns: 0 };
+  const pick = async (fewer) => (await U.drawRejoin([o], async (opt, b, r, isFewer) => endAt(isFewer ? fewer : turning(4, 100), opt), {})).seconds - 200;
+  const limit = 100 + 2 * U.TURN_SECONDS;
+  assert.strictEqual(await pick(turning(2, limit - 1)), limit - 1);
+  assert.strictEqual(await pick(turning(2, limit + 1)), 100, "2回減らすために、遅すぎる道を選んだ");
+  assert.strictEqual(await pick(turning(2, 90, U.CRAMPED_SLACK_METERS + 1)), 100, "細い道へ入れた");
+  // 車道 5.5m 未満の国道（センサス）も細い道
+  assert.strictEqual(await pick({ ...turning(2, 90), narrowSpans: [{ meters: U.CRAMPED_SLACK_METERS + 1 }] }), 100);
+  assert.strictEqual(await pick({ error: "No path" }), 100);
+  // Uターンは、曲がる回数より先
+  const uturn = await U.drawRejoin([{ to: xy(0, -1000), restSeconds: 0, restTurns: 0 }], async (opt, b, r, isFewer) => (isFewer ? UTURN() : endAt(BLOCK(400), opt)), { from: xy(0, 0) });
+  assert.strictEqual(uturn.uTurns, 0);
+  // Uターンが無くなるなら、細い道が増えてもよい
+  const freed = await U.drawRejoin([{ to: xy(0, -1000), restSeconds: 0, restTurns: 0 }], async (opt, b, r, isFewer) =>
+    (isFewer ? { ...endAt(BLOCK(400), opt), classSpans: [{ roadClass: "residential", meters: 900 }] } : UTURN()), { from: xy(0, 0) });
+  assert.strictEqual(freed.uTurns, 0, "細い道を嫌って、折り返させた");
+});
+
+test("曲がる回数を減らして引くのは、とばしてよい範囲の候補だけ（問い合わせを増やしすぎない）", async () => {
+  const drawn = [];
+  await U.drawForReroute(xy(0, 0), xy(0, 9000), { heading: 0 }, async (f, t, o) => { drawn.push([Math.round((t[1] - 35) * LAT), o.maneuverPenalty]); return STRAIGHT(); },
+    { rejoin: [option(400, 1000), option(1000, 1000 - U.SKIP_FOR_TURNS_SECONDS), option(2000, 700)] });
+  assert.deepStrictEqual(drawn.filter((d) => d[1] !== undefined).sort((a, b) => a[0] - b[0]), [[400, U.FEWER_TURNS_PENALTY], [1000, U.FEWER_TURNS_PENALTY]]);
+  assert.strictEqual(drawn.filter((d) => d[1] === undefined).length, 3);
+  const { costingOptionsFor } = require("../lib/valhallaRoute");
+  assert.strictEqual(costingOptionsFor({ displacement: "large", maneuverPenalty: 90 }).variantOptions.maneuver_penalty, 90);
+  assert.strictEqual(costingOptionsFor({ displacement: "large" }).variantOptions.maneuver_penalty, undefined, "ふつうのルート作りの点数を変えた");
+});
+
+test("数える右左折は、分岐・斜めの道・出だしを入れない", () => {
+  const steps = ["turnLeft", "turnRight", "turnSharpLeft", "turnSlightRight", "keepLeft", "rampRight", "uturnRight", "straight"].map((maneuver) => ({ maneuver }));
+  assert.strictEqual(U.turnsOf({ steps }), 2);
+  assert.strictEqual(U.turnsOf({}), 0);
+});
+
 test("出発の道は1か所で決めて、ほかの候補でも同じにする", async () => {
-  const radii = [];
-  const got = await U.drawRejoin([option(400, 900), option(1000, 800), option(2000, 700)], async (o, blocks, radius) => {
-    radii.push(radius);
+  const radii = [], fewer = [];
+  const got = await U.drawRejoin([option(400, 900), option(1000, 800), option(2000, 700)], async (o, blocks, radius, fewerTurns) => {
+    (fewerTurns ? fewer : radii).push(radius);
     const y = Math.round((o.to[1] - 35) * LAT);
     return radius ? route([[0, 0], [0, y]]) : BACKWARD();
   }, { from: xy(0, 0), heading: 0 });
   assert.deepStrictEqual(radii, [undefined, 15, 15, 15], "候補ごとに選び直して、問い合わせを増やした");
+  assert.deepStrictEqual(fewer, [15, 15], "曲がる回数を減らして引くときだけ、出発の道が違う");
   assert.ok(got);
 });
 
 test("送られてきた候補の形を確かめる（壊れていれば使わない）", () => {
-  const good = { to: [139, 35], heading: 90, restSeconds: 60 };
+  const good = { to: [139, 35], heading: 90, restSeconds: 60, restTurns: 3, passesFunRoad: true };
   assert.deepStrictEqual(U.sanitizeRejoin([good]), [good]);
-  assert.deepStrictEqual(U.sanitizeRejoin([{ to: [139, 35], heading: "北", restSeconds: -5 }]), [{ to: [139, 35], heading: undefined, restSeconds: 0 }]);
+  assert.deepStrictEqual(U.sanitizeRejoin([{ to: [139, 35], heading: "北", restSeconds: -5, restTurns: -1, passesFunRoad: "はい" }]),
+    [{ to: [139, 35], heading: undefined, restSeconds: 0, restTurns: undefined, passesFunRoad: false }]);
   // ⚠️ 1つだけ捨てると番号がずれて、別の所に繋いでしまう
   assert.deepStrictEqual(U.sanitizeRejoin([good, { to: [139] }]), []);
   assert.deepStrictEqual(U.sanitizeRejoin([good, null]), []);

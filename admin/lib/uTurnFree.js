@@ -16,6 +16,8 @@
  *     反対側の線に吸い付くと、向きの合う出方が無いので `heading` が無視される（186場面中48。選び直すと0）
  *  2. 折り返す所があったら、**折り返した先の道**を塞いで引き直す（`withoutUTurns`）。いまのアプリの頼み方にも効く
  *  3. 元の経路に繋ぐ所を何か所か渡されたら（`rejoin`）、それぞれへ引いて、いちばん良い所を選ぶ（`drawRejoin`）
+ *  4. 繋ぐ所へは、曲がる回数を減らした道も引いて比べる。⚠️ Valhalla は時間ではなく点数で選び、細かい交差点の多い道を
+ *     嫌うので、まっすぐ行くほうが早くても右左折の多い道を返す（秋葉原: まっすぐなら171秒・2回、返したのは187秒・6回）
  *
  * ⚠️ **形だけで見分けないこと。** 峠のヘアピンも線が折り返す。指示（曲がる所）のそばだけを見る
  * ⚠️ **Uターンを避けるために余分にかけてよいのは `PENALTY_SECONDS` まで。** 初めは5分にしていたが、
@@ -23,6 +25,7 @@
  *    （山や川沿いの一本道では、折り返すほうが正しいことがある。上限を40分にすると、33分・21km の遠回りを選んだ）
  */
 const { distance: metersBetween } = require("./routeLoops");
+const { NARROW } = require("./narrowRoads");
 
 /** 頭からこれより先は見ない（m）。引き直しで困るのは、これから走る所。⚠️ 元の道に繋ぐまでの道（`drawRejoin`）は全部見る */
 const SEARCH_METERS = 10_000;
@@ -72,6 +75,14 @@ const REACH_METERS = 40;
 const REACH_DEGREES = 60;
 /** 繋ぐ所の数の上限 */
 const MAX_REJOIN = 5;
+/** 曲がる回数を減らして引くときの、曲がり1回の重さ（秒）。⚠️ Valhalla の点数の中だけの値。選ぶときは `TURN_SECONDS` で比べる */
+const FEWER_TURNS_PENALTY = 90;
+/** 曲がり1回を、何秒の遅れと同じに数えるか */
+const TURN_SECONDS = 15;
+/** 曲がる回数を減らすために、元の道をここまでとばしてよい（元の道での所要・秒） */
+const SKIP_FOR_TURNS_SECONDS = 120;
+/** 曲がる回数を減らすために、細い道が増えてよい長さ（m） */
+const CRAMPED_SLACK_METERS = 100;
 
 const RAD = Math.PI / 180;
 const bearing = (a, b) => (Math.atan2((b[0] - a[0]) * Math.cos(a[1] * RAD), b[1] - a[1]) / RAD + 360) % 360;
@@ -260,6 +271,13 @@ async function withoutUTurns(draw, { first: given, from, heading, stops = [], wi
   return best;
 }
 
+/** 右左折の数（分岐・側道の「左方向」「右方向」は数えない） */
+const turnsOf = (route) => (route.steps || []).slice(1).filter((s) => /^turn(Sharp)?(Left|Right)$/.test(s.maneuver)).length;
+
+/** 走りにくい細い道の長さ（m）。生活道路・農道と、車道 5.5m 未満の国道・主要地方道（センサス） */
+const crampedMeters = (route) => (route.classSpans || []).filter((s) => NARROW.narrowClasses.includes(s.roadClass))
+  .concat(route.narrowSpans || []).reduce((a, s) => a + (s.meters || 0), 0);
+
 /** 繋ぐ所へ、元の経路と同じ向きで着いたか。⚠️ 向きを頼んでも、その向きの道が無い側に吸い付くと守られない（実測11件） */
 function reaches(option, route) {
   const end = route.points[route.points.length - 1];
@@ -287,22 +305,39 @@ async function drawRejoin(options, draw, { from, heading, now = Date.now } = {})
   const probe = Math.min(2, options.length - 1);
   let settled = { route: null };
   try { settled = await settleStart((blocks, radius) => draw(options[probe], blocks, radius), heading); } catch (_) { /* 下で試す */ }
-  const tried = await Promise.all(options.map(async (option, index) => {
+  const one = async (option, index, fewerTurns) => {
     try {
       // ⚠️ **繋ぐ所まで全部見ること。** 10km で切ると、遠回りした 15km 先で折り返す道を「Uターン無し」と選んだ（静岡）
-      const got = await withoutUTurns((blocks) => draw(option, blocks, settled.startRadius),
-        { first: index === probe ? settled.route : null, from, heading, stops: [], within: Infinity, now, startedAt });
+      const got = await withoutUTurns((blocks) => draw(option, blocks, settled.startRadius, fewerTurns),
+        { first: index === probe && !fewerTurns ? settled.route : null, from, heading, stops: [], within: Infinity, now, startedAt });
       if (!usable(got.route) || !reaches(option, got.route)) return null;
-      return { ...got, index, seconds: secondsOf(got.route) + (option.restSeconds || 0) };
+      return { ...got, index, seconds: secondsOf(got.route) + (option.restSeconds || 0),
+               turns: turnsOf(got.route), cramped: crampedMeters(got.route) };
     } catch (_) {
       return null;
     }
-  }));
-  const ok = tried.filter(Boolean);
+  };
+  const skipped = (index, from) => (options[from].restSeconds || 0) - (options[index].restSeconds || 0);
+  const pairs = await Promise.all(options.map((option, index) => Promise.all(
+    [one(option, index, false), skipped(index, 0) <= SKIP_FOR_TURNS_SECONDS ? one(option, index, true) : null])));
+  /** 目的地までの曲がる回数（繋いだ先の分も）*/
+  const allTurns = (c) => c.turns + (options[c.index].restTurns || 0);
+  const effort = (c) => c.seconds + c.uTurns * PENALTY_SECONDS + allTurns(c) * TURN_SECONDS;
+  const least = (list) => list.reduce((a, b) => (effort(b) < effort(a) ? b : a));
+  // ⚠️ **曲がる回数のために、細い道へ入れないこと**（利用者 2026-12-28「確かに細い道だとユーザーの走行が窮屈か」）
+  const roomy = (c, than) => c.cramped <= than.cramped + CRAMPED_SLACK_METERS;
+  // ⚠️ Uターンが減るなら、細くてもよい（いつもの引き方では避けられなかった所。利用者の判断「遠回りしても折り返さない」）
+  const ok = pairs.map(([usual, fewer]) => (usual && fewer && (fewer.uTurns < usual.uTurns || roomy(fewer, usual))
+    ? least([usual, fewer]) : usual || fewer)).filter(Boolean);
   if (!ok.length) return null;
   const score = (c) => c.seconds + c.uTurns * PENALTY_SECONDS;
   const best = ok.reduce((a, b) => (score(b) < score(a) ? b : a));
-  return ok.find((c) => c.uTurns <= best.uTurns && c.seconds <= best.seconds + NEAR_FIRST_SECONDS) || best;
+  const near = ok.find((c) => c.uTurns <= best.uTurns && c.seconds <= best.seconds + NEAR_FIRST_SECONDS) || best;
+  // 少し先に繋げば曲がる回数が減るなら、そちらにする（外堀通りをまっすぐ行けば2回で済むのに、手前に繋いで6回曲がらせていた）。
+  // ⚠️ 残りの回数が届いていないと比べられない（手前ほど少なく見える）。おすすめ道路はとばさない
+  if (options.some((o) => !Number.isFinite(o.restTurns))) return near;
+  return least([near, ...ok.filter((c) => c.index > near.index && c.uTurns <= near.uTurns && !options[c.index].passesFunRoad
+    && allTurns(c) < allTurns(near) && roomy(c, near) && skipped(c.index, near.index) <= SKIP_FOR_TURNS_SECONDS)]);
 }
 
 /** 届いた「繋ぐ所」の形を確かめる。使えるものが無ければ空 */
@@ -313,6 +348,8 @@ function sanitizeRejoin(rejoin) {
   return rejoin.map((r) => ({
     to: r.to, heading: Number.isFinite(r.heading) ? r.heading : undefined,
     restSeconds: Number.isFinite(r.restSeconds) && r.restSeconds > 0 ? r.restSeconds : 0,
+    restTurns: Number.isInteger(r.restTurns) && r.restTurns >= 0 ? r.restTurns : undefined,
+    passesFunRoad: r.passesFunRoad === true,
   }));
 }
 
@@ -328,8 +365,9 @@ async function drawForReroute(from, to, opts, routeFn, { rejoin = [] } = {}) {
   if (rejoin.length) {
     // ⚠️ **繋ぐ所は着く場所ではない。** 渡らずに着ける側へ寄せると、そのために回り込む
     const base = { ...opts, arriveOnNearSide: false, avoidUTurns: false, vias: [], stopAt: [], throughStopAt: [], viaHeadings: undefined, alternates: 0 };
-    const got = await drawRejoin(rejoin, (option, uTurnBlocks, startRadius) =>
-      routeFn(from, option.to, { ...base, toHeading: option.heading, uTurnBlocks, startRadius }), { from, heading });
+    const got = await drawRejoin(rejoin, (option, uTurnBlocks, startRadius, fewerTurns) =>
+      routeFn(from, option.to, { ...base, toHeading: option.heading, uTurnBlocks, startRadius,
+                                 ...(fewerTurns ? { maneuverPenalty: FEWER_TURNS_PENALTY } : {}) }), { from, heading });
     if (got) return { route: got.route, rejoinIndex: got.index };
     return { route: { error: "繋ぐ所まで引けません" }, rejoinIndex: null };
   }
@@ -342,7 +380,8 @@ async function drawForReroute(from, to, opts, routeFn, { rejoin = [] } = {}) {
 }
 
 module.exports = {
-  uTurnSpots, plannedUTurns, startsBackward, behindBlocks, reaches, settleStart, withoutUTurns, drawRejoin, sanitizeRejoin, drawForReroute,
+  uTurnSpots, plannedUTurns, startsBackward, behindBlocks, reaches, turnsOf, crampedMeters, settleStart, withoutUTurns, drawRejoin, sanitizeRejoin, drawForReroute,
   SEARCH_METERS, NEAR_STOP_METERS, MAX_ROUNDS, PENALTY_SECONDS, NEAR_FIRST_SECONDS, MAX_REJOIN, BUDGET_MS,
+  FEWER_TURNS_PENALTY, TURN_SECONDS, SKIP_FOR_TURNS_SECONDS, CRAMPED_SLACK_METERS,
   PLANNED_EXTRA_SECONDS, PLANNED_ROUNDS, PLANNED_BUDGET_MS, START_RADII, BEHIND_METERS, NEAR_TURN_METERS, REACH_METERS, REACH_DEGREES,
 };
