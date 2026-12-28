@@ -18,12 +18,13 @@
  *  3. 元の経路に繋ぐ所を何か所か渡されたら（`rejoin`）、それぞれへ引いて、いちばん良い所を選ぶ（`drawRejoin`）
  *
  * ⚠️ **形だけで見分けないこと。** 峠のヘアピンも線が折り返す。指示（曲がる所）のそばだけを見る
- * ⚠️ **Uターンを避けるために、大きく遠回りさせない。** 1回を `PENALTY_SECONDS` とみなして比べる
- *    （山の一本道では、折り返すほうが正しいことがある）
+ * ⚠️ **Uターンを避けるために余分にかけてよいのは `PENALTY_SECONDS` まで。** 初めは5分にしていたが、
+ *    「5分以上の余分にかかっても良い」（利用者の判断 2026-12-28）で15分にした。限りなくにはしない
+ *    （山や川沿いの一本道では、折り返すほうが正しいことがある。上限を40分にすると、33分・21km の遠回りを選んだ）
  */
 const { distance: metersBetween } = require("./routeLoops");
 
-/** 頭からこれより先は見ない（m）。引き直しで困るのは、これから走る所 */
+/** 頭からこれより先は見ない（m）。引き直しで困るのは、これから走る所。⚠️ 元の道に繋ぐまでの道（`drawRejoin`）は全部見る */
 const SEARCH_METERS = 10_000;
 /** 立ち寄り先・行き先のこれより近くは見ない（m）。寄って戻る形はわざと */
 const NEAR_STOP_METERS = 80;
@@ -39,10 +40,12 @@ const NEAR_TURN_METERS = 60;
 const MAX_ROUNDS = 4;
 /** 引き直しに使ってよい時間（ms）。走行中に待たせない */
 const BUDGET_MS = 4_000;
-/** 1回のUターンを、これだけの遅れとみなして比べる（秒） */
-const PENALTY_SECONDS = 300;
-/** 真後ろへ出発するのは、Uターン何回ぶんに数えるか（その場で向きを変えさせるのは、先の交差点の折り返しより悪い） */
-const BACKWARD_WEIGHT = 2;
+/** 1回のUターンを、これだけの遅れとみなして比べる（秒）。＝ 折り返さないために余分にかけてよい時間 */
+const PENALTY_SECONDS = 900;
+/** 真後ろへ出発するのは、Uターン何回ぶんに数えるか（その場で向きを変えさせるのは、先の交差点の折り返しより悪い）。＝ 20分 */
+const BACKWARD_WEIGHT = 4 / 3;
+/** 真後ろへ出発するとき、その先を塞ぐ所（m）。何か所も塞ぐのは、1か所だと次の角で抜けて同じ形に戻るから */
+const BEHIND_METERS = [80, 160, 300];
 /** 塞いだせいで出発の道まで塞がり、別の道に載ったとみなす距離（m） */
 const MAX_SNAP_METERS = 30;
 /** 出発の道を選び直すとき、向きの合う道を探す範囲（m）。狭い方から試す（広いと横の別の道に乗る） */
@@ -83,12 +86,13 @@ function pointAt(points, cum, meters) {
  *
  * @param {{points:Array, steps:Array}} route 引いた経路
  * @param {Array<[number,number]>} stops 立ち寄り先・行き先（そのそばは見ない）
+ * @param {number} within 頭からここまでを見る（m）
  * @returns {Array<{meters:number, block:[number,number]}>} 頭からの m と、塞ぐ点（折り返した先の道の上）
  */
-function uTurnSpots(route, stops = []) {
+function uTurnSpots(route, stops = [], within = SEARCH_METERS) {
   const points = route.points || [], steps = route.steps || [];
   if (points.length < 3) return [];
-  const cum = cumulative(points, SEARCH_METERS + 200), total = cum[cum.length - 1];
+  const cum = cumulative(points, within + 200), total = cum[cum.length - 1];
   const heading = (from, to) => bearing(pointAt(points, cum, Math.max(0, from)), pointAt(points, cum, Math.min(total, to)));
   const turns = steps.slice(1).filter((s) => !s.isLegEnd && s.beginIndex < cum.length).map((s) => cum[s.beginIndex]);
   const found = steps.filter((s) => /^uturn/.test(String(s.maneuver)) && s.beginIndex < cum.length).map((s) => cum[s.beginIndex]);
@@ -102,7 +106,7 @@ function uTurnSpots(route, stops = []) {
   }
   const out = [];
   for (const m of found.sort((x, y) => x - y)) {
-    if (m > SEARCH_METERS) continue;
+    if (m > within) continue;
     const here = pointAt(points, cum, m);
     if (stops.some((p) => metersBetween(p, here) <= NEAR_STOP_METERS)) continue;
     // 折り返しきった所の少し先＝戻る側の道
@@ -123,6 +127,12 @@ function startsBackward(route, heading) {
   const cum = cumulative(route.points, START_LOOK_METERS);
   const ahead = pointAt(route.points, cum, Math.min(START_LOOK_METERS, cum[cum.length - 1]));
   return metersBetween(route.points[0], ahead) > 1 && turnBetween(heading, bearing(route.points[0], ahead)) > BACKWARD_DEGREES;
+}
+
+/** 真後ろへ出発する経路を引かせないために塞ぐ点（出発した先の道の上）。⚠️ 経路より先の点は塞がない（着く所を塞ぐ） */
+function behindBlocks(route) {
+  const cum = cumulative(route.points, BEHIND_METERS[BEHIND_METERS.length - 1]), total = cum[cum.length - 1];
+  return BEHIND_METERS.filter((m) => m < total - NEAR_STOP_METERS).map((m) => pointAt(route.points, cum, m));
 }
 
 /**
@@ -149,27 +159,33 @@ async function settleStart(draw, heading) {
  * 折り返す所を塞ぎながら引く。
  *
  * @param {(blocks:Array<[number,number]>)=>Promise<object>} draw 塞ぐ点を受け取って1本引く
- * @param {object} o `first` もう引いてある1本目・`from` 出発点・`heading` 走っている向き・`stops` 立ち寄り先と行き先・`now` 時計（検査用）
+ * @param {object} o `first` もう引いてある1本目・`from` 出発点・`heading` 走っている向き・`stops` 立ち寄り先と行き先・`within` 折り返しを探す範囲（m）・`now` 時計（検査用）
  * @returns {Promise<{route:object, uTurns:number}>} いちばん良かった経路（引けなければ最初の答えのまま）
  */
-async function withoutUTurns(draw, { first: given, from, heading, stops = [], now = Date.now, startedAt = now() } = {}) {
+async function withoutUTurns(draw, { first: given, from, heading, stops = [], within, now = Date.now, startedAt = now() } = {}) {
   const first = given || await draw([]);
   if (!usable(first)) return { route: first, uTurns: 0 };
   const score = (c) => secondsOf(c.route) + c.uTurns * PENALTY_SECONDS;
   // ⚠️ **真後ろへの出発も数えること。** 塞いだ結果、向きを変えて出るしか無くなった経路を「Uターン無し」と
   //    選んでしまう（実測6件）
   const candidateOf = (route, spots) => ({ route, uTurns: spots.length + (startsBackward(route, heading) ? BACKWARD_WEIGHT : 0) });
+  // ⚠️ **真後ろへ出発したら、後ろの道も塞いで続けること。** 折り返す所を塞ぎきると真後ろへ出発する経路が返る。
+  //    そこで止めると、少し遠回りすれば前へ抜けられる場面でも、折り返しが残る（実測6件のうち3件）
+  const toBlock = (route, spots) => [...spots.map((s) => s.block), ...(startsBackward(route, heading) ? behindBlocks(route) : [])];
   const blocks = [];
-  let spots = uTurnSpots(first, stops);
+  let current = first, spots = uTurnSpots(first, stops, within);
   let best = candidateOf(first, spots);
-  for (let round = 0; spots.length && round < MAX_ROUNDS && now() - startedAt < BUDGET_MS; round++) {
-    blocks.push(...spots.map((s) => s.block));
+  for (let round = 0; round < MAX_ROUNDS && now() - startedAt < BUDGET_MS; round++) {
+    const more = toBlock(current, spots);
+    if (!more.length) break;
+    blocks.push(...more);
     let next;
     try { next = await draw(blocks.slice()); } catch (_) { break; }
     if (!usable(next)) break;
     // ⚠️ 出発の道まで塞いで、横の道に載った。その経路は走り出せない
     if (from && metersBetween(from, next.points[0]) > Math.max(MAX_SNAP_METERS, metersBetween(from, first.points[0]) + 5)) break;
-    spots = uTurnSpots(next, stops);
+    current = next;
+    spots = uTurnSpots(next, stops, within);
     const candidate = candidateOf(next, spots);
     if (score(candidate) < score(best)) best = candidate;
   }
@@ -205,8 +221,9 @@ async function drawRejoin(options, draw, { from, heading, now = Date.now } = {})
   try { settled = await settleStart((blocks, radius) => draw(options[probe], blocks, radius), heading); } catch (_) { /* 下で試す */ }
   const tried = await Promise.all(options.map(async (option, index) => {
     try {
+      // ⚠️ **繋ぐ所まで全部見ること。** 10km で切ると、遠回りした 15km 先で折り返す道を「Uターン無し」と選んだ（静岡）
       const got = await withoutUTurns((blocks) => draw(option, blocks, settled.startRadius),
-        { first: index === probe ? settled.route : null, from, heading, stops: [], now, startedAt });
+        { first: index === probe ? settled.route : null, from, heading, stops: [], within: Infinity, now, startedAt });
       if (!usable(got.route) || !reaches(option, got.route)) return null;
       return { ...got, index, seconds: secondsOf(got.route) + (option.restSeconds || 0) };
     } catch (_) {
@@ -257,7 +274,7 @@ async function drawForReroute(from, to, opts, routeFn, { rejoin = [] } = {}) {
 }
 
 module.exports = {
-  uTurnSpots, startsBackward, reaches, settleStart, withoutUTurns, drawRejoin, sanitizeRejoin, drawForReroute,
+  uTurnSpots, startsBackward, behindBlocks, reaches, settleStart, withoutUTurns, drawRejoin, sanitizeRejoin, drawForReroute,
   SEARCH_METERS, NEAR_STOP_METERS, MAX_ROUNDS, PENALTY_SECONDS, NEAR_FIRST_SECONDS, MAX_REJOIN, BUDGET_MS,
-  START_RADII, NEAR_TURN_METERS, REACH_METERS, REACH_DEGREES,
+  START_RADII, BEHIND_METERS, NEAR_TURN_METERS, REACH_METERS, REACH_DEGREES,
 };

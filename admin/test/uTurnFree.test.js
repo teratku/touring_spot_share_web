@@ -104,10 +104,35 @@ test("折り返した先を塞いで引き直し、Uターンしない道を選�
   assert.deepStrictEqual([got.uTurns, seconds(got), seen], [0, 220, [0, 1]]);
 });
 
-test("Uターンを避けるために5分より余分にかかる道は選ばない", async () => {
+test("Uターンを避けるための余分は15分まで（5分を超えてもよい・限りなくではない）", async () => {
+  // 利用者の判断（2026-12-28）「5分以上の余分にかかっても良い」
   const draw = (cost) => async (blocks) => (blocks.length ? BLOCK(cost) : UTURN());
-  assert.strictEqual(seconds(await U.withoutUTurns(draw(160 + 299), {})), 459);
-  assert.strictEqual(seconds(await U.withoutUTurns(draw(160 + 301), {})), 160, "5分を超える遠回りをさせた");
+  assert.strictEqual(seconds(await U.withoutUTurns(draw(160 + 899), {})), 1059, "15分までなのに折り返させた");
+  assert.strictEqual(seconds(await U.withoutUTurns(draw(160 + 901), {})), 160, "15分を超える遠回りをさせた");
+});
+
+test("真後ろへ出発しないための余分は20分まで", async () => {
+  // ⚠️ 40分まで許すと、33分・21km の遠回りを選んだ（甲府）
+  const draw = (cost) => async (blocks) => (blocks.length ? route([[0, 0], [0, 1000]], { seconds: cost }) : BACKWARD());
+  const back = BACKWARD().durationSeconds;
+  const pick = async (extra) => seconds(await U.withoutUTurns(draw(back + extra), { from: xy(0, 0), heading: 0 }));
+  assert.strictEqual(await pick(1_199), back + 1_199);
+  assert.strictEqual(await pick(1_201), back, "20分を超える遠回りをさせた");
+});
+
+test("折り返す所を塞いで真後ろへ出発したら、後ろの道も塞いで続ける", async () => {
+  const seen = [];
+  const got = await U.withoutUTurns(async (blocks) => {
+    seen.push(blocks.length);
+    return blocks.length === 0 ? UTURN() : blocks.length === 1 ? BACKWARD() : BLOCK(700);
+  }, { from: xy(0, 0), heading: 0 });
+  assert.strictEqual(got.uTurns, 0, "真後ろへ出発する経路で止めて、前へ抜ける道を探していない");
+  assert.strictEqual(seconds(got), 700);
+  assert.deepStrictEqual(seen, [0, 1, 1 + U.behindBlocks(BACKWARD()).length]);
+  // 塞ぐのは出発した先。着く所のそばは塞がない
+  const behind = U.behindBlocks(BACKWARD()).map((p) => Math.round((p[1] - 35) * LAT));
+  assert.ok(behind.length >= 1 && behind.every((y) => y < 0), `後ろの道を塞いでいない: ${behind}`);
+  assert.deepStrictEqual(U.behindBlocks(route([[0, 0], [0, -200]])).length, 1);
 });
 
 test("塞いだせいで真後ろへ出発する道・別の道に載る道は選ばない", async () => {
@@ -149,6 +174,16 @@ test("手前の候補がUターンになるなら、先の候補に繋ぐ", asyn
   const got = await U.drawRejoin([option(-1000, 1000, 180), option(2000, 1100)],
     async (o) => (o.restSeconds === 1000 ? UTURN() : route([[0, 0], [0, 2000]], { seconds: 200 })), { from: xy(0, 0), heading: 0 });
   assert.deepStrictEqual([got.index, got.uTurns], [1, 0]);
+});
+
+test("元の道に繋ぐまでの道は、遠くの折り返しも見つける", async () => {
+  // 12km 先で折り返して戻る遠回り。⚠️ 10km で切ると「Uターン無し」に見える
+  const far = () => route([[0, 0], [0, 12000], [0, 1000]], { maneuvers: ["uturnRight"], seconds: 700 });
+  assert.strictEqual(U.uTurnSpots(far(), []).length, 0, "全体の引き直しでは 10km より先を見ない");
+  assert.strictEqual(U.uTurnSpots(far(), [], Infinity).length, 1);
+  assert.strictEqual(U.uTurnSpots(route([[0, 0], [0, U.SEARCH_METERS + 100], [0, 1000]], { maneuvers: ["uturnRight"] }), []).length, 0, "範囲のすぐ先を数えた");
+  const got = await U.drawRejoin([option(1000, 100, 180)], async () => far(), { from: xy(0, 0), heading: 0 });
+  assert.strictEqual(got.uTurns, 1, "遠回りの先の折り返しを見落とした");
 });
 
 test("繋ぐ所に逆向き・離れて着いた道は選ばない", async () => {

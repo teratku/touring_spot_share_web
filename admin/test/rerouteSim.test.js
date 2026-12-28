@@ -148,6 +148,13 @@ test("遠回りすぎるなら繋がない", () => {
   assert.strictEqual(ok(2_600, 400), false);
 });
 
+test("サーバが Uターンを避けて選んだ遠回りは、20km まで繋ぐ", () => {
+  const chosen = (meters) => S.isReasonable({ ...detour(meters), rejoinIndex: 0 }, at(35.0), at(35.0 + 400 / M));
+  assert.strictEqual(chosen(10_600), true, "時間を見て選んだ遠回りを捨てて、全体を引き直した");
+  assert.strictEqual(chosen(19_900), true);
+  assert.strictEqual(chosen(20_100), false);
+});
+
 // MARK: 向き直し（NavIntersectionNameTests の向き直しと同じ場面）
 
 test("いきなり向きを変えさせる形を見分ける", () => {

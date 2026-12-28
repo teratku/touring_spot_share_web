@@ -50,6 +50,8 @@ const PLAIN_AHEAD_METERS = 1_500;
 const MAX_DETOUR_RATIO = 3.0;
 /** 戻る道がこれより短ければ、倍率は見ない（`NavRouteSplice.alwaysFineMeters`）。街区を回れば3倍はすぐ超える */
 const ALWAYS_FINE_METERS = 2_500;
+/** サーバが Uターンを避けて繋ぐ所を選んだときは、ここまで倍率を見ない（`NavRouteSplice.serverFineMeters`） */
+const SERVER_FINE_METERS = 20_000;
 /** 戻る道の終わりが繋ぐ所からこれより離れていたら繋がない（`NavRouteSplice.maxSeamGapMeters`） */
 const MAX_SEAM_GAP_METERS = 40;
 /** 繋ぎ目でこれより向きが変わるなら繋がない（`NavRouteSplice.maxSeamDegrees`） */
@@ -341,10 +343,15 @@ function splice(detour, original, rejoin) {
   };
 }
 
-/** 戻る道が遠回りすぎないか（2.5km までか、直線距離の3倍まで。`NavRouteSplice.isReasonable`） */
+/**
+ * 戻る道が遠回りすぎないか（2.5km までか、直線距離の3倍まで。`NavRouteSplice.isReasonable`）。
+ * ⚠️ サーバが繋ぐ所を選んだとき（`rejoinIndex` がある）は 20km まで。時間を見て選んだ遠回りを捨てると、
+ *    全体の引き直しになって、選んだ道まで失う
+ */
 function isReasonable(detour, origin, rejoin, maxRatio = MAX_DETOUR_RATIO) {
   const direct = distance(origin, rejoin);
-  return (detour.lengthMeters || 0) <= Math.max(ALWAYS_FINE_METERS, direct * maxRatio);
+  const fine = Number.isInteger(detour.rejoinIndex) ? SERVER_FINE_METERS : ALWAYS_FINE_METERS;
+  return (detour.lengthMeters || 0) <= Math.max(fine, direct * maxRatio);
 }
 
 // MARK: 向き直し（NavRerouteShape）
@@ -816,7 +823,7 @@ module.exports = {
   tollCausingLegIndex, offendingWaypointIndices, problemLegIndices,
   bearing, angleDelta, pointFrom,
   REJOIN_AHEAD_METERS, PAST_CORNER_METERS, BEFORE_CORNER_METERS, MIN_REJOIN_GAP_METERS, PLAIN_AHEAD_METERS,
-  ALWAYS_FINE_METERS, MAX_SEAM_GAP_METERS, MAX_SEAM_DEGREES, MAX_DETOUR_RATIO, NUDGE_METERS, AHEAD_TOLERANCE_DEGREES, HEAD_STEP_COUNT,
+  ALWAYS_FINE_METERS, SERVER_FINE_METERS, MAX_SEAM_GAP_METERS, MAX_SEAM_DEGREES, MAX_DETOUR_RATIO, NUDGE_METERS, AHEAD_TOLERANCE_DEGREES, HEAD_STEP_COUNT,
   PASSED_METERS, BEHIND_TOLERANCE_DEGREES, ON_TOLL_ROAD_METERS,
   MAX_APEX_DISTANCE_METERS, DETOUR_MIN_ALONG_GAP_METERS,
   AHEAD_MIN_METERS, AHEAD_REACTION_SECONDS, AHEAD_STOPPED_SPEED, AHEAD_MAX_SNAP_METERS,

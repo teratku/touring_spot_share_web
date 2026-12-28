@@ -114,7 +114,7 @@ const ROWS = [
   { id: "old-routes", area: "ride", name: "以前の形の共有ルートと下書き", what: "前の版が書いた共有ルートと、その下書き", when: "下書きは共有ルートの編集中",
     places: [fs_("routes", "routes/{ルート}"), fs_("routes_private", "routes_private/{ルート}")], ends: "下書きは退会で消す", policy: "1（2）", code: ["app:touringSpotShare/RouteDraftManager.swift"] },
   { id: "ridden-cells", area: "ride", name: "走った升目", what: "走った場所を約20m四方の番号にしたもの（時刻は無い）。手で付けた「走行済み」の付け外し", when: "記録を保存したあと・ナビの間",
-    places: [device("Application Support/RoadRidden/*.bin"), device("UserDefaults roadRiddenOverrides")], ends: "記録を消すと、記録の分は作り直す。ナビで通った分はアプリを消すまで残る", policy: "1（11）",
+    places: [device("Application Support/RoadRidden/（記録ごとに1つ・ナビの分は1つ）"), device("UserDefaults roadRiddenOverrides")], ends: "記録を消すと、その記録の分と、同じ道にナビ中に付いた分がすぐ消える（2.7.2 までは、ナビ中に付いた分が残る）。記録せずにナビだけで走った分と、手で付けた「走行済み」は、アプリを消すまで残る", policy: "1（11）",
     use: "おすすめ道路の走行済み、候補の「走った道」、走った道の後回し", code: ["app:touringSpotShare/saveRoute/RoadRiddenCoverage.swift", "app:touringSpotShare/saveRoute/nav/NavRiddenSpans.swift"] },
   { id: "usual-way", area: "ride", name: "いつもの道の控え", what: "記録ごとの出だしと終わりの12kmの線（時刻は無い）", when: "記録を保存したあと・アプリを開いたとき",
     places: [device("Application Support/RoadRidden/usual_heads.json"), device("UserDefaults navUsesUsualWay")], ends: "記録を消すと、次に見直したときに外れる", policy: "1（3）",
