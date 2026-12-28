@@ -51,6 +51,8 @@ const { spansOnLine } = require("./restrictionOverlap");
 const smartIcGates = require("./smartIcGates");
 const bigTrunk = require("./bigTrunk");
 const narrowRoads = require("./narrowRoads");
+const uTurnFree = require("./uTurnFree");
+const { overlapRatio, indexLine } = require("./corridorAlternates");
 const censusTraffic = require("./censusTraffic");
 // ⚠️ 高速料金の目安（設計書 app repo `docs/toll-route-plan.md` 段階1）。辺は混みやすい区間と同じ1回で取る
 const tollFee = require("./tollFee");
@@ -78,6 +80,14 @@ const TOLL_BLOCK_BUFFER_METERS = 25;
 const MAX_AVOID_POINTS = 12;
 /** 引き直しで折り返さないように塞ぐ点の上限（`lib/uTurnFree.js`）。⚠️ 上と同じく、上限50から bigTrunk のぶんを残す */
 const MAX_UTURN_BLOCKS = 16;
+/** ふつうのルートで折り返しを避けるとき、大きな国道（125cc以下が避けている道）が増えてよい距離（m） */
+const UTURN_BIG_TRUNK_SLACK_METERS = 500;
+/** 同じく、無駄な輪の長さの合計が増えてよい距離（m）。数で比べないこと。折り返しの往復そのものが小さな輪に数えられるので、大きな輪に入れ替わっても同じ数に見える */
+const UTURN_LOOP_SLACK_METERS = 200;
+/** 塞ぐ前の代替が、本命・ほかの代替とこれ以上重なっていれば足さない（`alternateRefill.REFILL_SAME_OVERLAP` と同じ） */
+const SAME_ALTERNATE_OVERLAP = 0.95;
+/** 2つの経路の折り返しの場所がこれより近ければ、同じ折り返し（m） */
+const SAME_UTURN_METERS = 50;
 //: 案内文の既定の言語。⚠️ 地域を増やすときは呼ぶ側から渡すこと
 const DEFAULT_LANGUAGE = "ja-JP";
 //: 1本にかける上限。全国どこでも実測1秒未満だが、落ちているときに待ち続けないため
@@ -1282,6 +1292,36 @@ const PASS_FORK_MERGE_METERS = 500;
  */
 //: 経路の線を1本につなぐ（区間をまたいで平らにする）。⚠️ 番号は使わない
 const pointsOfTrip = (t) => (t.legs || []).flatMap((leg) => decode6(leg.shape));
+
+/** 経路（trip）にある本当の折り返し（`lib/uTurnFree.js` の `plannedUTurns`）。区間ごとに見る */
+const uTurnsOfTrip = (t) => (t.legs || []).flatMap((leg) => uTurnFree.plannedUTurns({
+  points: decode6(leg.shape),
+  steps: (leg.maneuvers || []).map((m) => ({
+    maneuver: MANEUVER[m.type] || "straight", beginIndex: m.begin_shape_index || 0,
+    isLegEnd: ARRIVAL_MANEUVERS.has(m.type), names: m.street_names || [] })),
+}));
+const ARRIVAL_MANEUVERS = new Set([4, 5, 6]);
+
+/**
+ * 折り返しを塞いで引き直した答えに代替が足りなければ、塞ぐ前の代替で補う（Valhalla は、塞ぐと代替を返さないことがある。
+ * 渋谷→お台場で 2本 → 0本 2026-12-28）。
+ * ⚠️ 本命より折り返しが多い代替と、本命・ほかの代替とほぼ同じ線は足さない（`alternateRefill.js` と同じ 95%）
+ */
+function fillAlternates(json, before, want) {
+  const out = [...(json.alternates || [])];
+  const limit = uTurnsOfTrip(json.trip).length;
+  const lines = [json.trip, ...out.map((a) => a.trip)].filter(Boolean).map((t) => indexed(pointsOfTrip(t)));
+  for (const a of before) {
+    if (out.length >= want) break;
+    if (!a || !a.trip || uTurnsOfTrip(a.trip).length > limit) continue;
+    const points = pointsOfTrip(a.trip);
+    if (lines.some((l) => overlapRatio(points, l.points, l.index) >= SAME_ALTERNATE_OVERLAP)) continue;
+    out.push(a);
+    lines.push(indexed(points));
+  }
+  return out;
+}
+const indexed = (points) => ({ points, index: indexLine(points) });
 
 const ferryMetersOf = (t) => (t.legs || []).reduce((a, leg) =>
     a + (leg.maneuvers || []).filter((m) => m.type === FERRY_MANEUVER)
@@ -2620,6 +2660,10 @@ async function routeWithValhalla(from, to, opts = {}) {
   let narrowInfo = null;
   //: 大きな国道の段より前に置かれた点の数（細い道の段は、これより後ろ＝大きな国道の段の点だけ外してよい）
   let pointsBeforeBigTrunk = 0;
+  //: 折り返し（Uターン）を避けたか（`lib/uTurnFree.js`。検査と調べもの用）
+  let uTurnInfo = null;
+  //: 折り返しを塞ぐ前の経路に付いていた代替。塞いで引き直すと代替が返らないことがあるので、足りないぶんをここから補う
+  const 前の代替 = [];
   let restrictionTries = 0;
   let restrictionHits = [];
   let restrictionSkipped = [];
@@ -3048,7 +3092,7 @@ async function routeWithValhalla(from, to, opts = {}) {
             displacement: opts.displacement,
             avoidHighways: opts.avoidHighways, avoidTolls: opts.avoidTolls,
             withAdmins: false, withRoadClass: false,
-            dropWastefulLoops: false,          // ⚠️ 自分を呼び直さない
+            avoidUTurns: false, dropWastefulLoops: false,          // ⚠️ 自分を呼び直さない
             avoidBigTrunk: false,              // ⚠️ 近道があるかを見るだけ。大きな国道を避けて遠回りにしない
             baseUrl: opts.baseUrl,
           });
@@ -3123,7 +3167,7 @@ async function routeWithValhalla(from, to, opts = {}) {
           displacement: opts.displacement,
           avoidHighways: opts.avoidHighways, avoidTolls: opts.avoidTolls,
           withAdmins: false, withRoadClass: false,
-          dropWastefulLoops: false,
+          avoidUTurns: false, dropWastefulLoops: false,
           avoidBigTrunk: false,            // ⚠️ 近道があるかを見るだけ
           baseUrl: opts.baseUrl,
         });
@@ -3168,7 +3212,7 @@ async function routeWithValhalla(from, to, opts = {}) {
             displacement: opts.displacement,
             avoidHighways: opts.avoidHighways, avoidTolls: opts.avoidTolls,
             withAdmins: false, withRoadClass: false,
-            dropWastefulLoops: false,
+            avoidUTurns: false, dropWastefulLoops: false,
             avoidBigTrunk: false,          // ⚠️ 近道があるかを見るだけ
             baseUrl: opts.baseUrl,
           });
@@ -3346,11 +3390,30 @@ async function routeWithValhalla(from, to, opts = {}) {
     if (json && json.trip && opts.arriveOnNearSide) {
       destination.preferred_side = "same";
       sideTried = true;
-      const sided = await ask();
+      let sided = await ask();
       const base = json.trip.summary.length * 1000;
-      if (sided && sided.trip
-          && sided.trip.summary.length * 1000 <= base + MAX_SIDE_DETOUR_METERS
-          && ferryMetersOf(sided.trip) <= ferryMetersOf(json.trip)) {
+      const 使える = (r) => !!(r && r.trip
+          && r.trip.summary.length * 1000 <= base + MAX_SIDE_DETOUR_METERS
+          && ferryMetersOf(r.trip) <= ferryMetersOf(json.trip));
+      // ⚠️ **着く側をそろえるために折り返させないこと。** 行き過ぎてUターンで戻る形になる（東京→横浜・名古屋→京都・
+      //    大阪→京都 2026-12-28）。折り返す所を塞いで街区を回れるならそれを使い、回れなければ側は諦める
+      if (使える(sided)) {
+        const もとの = uTurnsOfTrip(json.trip), 折り返し = uTurnsOfTrip(sided.trip);
+        if (折り返し.length > もとの.length) {
+          // ⚠️ もとからある折り返しは塞がない（ほかに道が無い所だと、塞いだだけで引けなくなり、側まで諦めてしまう）
+          const 増えた = 折り返し.filter((u) => !もとの.some((o) => metersBetween(o.block, u.block) < SAME_UTURN_METERS));
+          const 塞ぐ点 = [...(body.exclude_locations || []), ...増えた.map(({ block: [lon, lat] }) => ({ lat, lon }))];
+          // ⚠️ ここで通信が途切れても、経路ごと失わないこと（側を諦めるだけ）
+          const 回る = await ask({ ...body, exclude_locations: 塞ぐ点 }).catch(() => null);
+          const 使う = 使える(回る) && uTurnsOfTrip(回る.trip).length <= もとの.length;
+          if (使う) {
+            body.exclude_locations = 塞ぐ点;
+            前の代替.push(...(sided.alternates || []), ...(json.alternates || []));
+          }
+          sided = 使う ? 回る : null;
+        }
+      }
+      if (使える(sided)) {
         json = sided;
       } else {
         // ⚠️ 諦めたことが分かるようにする（画面で「左に着かない理由」が見える）
@@ -3358,6 +3421,93 @@ async function routeWithValhalla(from, to, opts = {}) {
         delete destination.preferred_side;
       }
     }
+
+    // ⚠️ **ふつうのルートでも、折り返し（Uターン）を避ける。** 利用者の要望（2026-12-28）:「ふつうの経路に入るUターンも続けて直す」。
+    //    折り返した先の道を塞いで引き直す（引き直しの `withoutUTurns` と同じ考え）。
+    //    ⚠️ 引き直し（向きつき）では `drawForReroute` が同じことをするので、ここでは何もしない（`avoidUTurns: false`）
+    //    ⚠️ 前の段（船・有料・規制・大きな国道）で塞いだ所はそのまま残す。それでも条件が悪くなる経路は採らない
+    if (json && json.trip && opts.avoidUTurns !== false) {
+      const 案たち = (r) => [r.trip, ...(r.alternates || []).map((a) => a && a.trip).filter(Boolean)];
+      const 数 = (r) => uTurnsOfTrip(r.trip).length;
+      const ほかの数 = (r) => 案たち(r).slice(1).reduce((n, t) => n + uTurnsOfTrip(t).length, 0);
+      const 指示の数 = (t) => (t.legs || []).reduce((n, leg) => n
+        + (leg.maneuvers || []).filter((m) => String(MANEUVER[m.type]).startsWith("uturn")).length, 0);
+      const 前の経路 = json, 元の秒 = json.trip.summary.time || 0, 元の数 = 数(json);
+      const 国道 = async (trip) => {
+        if (!bike || bike.canUseExpressway || opts.avoidBigTrunk === false) return 0;
+        const legs = await Promise.all((trip.legs || []).map(async (leg) => ({
+          points: decode6(leg.shape), spans: (await roadClassSpans(leg.shape, costing, opts.baseUrl)) || [] })));
+        return bigTrunk.bigTrunkMeters(legs);
+      };
+      const 規制の数 = (trip) => (restrictionRules.length ? hitsOnRoute(pointsOfTrip(trip), restrictionRules).length : 0);
+      const ゲート = opts.avoidEtcOnly && (!bike || bike.canUseExpressway) ? (opts.smartIcGates || smartIcGates.load()) : null;
+      const ゲートの数 = (trip) => (ゲート ? smartIcGates.gatesOnRoute(pointsOfTrip(trip), ゲート).length : 0);
+      const 輪 = (trip) => (opts.dropWastefulLoops === false ? [] : 無駄な輪の場所(pointsOfTrip(trip), trip.summary.length * 1000));
+      let 変えた後の輪 = null;
+      const 悪くならない = async (次) => {
+        const [a, b] = [json.trip, 次.trip];
+        const よい = (b.summary.time || 0) <= 元の秒 + (元の数 - 数(次)) * uTurnFree.PLANNED_EXTRA_SECONDS + 1
+          && 指示の数(b) <= 指示の数(a)
+          && ferryMetersOf(b) <= ferryMetersOf(a)
+          && (!opts.avoidHighways || !ridesExpressway(b) || ridesExpressway(a))
+          && (!opts.avoidTolls || !b.summary.has_toll || a.summary.has_toll)
+          && 規制の数(b) <= 規制の数(a) && ゲートの数(b) <= ゲートの数(a)
+          && await 国道(b) <= await 国道(a) + UTURN_BIG_TRUNK_SLACK_METERS;
+        if (!よい) return false;
+        // ⚠️ 無駄な輪を増やさないこと。アプリはこの場所を見て、おすすめ道路を外す（重いので最後に見る）
+        const 次の輪 = await 輪(b);
+        const 前の輪 = 変えた後の輪 || wastefulLoopSpans, 長さ = (l) => l.reduce((n, x) => n + x.meters, 0);
+        if (長さ(次の輪) > 長さ(前の輪) + UTURN_LOOP_SLACK_METERS) return false;
+        変えた後の輪 = 次の輪;
+        return true;
+      };
+      const 同じ点 = (p, q) => metersBetween([p.lon, p.lat], [q.lon, q.lat]) < 1;
+      let 見る = json, 塞いだ = [...(body.exclude_locations || [])], tries = 0;
+      //: まとめて塞ぐと引けなかった点。1つずつ試す（1か所だけ塞げないせいで、ほかの折り返しまで残さない）
+      let ひとつずつ = null;
+      const 塞げない = [];
+      const 始めた = Date.now();
+      while (tries < uTurnFree.PLANNED_ROUNDS && Date.now() - 始めた < uTurnFree.PLANNED_BUDGET_MS) {
+        let 点;
+        if (ひとつずつ && ひとつずつ.length) 点 = [ひとつずつ.shift()];
+        else {
+          // ⚠️ ほかの案の折り返しも一緒に塞ぐ。本命が通っていない道を塞いでも、本命は変わらない
+          点 = 案たち(見る).flatMap(uTurnsOfTrip).map(({ block: [lon, lat] }) => ({ lat, lon }))
+            .filter((p, i, all) => all.findIndex((q) => 同じ点(p, q)) === i)
+            .filter((p) => ![...塞いだ, ...塞げない].some((q) => 同じ点(p, q)));
+        }
+        if (!点.length) break;
+        const 空けた = narrowRoads.freeUpPoints(塞いだ, pointsBeforeBigTrunk, pointsOfTrip(見る.trip),
+          bigTrunk.BIG_TRUNK.maxPoints, 点.length);
+        const 試す = [...空けた, ...点];
+        tries++;
+        const 次 = await ask({ ...body, exclude_locations: 試す }).catch(() => null);
+        if (!次 || !次.trip) {
+          if (点.length === 1) 塞げない.push(点[0]);
+          else ひとつずつ = 点;
+          if (!ひとつずつ || !ひとつずつ.length) break;
+          continue;
+        }
+        塞いだ = 試す;
+        見る = 次;
+        const 減った = 数(次) < 数(json) || (数(次) === 数(json) && ほかの数(次) < ほかの数(json));
+        if (減った && await 悪くならない(次).catch(() => false)) {
+          前の代替.unshift(...(json.alternates || []));
+          json = 次;
+          body.exclude_locations = 試す;
+        }
+      }
+      if (tries) uTurnInfo = { before: 元の数, after: 数(json), tries, extraSeconds: Math.round((json.trip.summary.time || 0) - 元の秒) };
+      if (json !== 前の経路) {
+        // ⚠️ 線が変わったら、線の番号を持つ申告を数え直す（規制の範囲は `withSpansOn` が最後に付け直す）
+        if (restrictionRules.length) {
+          restrictionHits = hitsOnRoute(pointsOfTrip(json.trip), restrictionRules).map((h) => ({
+            id: h.id, name: h.name, ratio: h.ratio, verified: h.verified !== false, spans: h.spans || [], runMeters: h.runMeters }));
+        }
+        wastefulLoopSpans = 変えた後の輪 || wastefulLoopSpans;
+      }
+    }
+    if (前の代替.length) json.alternates = fillAlternates(json, 前の代替, Number(body.alternates) || 0);
   } catch (e) {
     // ⚠️ 立ち上がっていないのが圧倒的に多い。原因が分かる文言にする
     return { error: `Valhalla に繋がりません（${opts.baseUrl || BASE}）。`
@@ -3387,6 +3537,7 @@ async function routeWithValhalla(from, to, opts = {}) {
   const etcGates = opts.avoidEtcOnly ? (opts.smartIcGates || smartIcGates.load()) : null;
   if (bigTrunkInfo) result.bigTrunk = bigTrunkInfo;
   if (narrowInfo) result.narrow = narrowInfo;
+  if (uTurnInfo) result.uTurnFree = uTurnInfo;
   if (etcGates) {
     result.etcOnlyTries = etcOnlyTries;
     result.etcOnlyIcs = smartIcGates.icNames(smartIcGates.gatesOnRoute(pointsOfTrip(json.trip), etcGates));

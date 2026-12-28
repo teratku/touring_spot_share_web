@@ -39,6 +39,15 @@ const NEAR_TURN_METERS = 60;
 /** 塞ぐ点が、来た道からこれより近ければ、来た道の上とみなす（m）と、来た道をどこまで見るか（m） */
 const BESIDE_METERS = 1.5;
 const BESIDE_LOOK_METERS = 120;
+/** 折り返した先のこれらの所（m）が、来た線からこれより近ければ、同じ道を戻っているとみなす（m） */
+const ALONGSIDE_AT = [40, 70, 100];
+const ALONGSIDE_METERS = 20;
+/** ふつうのルート作りで、折り返し1回を避けるために余分にかけてよい時間（秒）と、塞いで引き直す回数。
+ *  ⚠️ 引き直し（15分）より短くする。走る前なら、少し先の折り返しは落ち着いてできる。所要時間が延びるほうが目立つ */
+const PLANNED_EXTRA_SECONDS = 300;
+const PLANNED_ROUNDS = 4;
+/** そのためにかけてよい待ち時間（ミリ秒）。過ぎたら、次の引き直しを始めない */
+const PLANNED_BUDGET_MS = 2_000;
 /** 塞いで引き直す回数の上限 */
 const MAX_ROUNDS = 4;
 /** 引き直しに使ってよい時間（ms）。走行中に待たせない */
@@ -150,6 +159,31 @@ function uTurnSpots(route, stops = [], within = SEARCH_METERS, riding = undefine
     out.push({ meters: Math.max(0, m - lead), block: pointAt(points, cum, at) });
   }
   return out;
+}
+
+/**
+ * ふつうのルート作りの経路にある、本当の折り返し（1区間ぶん。立ち寄り先で向きを変えるのは区間の切れ目なので入らない）。
+ *
+ * ⚠️ **`uTurnSpots` をそのまま使わないこと。** 引き直しでは見逃さないほうに倒してあり、駅前の広場を回る形・V字の合流・山道の
+ *    鋭い角まで数える（全国137本で、数えた折り返しの3分の2がこれ。2026-12-28）。塞ぐと出られなくなる・大回りになる。
+ *    ここでは「Uターンの指示が付く所」と「同じ名前の道を、来た線に沿って戻る所」だけにする
+ * @param {{points:Array, steps:Array<{maneuver:string, beginIndex:number, isLegEnd?:boolean, names?:Array<string>}>}} route
+ */
+function plannedUTurns(route) {
+  const spots = uTurnSpots(route, [], Infinity);
+  if (!spots.length) return [];
+  const cum = cumulative(route.points), total = cum[cum.length - 1];
+  const steps = route.steps.filter((s) => !s.isLegEnd);
+  const namesAt = (m) => (steps.filter((s) => cum[s.beginIndex] <= Math.max(0, m)).pop() || {}).names || [];
+  return spots.filter(({ meters }) => {
+    const near = steps.filter((s, i) => i > 0 && Math.abs(cum[s.beginIndex] - meters) <= NEAR_TURN_METERS).map((s) => String(s.maneuver));
+    if (near.some((m) => /^uturn/.test(m))) return true;
+    if (near.some((m) => /^(ramp|keep|merge)/.test(m))) return false;
+    const after = namesAt(meters + ALONGSIDE_AT[1]);
+    if (!namesAt(meters - ALONGSIDE_AT[1]).some((n) => after.includes(n))) return false;
+    return ALONGSIDE_AT.every((d) => meters + d < total
+      && offLine(pointAt(route.points, cum, meters + d), route.points, cum, meters - 2 * BESIDE_LOOK_METERS, meters - 15) <= ALONGSIDE_METERS);
+  });
 }
 
 const secondsOf = (route) => route.durationSeconds || 0;
@@ -293,14 +327,14 @@ async function drawForReroute(from, to, opts, routeFn, { rejoin = [] } = {}) {
   const { heading } = opts;
   if (rejoin.length) {
     // ⚠️ **繋ぐ所は着く場所ではない。** 渡らずに着ける側へ寄せると、そのために回り込む
-    const base = { ...opts, arriveOnNearSide: false, vias: [], stopAt: [], throughStopAt: [], viaHeadings: undefined, alternates: 0 };
+    const base = { ...opts, arriveOnNearSide: false, avoidUTurns: false, vias: [], stopAt: [], throughStopAt: [], viaHeadings: undefined, alternates: 0 };
     const got = await drawRejoin(rejoin, (option, uTurnBlocks, startRadius) =>
       routeFn(from, option.to, { ...base, toHeading: option.heading, uTurnBlocks, startRadius }), { from, heading });
     if (got) return { route: got.route, rejoinIndex: got.index };
     return { route: { error: "繋ぐ所まで引けません" }, rejoinIndex: null };
   }
   if (!Number.isFinite(heading)) return { route: await routeFn(from, to, opts), rejoinIndex: null };
-  const draw = (uTurnBlocks, startRadius) => routeFn(from, to, { ...opts, uTurnBlocks, startRadius });
+  const draw = (uTurnBlocks, startRadius) => routeFn(from, to, { ...opts, avoidUTurns: false, uTurnBlocks, startRadius });
   const { route: first, startRadius } = await settleStart(draw, heading);
   const got = await withoutUTurns((blocks) => draw(blocks, startRadius),
     { first, from, heading, stops: [...(opts.vias || []), to] });
@@ -308,7 +342,7 @@ async function drawForReroute(from, to, opts, routeFn, { rejoin = [] } = {}) {
 }
 
 module.exports = {
-  uTurnSpots, startsBackward, behindBlocks, reaches, settleStart, withoutUTurns, drawRejoin, sanitizeRejoin, drawForReroute,
+  uTurnSpots, plannedUTurns, startsBackward, behindBlocks, reaches, settleStart, withoutUTurns, drawRejoin, sanitizeRejoin, drawForReroute,
   SEARCH_METERS, NEAR_STOP_METERS, MAX_ROUNDS, PENALTY_SECONDS, NEAR_FIRST_SECONDS, MAX_REJOIN, BUDGET_MS,
-  START_RADII, BEHIND_METERS, NEAR_TURN_METERS, REACH_METERS, REACH_DEGREES,
+  PLANNED_EXTRA_SECONDS, PLANNED_ROUNDS, PLANNED_BUDGET_MS, START_RADII, BEHIND_METERS, NEAR_TURN_METERS, REACH_METERS, REACH_DEGREES,
 };

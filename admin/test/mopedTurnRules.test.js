@@ -228,7 +228,8 @@ test("標識が無ければ法の既定（則武一丁目）", async (t) => {
 
 test("OSM に無い信号も JARTIC にあれば信号のある交差点とみなす（石井）", async (t) => {
   if (await skipIfDown(t)) return;
-  const r = await routeWithValhalla([140.2423, 36.3918], [140.2390, 36.3930], { displacement: "moped50" });
+  // ⚠️ 石井で右折するのは、出てすぐUターンする経路だけ。ふつうはそれを避けるので、避けない頼みで引く
+  const r = await routeWithValhalla([140.2423, 36.3918], [140.2390, 36.3930], { displacement: "moped50", avoidUTurns: false });
   assert.ok(!r.error, r.error);
   const s = r.steps.find((x) => x.maneuver === "turnRight" && x.intersectionName === "石井");
   assert.ok(s, "材料が悪い: 石井で右折していない");
