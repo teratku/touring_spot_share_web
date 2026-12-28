@@ -48,7 +48,9 @@ test("アプリの依頼から作る条件の既定", () => {
 test("配信APIと調整ツールが、同じ関数で条件を作って同じ引き方をする", () => {
   const svc = read("service", "lib", "buildRoute.js");
   assert.ok(svc.includes("const opts = routeOptionsFromBody(body, deps);"), "配信APIが条件を別に組んでいる");
-  assert.ok(svc.includes("route = await routeWithValhallaSegmented(from, to, opts);"), "配信APIの引き方が違う");
+  // ⚠️ 向き（`heading`）の無いふつうの頼みでは、`routeWithValhallaSegmented(from, to, opts)` そのもの
+  //    （`uTurnFree.test.js` が条件を変えずに1回だけ引くことを確かめる）
+  assert.ok(svc.includes("await uTurnFree.drawForReroute(from, to, opts, routeWithValhallaSegmented,"), "配信APIの引き方が違う");
   const admin = read("admin", "server.js");
   assert.ok(admin.includes("const opts = routeOptionsFromBody(req.body,"), "画面の口が条件を別に組んでいる");
   // ⚠️ 画面で変えた排気量ごとの数値（`tuning`）は重ねるが、変えていなければ null（＝アプリと同じ条件）

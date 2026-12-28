@@ -52,43 +52,100 @@ const leg = (lat, o = {}) => ({ destination: at(lat), isUserWaypoint: true, ...o
 
 // MARK: 繋ぎ先（NavRouteSpliceTests と同じ場面）
 
-test("少し先の区切りを選ぶ", () => {
-  // ⚠️ 目の前の点へ繋ごうとすると、いま来た道を逆走する形になる
-  assert.strictEqual(S.rejoinStepIndex(northRoute().steps, 0, 1500), 2, "1.5km 先の区切りを選んでいない");
-  assert.strictEqual(S.MIN_AHEAD_METERS, 1500, "アプリの値（1.5km）と違う");
+const M = 111_320;   // 緯度1度（この幾何の m）
+const near = (got, want, by, msg) => assert.ok(Math.abs(got - want) <= by, `${msg || "値が違う"}: ${got}（${want} のはず）`);
+
+test("繋ぐ所の候補は、元の道の先に手前から並び、曲がり角に置かない", () => {
+  const { list } = S.rejoinSearch(northRoute(), 0, at(35.0));
+  assert.deepStrictEqual(S.REJOIN_AHEAD_METERS, [400, 1000, 2000, 4000, 8000], "アプリの値と違う");
+  // 1km・2km・4km は曲がり角のすぐ手前（指示の長さは約1,002m）なので、角の30m 手前へ寄せる。8km は道が足りない
+  assert.deepStrictEqual(list.map((r) => r.stepIndex), [0, 0, 1, 3]);
+  [400, 972, 1974, 3978].forEach((m, i) => near(list[i].ahead, m, 2));
+  assert.ok(Math.abs(((list[0].heading + 180) % 360) - 180) < 0.5, "道の向き（北）でない");
+  near(list[0].restSeconds, 460, 1, "そこから先に残る時間でない");
+});
+
+test("候補はいまの位置から数える", () => {
+  const { list } = S.rejoinSearch(northRoute(), 0, at(35.0053));
+  assert.deepStrictEqual(list.map((r) => r.stepIndex), [0, 1, 2, 4], "指示の頭から数えている");
+  near(list[0].offset, 972, 2, "角の30m 手前へ寄せていない");
+  near(list[1].offset, 590 + 1000 - 1002, 2);
+  // 角を過ぎた40m 先まで寄せる（残り395m の所にいる → 400m 先は角の5m 先）
+  const past = S.rejoinSearch(northRoute(), 0, at(35.009 - 395 / M)).list;
+  assert.strictEqual(past[0].stepIndex, 1);
+  near(past[0].offset, 40, 0.5, "曲がり角のすぐ先に置いている");
 });
 
 test("立ち寄り先を跨いで繋がない・先が足りなければ繋がない", () => {
   // ⚠️ **跨ぐとその立ち寄り先が黙って消える。** 全体の引き直しに任せる
-  const withStop = northRoute(5, { legEndAfter: [0] });
-  assert.deepStrictEqual(S.rejoinSearch(withStop.steps, 0, 1500), { index: null, reason: "legEnd" });
-  // ⚠️ 最後の「到着」までは繋ぎ先にできる（アプリと同じ）。到着まで1kmしか無ければ繋がない
-  assert.deepStrictEqual(S.rejoinSearch(northRoute().steps, 4, 1500), { index: null, reason: "short" });
-  assert.strictEqual(S.rejoinStepIndex(northRoute().steps, 3, 1500), 5, "到着まで2kmあるのに繋がない");
+  const withStop = northRoute(5, { legEndAfter: [1] });
+  assert.deepStrictEqual(S.rejoinSearch(withStop, 0, at(35.0)).list.map((r) => r.stepIndex), [0, 0, 1], "立ち寄り先の先に候補を置いた");
+  assert.deepStrictEqual(S.rejoinSearch(withStop, 1, at(35.018 - 300 / M)), { list: [], reason: "legEnd" });
+  assert.deepStrictEqual(S.rejoinSearch(northRoute(), 4, at(35.045 - 300 / M)), { list: [], reason: "short" });
+  assert.strictEqual(S.rejoinSearch(northRoute(), 99, at(35.0)).reason, "outOfRange");
 });
 
-test("元の続きをそのまま残し、合流点で到着と言わない", () => {
+test("番号が無い答えは、古いサーバに頼んだ所（1.5km より先）に繋ぐ", () => {
+  const { list } = S.rejoinSearch(northRoute(), 0, at(35.0));
+  assert.strictEqual(S.plainRejoinIndex(list), 2, "近い所だと来た道を戻らせる");
+  assert.strictEqual(S.plainRejoinIndex(list.slice(0, 2)), 1, "遠い候補が無ければ、いちばん先のもの");
+});
+
+/** 東から来て角を右へ曲がり、北へ進んで `to` に着く戻る道 */
+function around(to, fromLat = 35.001) {
+  const line = (p, q) => Array.from({ length: 21 }, (_, k) => [p[0] + (q[0] - p[0]) * k / 20, p[1] + (q[1] - p[1]) * k / 20]);
+  const side = line([139.002, fromLat], [139.0, fromLat]), up = line([139.0, fromLat], to).slice(1);
+  const run = Math.round(Math.abs(to[1] - fromLat) * M);
+  return { points: [...side, ...up], lengthMeters: 182 + run, durationSeconds: 18 + Math.round(run / 10), steps: [
+    { maneuver: "straight", distanceMeters: 182, durationSeconds: 18, beginIndex: 0, endIndex: 20, roadKind: "surface", roadName: "市道" },
+    { maneuver: "turnRight", distanceMeters: run, durationSeconds: Math.round(run / 10), beginIndex: 20, endIndex: 40, roadKind: "surface", roadName: "国道17号線" },
+    { maneuver: "none", isLegEnd: true, distanceMeters: 0, durationSeconds: 0, beginIndex: 40, endIndex: 40 },
+  ] };
+}
+
+test("途中に繋いだら最後の指示の続きになり、元の続きはそのまま残る", () => {
   const original = northRoute();
-  const spliced = S.splice(detour(), original, 2);
+  original.steps[0].passForks = [{ meters: 100, side: "left" }, { meters: 700, side: "right" }];
+  original.steps[0].roadChanges = [{ meters: 200, roadName: "一" }, { meters: 800, roadName: "二" }];
+  original.steps[1].signalsBefore = [100, 1200];
+  original.funRoads = [{ name: "テスト街道" }];
+  const [rejoin] = S.rejoinSearch(original, 0, at(35.0)).list;
+  const back = around(rejoin.point);
+  const spliced = S.splice(back, original, rejoin);
   assert.ok(spliced, "繋げていない");
-  // 戻る道1本 ＋ 元の3本 ＋ 最後の到着
-  assert.deepStrictEqual(spliced.steps.map((s) => s.roadName || null),
-    ["県道1号線", "国道17号線", "国道17号線", "国道17号線", null], "元の続きが残っていない");
-  assert.strictEqual(spliced.steps.filter((s) => s.isLegEnd).length, 1, "戻る道の到着が残っている");
-  assert.strictEqual(spliced.lengthMeters, 800 + 3000, "距離の足し方が違う");
+  // ⚠️ 繋いだ所で指示を分けない（何も無い所で「直進です」と言う）。戻る道の「到着」も残さない
+  assert.deepStrictEqual(spliced.steps.map((s) => s.maneuver), ["straight", "turnRight", "turnRight", "turnRight", "turnRight", "turnRight", "none"]);
+  const run = back.steps[1].distanceMeters, merged = spliced.steps[1];
+  near(merged.distanceMeters, run + 600, 2, "元の指示の残り（600m）を足していない");
+  near(merged.durationSeconds, back.steps[1].durationSeconds + 60, 1);
+  assert.deepStrictEqual(merged.passForks.map((f) => f.side), ["right"], "過ぎた側道を残した");
+  near(merged.passForks[0].meters, run + 300, 3, "側道の距離を数え直していない");
+  assert.deepStrictEqual(merged.roadChanges.map((f) => f.roadName), ["二"]);
+  near(merged.roadChanges[0].meters, run + 400, 3);
+  assert.deepStrictEqual(spliced.steps[2].signalsBefore, [100], "通らない道の信号を数えている");
+  near(spliced.lengthMeters, 182 + run + 600 + 4000, 2, "距離の足し方が違う");
   // ⚠️ **点の番号も付け替えること。** 付け替えないと、続きの案内が戻る道の上に出る
-  const s = spliced.steps[1];
-  assert.deepStrictEqual(spliced.points[s.beginIndex], original.points[original.steps[2].beginIndex],
+  assert.deepStrictEqual(spliced.points[spliced.steps[2].beginIndex], original.points[original.steps[1].beginIndex],
     "続きの指示が元の場所を指していない");
+  assert.strictEqual(merged.endIndex, spliced.steps[2].beginIndex, "繋いだ指示が次の角で終わっていない");
   assert.deepStrictEqual(spliced.points[spliced.points.length - 1], original.points[original.points.length - 1]);
+  assert.strictEqual(spliced.funRoads.length, 1);
+});
+
+test("逆向きや離れた所に着いた道は繋がない", () => {
+  const original = northRoute();
+  const [rejoin] = S.rejoinSearch(original, 0, at(35.0)).list;
+  assert.strictEqual(S.splice(around(rejoin.point, 35.008), original, rejoin), null, "繋ぎ目でUターンになる道を繋いだ");
+  assert.strictEqual(S.splice(around([139.0 + 50 / 91_000, rejoin.point[1]]), original, rejoin), null, "50m 横の道に着いたのに繋いだ");
 });
 
 test("遠回りすぎるなら繋がない", () => {
   // ⚠️ 合流点が反対車線・立体交差の向こうだと大回りが要る
-  assert.strictEqual(S.isReasonable(detour(20_000), at(35.05, 139.001), at(35.02, 139.001)), false,
-    "大回りでも繋いでしまう");
-  assert.strictEqual(S.isReasonable(detour(), at(35.05, 139.001), at(35.02, 139.001)), true,
-    "ふつうの戻り道を諦めている");
+  const ok = (meters, direct) => S.isReasonable(detour(meters), at(35.0), at(35.0 + direct / M));
+  assert.strictEqual(ok(3_100, 1_000), false, "直線の3倍を超える大回りでも繋いでしまう");
+  assert.strictEqual(ok(2_900, 1_000), true, "ふつうの戻り道を諦めている");
+  assert.strictEqual(ok(2_400, 400), true, "街区を回るだけの道を諦めて、全体を引き直している");
+  assert.strictEqual(ok(2_600, 400), false);
 });
 
 // MARK: 向き直し（NavIntersectionNameTests の向き直しと同じ場面）
@@ -193,7 +250,7 @@ test("立ち寄り先を過ぎて引き直すと、通過済みの立ち寄り�
   //    アプリは S へ戻る経路（終点1km手前で19.3km）を引いていた
   const route = northRoute(3, { legEndAfter: [0] });
   const legs = [leg(35.004, { isUserWaypoint: false }), leg(35.009), leg(35.027)];
-  const fetch = fakeFetch((b) => straightTo(b));
+  const fetch = wholeOnly((b) => straightTo(b));
   const out = await S.simulateReroute({ route, legs, position: [139.0001, 35.0225], heading: null,
                                         bike: { displacement: "large" }, fetchRoute: fetch });
   assert.deepStrictEqual(fetch.calls[0].vias, [], "通過済みの立ち寄り先を経由させている");
@@ -295,6 +352,14 @@ function fakeFetch(answer) {
   return fn;
 }
 
+/** 部分の引き直しは引けないことにして、全体の引き直しだけを試す偽物（部分の依頼は `calls` に残さない） */
+function wholeOnly(answer) {
+  const fetch = fakeFetch(answer);
+  const fn = async (body) => (body.rejoin ? { error: "No path" } : fetch(body));
+  fn.calls = fetch.calls;
+  return fn;
+}
+
 /**
  * 渡された行き先まで、北へ真っすぐ行く経路（先頭の曲がりを指定できる）。
  * ⚠️ 指示は1つ400m（最初の動きを150m より先に置く）。近すぎる曲がりを避ける処理を走らせないため。
@@ -311,32 +376,69 @@ function straightTo(body, maneuvers = ["straight"]) {
   return { points, steps, lengthMeters: len, durationSeconds: len / 10 };
 }
 
-test("先が長ければ外れた分だけ引き直して繋ぐ", async () => {
+test("外れたら繋ぐ所の候補を送り、サーバが選んだ所に繋ぐ", async () => {
   const route = northRoute();
-  const fetch = fakeFetch((b) => straightTo(b));
+  // 1つ目の候補は 400m 先（35.004 から）。サーバは2つ目（番号1）を選んだ
+  const fetch = fakeFetch((b) => ({ ...around(b.rejoin[1].to, 35.0045), rejoinIndex: 1 }));
   const out = await S.simulateReroute({ route, legs: [leg(35.045)], position: [139.001, 35.004], heading: 0,
                                         bike: { displacement: "large" }, fetchRoute: fetch });
   assert.strictEqual(out.strategy, "rejoin", JSON.stringify(out.trace));
   assert.strictEqual(fetch.calls.length, 1);
+  const [body] = fetch.calls;
+  const { list } = S.rejoinSearch(route, 0, [139.001, 35.004]);
+  assert.deepStrictEqual(body.rejoin, list.map((r) => ({ to: r.point, heading: r.heading, restSeconds: r.restSeconds })), "候補の形が違う");
   // ⚠️ 合流点は止まる場所にしない（止めると合流点で「到着しました」と言う）
-  assert.strictEqual(fetch.calls[0].stopAt, undefined, "合流点を止まる場所にしている");
-  assert.deepStrictEqual(fetch.calls[0].to, route.points[route.steps[2].beginIndex], "1.5km 先の区切りへ繋いでいない");
-  assert.strictEqual(fetch.calls[0].heading, 0, "走っている向きを渡していない");
+  assert.strictEqual(body.stopAt, undefined, "合流点を止まる場所にしている");
+  // ⚠️ `to` は、候補を知らない古いサーバが引く所（1.5km より先）
+  assert.deepStrictEqual(body.to, list[S.plainRejoinIndex(list)].point);
+  assert.strictEqual(body.heading, 0, "走っている向きを渡していない");
+  const t = out.trace.find((x) => x.kind === "rejoin");
+  assert.strictEqual(t.rejoinAt, list[1].stepIndex, "サーバが選んだ所に繋いでいない");
+  assert.strictEqual(t.aheadMeters, Math.round(list[1].ahead));
+});
+
+test("候補を知らない古いサーバの答えは、頼んだ所に繋ぐ", async () => {
+  const route = northRoute();
+  const fetch = fakeFetch((b) => around(b.to, 35.0045));
+  const out = await S.simulateReroute({ route, legs: [leg(35.045)], position: [139.001, 35.004], heading: 0,
+                                        bike: { displacement: "large" }, fetchRoute: fetch });
+  assert.strictEqual(out.strategy, "rejoin", JSON.stringify(out.trace));
+  const { list } = S.rejoinSearch(route, 0, [139.001, 35.004]);
+  assert.strictEqual(out.trace.find((x) => x.kind === "rejoin").aheadMeters, Math.round(list[2].ahead));
 });
 
 test("大回りなら繋がずに全体を引き直す", async () => {
   const route = northRoute();
-  const fetch = fakeFetch((b, n) => (n === 1 ? { ...straightTo(b), lengthMeters: 50_000 } : straightTo(b)));
+  const fetch = fakeFetch((b, n) => (n === 1 ? { ...around(b.to, 35.0045), lengthMeters: 50_000 } : straightTo(b)));
   const out = await S.simulateReroute({ route, legs: [leg(35.045)], position: [139.001, 35.004], heading: 0,
                                         bike: { displacement: "large" }, fetchRoute: fetch });
   assert.strictEqual(out.strategy, "whole");
   assert.deepStrictEqual(fetch.calls[1].to, at(35.045), "全体の引き直しが最終目的地へ向いていない");
+  assert.strictEqual(fetch.calls[1].rejoin, undefined, "全体の引き直しに繋ぐ所を送っている（行き先まで引かれない）");
   assert.ok(out.trace.some((t) => t.kind === "rejoin" && t.reasonable === false), "大回りを見逃している");
 });
 
+test("候補を送った依頼を先へずらすときは、先に繋いだ分を大回りに数えない", async () => {
+  const route = northRoute();
+  const pos = [139.0, 35.0045];
+  // 1回目: 60m 先で曲がって手前（番号0）に繋ぐ。2回目（150m 先から）: 番号3（約3.5km 先）に繋ぐ
+  const run = async (second) => {
+    const fetch = fakeFetch((b, n) => (n === 1 ? { ...nearTurn(b.from, 60, 400), rejoinIndex: 0 }
+      : { ...straightTo({ ...b, to: b.rejoin[second].to }), rejoinIndex: second }));
+    const out = await S.simulateReroute({ route, legs: [leg(35.045)], position: pos, heading: 0, speed: 11.1,
+                                          bike: { displacement: "large" }, fetchRoute: fetch });
+    assert.deepStrictEqual(fetch.calls[1].rejoin, fetch.calls[0].rejoin, "ずらした依頼に候補を送っていない");
+    return out;
+  };
+  const out = await run(3);
+  assert.ok(out.trace.some((t) => t.kind === "ahead" && t.ok), JSON.stringify(out.trace));
+  assert.strictEqual(out.trace.find((t) => t.kind === "rejoin").aheadMeters,
+    Math.round(S.rejoinSearch(route, 0, pos).list[3].ahead), "継いだあと、どこに繋ぐかの番号を落とした");
+});
+
 test("向きつきで引けなければ向き無しで引き直す", async () => {
-  const route = northRoute(2);   // 到着まで1kmしか無い → 繋がず全体
-  const fetch = fakeFetch((b) => (b.heading != null ? { error: "No path" } : straightTo(b)));
+  const route = northRoute(2);
+  const fetch = wholeOnly((b) => (b.heading != null ? { error: "No path" } : straightTo(b)));
   const out = await S.simulateReroute({ route, legs: [leg(35.05)], position: [139.001, 35.0135], heading: 0,
                                         bike: { displacement: "large" }, fetchRoute: fetch });
   assert.strictEqual(out.strategy, "whole");
@@ -345,7 +447,7 @@ test("向きつきで引けなければ向き無しで引き直す", async () =>
 
 test("いきなり向きを変える形なら、進行方向100m先を挟んでもう一度だけ引く", async () => {
   const route = northRoute(2);
-  const fetch = fakeFetch((b, n) => straightTo(b, n === 1 ? ["straight", "turnRight", "turnRight"] : ["straight"]));
+  const fetch = wholeOnly((b, n) => straightTo(b, n === 1 ? ["straight", "turnRight", "turnRight"] : ["straight"]));
   const out = await S.simulateReroute({ route, legs: [leg(35.05)], position: [139.001, 35.0135], heading: 0,
                                         bike: { displacement: "large" }, fetchRoute: fetch });
   assert.strictEqual(out.strategy, "nudged", JSON.stringify(out.trace));
@@ -360,7 +462,7 @@ test("いきなり向きを変える形なら、進行方向100m先を挟んで�
 test("挟んでも直らなければ、挟まない経路を使う", async () => {
   const route = northRoute(2);
   const uturn = ["straight", "uturnLeft"];
-  const fetch = fakeFetch((b) => straightTo(b, uturn));
+  const fetch = wholeOnly((b) => straightTo(b, uturn));
   const out = await S.simulateReroute({ route, legs: [leg(35.05)], position: [139.001, 35.0135], heading: 0,
                                         bike: { displacement: "large" }, fetchRoute: fetch });
   assert.strictEqual(out.strategy, "whole");
@@ -373,7 +475,7 @@ test("挟んでも直らなければ、挟まない経路を使う", async () =>
 
 test("目的地が背後なら挟まない（向きを変えるのが正しい）", async () => {
   const route = northRoute(2);
-  const fetch = fakeFetch((b) => straightTo(b, ["straight", "uturnLeft"]));
+  const fetch = wholeOnly((b) => straightTo(b, ["straight", "uturnLeft"]));
   const out = await S.simulateReroute({ route, legs: [leg(34.99)], position: [139.001, 35.0135], heading: 0,
                                         bike: { displacement: "large" }, fetchRoute: fetch });
   assert.strictEqual(fetch.calls.length, 1, "背後の目的地なのに誘導点を挟んだ");
@@ -383,7 +485,7 @@ test("目的地が背後なら挟まない（向きを変えるのが正しい�
 test("有料に乗せる中継点を落としてもう一度だけ引く", async () => {
   const route = northRoute(2);
   const legs = [leg(35.03, { isUserWaypoint: false, avoidTolls: true }), leg(35.05, { avoidTolls: true })];
-  const fetch = fakeFetch((b, n) => {
+  const fetch = wholeOnly((b, n) => {
     const r = straightTo(b);
     if (n === 1) r.steps[0].roadKind = "toll";   // 1回目は全部有料（中継点が上に乗る）
     return r;
@@ -397,10 +499,10 @@ test("有料に乗せる中継点を落としてもう一度だけ引く", async
 });
 
 test("全体を引き直すとき、通り過ぎた中継点へ戻らせない", async () => {
-  // 通るだけの点 T1（2km 後ろ）・T2（170m 先）→ 終点。到着まで1km しか無いので全体を引き直す
+  // 通るだけの点 T1（2km 後ろ）・T2（170m 先）→ 終点
   const route = northRoute(3);
   const legs = [leg(35.004, { isUserWaypoint: false }), leg(35.024, { isUserWaypoint: false }), leg(35.027)];
-  const fetch = fakeFetch((b) => straightTo(b));
+  const fetch = wholeOnly((b) => straightTo(b));
   const out = await S.simulateReroute({ route, legs, position: [139.0001, 35.0225], heading: 0,
                                         bike: { displacement: "large" }, fetchRoute: fetch });
   assert.deepStrictEqual(fetch.calls[0].vias, [at(35.024)], "通り過ぎた中継点を経由させている");
@@ -413,7 +515,7 @@ test("中継点を落としても直らなければ、落とさない経路を�
   const route = northRoute(2);
   const legs = [leg(35.02, { isUserWaypoint: false, avoidTolls: true }),
                 leg(35.03, { isUserWaypoint: false, avoidTolls: true }), leg(35.05, { avoidTolls: true })];
-  const fetch = fakeFetch((b, n) => {
+  const fetch = wholeOnly((b, n) => {
     const r = straightTo(b);
     r.steps[0].roadKind = "toll";
     r.call = n;                                  // 何回目に引いた経路か
@@ -429,10 +531,10 @@ test("中継点を落としても直らなければ、落とさない経路を�
 });
 
 test("通り過ぎた立ち寄り先から引き直さない", async () => {
-  // 立ち寄り先 A（35.009）を過ぎて北へ走っている。先が短いので全体を引き直す
+  // 立ち寄り先 A（35.009）を過ぎて北へ走っている
   const route = northRoute(2, { legEndAfter: [0] });
   const legs = [leg(35.009), leg(35.03)];
-  const fetch = fakeFetch((b) => straightTo(b));
+  const fetch = wholeOnly((b) => straightTo(b));
   const out = await S.simulateReroute({ route, legs, position: [139.001, 35.015], heading: 0,
                                         bike: { displacement: "large" }, fetchRoute: fetch });
   assert.deepStrictEqual(fetch.calls[0].to, at(35.03));
@@ -490,7 +592,7 @@ test("最初の動きは、そのまま進む・合流・到着を数えない",
 });
 
 test("最初の動きが近すぎれば、いまの道を角でまっすぐ抜けた先から引き直して頭を継ぐ", async () => {
-  const fetch = fakeFetch((b, n) => (n === 1 ? nearTurn(b.from, 60) : straightTo(b)));
+  const fetch = wholeOnly((b, n) => (n === 1 ? nearTurn(b.from, 60) : straightTo(b)));
   const out = await S.simulateReroute({ route: northRoute(2), legs: NEAR_DEST, position: POS, heading: 0,
                                         speed: 11.1, bike: { displacement: "large" }, fetchRoute: fetch });
   assert.strictEqual(fetch.calls.length, 2, "先から引き直していない: " + JSON.stringify(out.trace));
@@ -506,7 +608,7 @@ test("最初の動きが近すぎれば、いまの道を角でまっすぐ抜�
 });
 
 test("止まっていれば近い角でも避けない", async () => {
-  const fetch = fakeFetch((b) => nearTurn(b.from, 60));
+  const fetch = wholeOnly((b) => nearTurn(b.from, 60));
   const out = await S.simulateReroute({ route: northRoute(2), legs: NEAR_DEST, position: POS, heading: 0,
                                         speed: 0, bike: { displacement: "large" }, fetchRoute: fetch });
   assert.strictEqual(fetch.calls.length, 1, "止まっているのに先から引き直した");
@@ -515,7 +617,7 @@ test("止まっていれば近い角でも避けない", async () => {
 
 test("道の先が無い（ずらした点が道に乗らない）なら元の経路のまま", async () => {
   // T字路: まっすぐ抜けた先に道が無く、40m 横の道に吸われる
-  const fetch = fakeFetch((b, n) => (n === 1 ? nearTurn(b.from, 60) : straightTo({ ...b, from: [b.from[0] + 40 / 91_000, b.from[1]] })));
+  const fetch = wholeOnly((b, n) => (n === 1 ? nearTurn(b.from, 60) : straightTo({ ...b, from: [b.from[0] + 40 / 91_000, b.from[1]] })));
   const out = await S.simulateReroute({ route: northRoute(2), legs: NEAR_DEST, position: POS, heading: 0,
                                         speed: 11.1, bike: { displacement: "large" }, fetchRoute: fetch });
   assert.strictEqual(S.firstAction(out.route).meters, 60, "道に乗らない出発点の経路を使った");
@@ -523,7 +625,7 @@ test("道の先が無い（ずらした点が道に乗らない）なら元の�
 });
 
 test("1km を超える大回りなら元の経路のまま", async () => {
-  const fetch = fakeFetch((b, n) => (n === 1 ? nearTurn(b.from, 60)
+  const fetch = wholeOnly((b, n) => (n === 1 ? nearTurn(b.from, 60)
     : { ...straightTo(b), lengthMeters: 650 + 1100 }));
   const out = await S.simulateReroute({ route: northRoute(2), legs: NEAR_DEST, position: POS, heading: 0,
                                         speed: 11.1, bike: { displacement: "large" }, fetchRoute: fetch });
@@ -534,7 +636,7 @@ test("1km を超える大回りなら元の経路のまま", async () => {
 test("ずらした出発点が角の手前に吸われたら元の経路のまま", async () => {
   // 角は140m 先・ずらした出発点はその10m 先。20m 手前（角の10m 手前＝いま走っている道）に吸われ、
   // 同じ角で曲がる経路が返る。⚠️ 継ぐと後戻りする線になり、距離だけ見ると遠くなったように見える
-  const fetch = fakeFetch((b, n) => {
+  const fetch = wholeOnly((b, n) => {
     if (n === 1) return nearTurn(b.from, 140);
     const r = straightTo({ ...b, from: [b.from[0], b.from[1] - 20 / 111_195] }, ["straight", "turnRight"]);
     r.steps[0].distanceMeters = 0;
@@ -549,7 +651,7 @@ test("ずらした出発点が角の手前に吸われたら元の経路のま�
 
 test("先から引いた経路には向き直しの誘導点を挟まない", async () => {
   // ⚠️ 近い角を通り過ぎたので、戻る形（右・右）になるのは当然。最初の動きは十分先
-  const fetch = fakeFetch((b, n) => (n === 1 ? nearTurn(b.from, 60) : straightTo(b, ["straight", "turnRight", "turnRight"])));
+  const fetch = wholeOnly((b, n) => (n === 1 ? nearTurn(b.from, 60) : straightTo(b, ["straight", "turnRight", "turnRight"])));
   const out = await S.simulateReroute({ route: northRoute(2), legs: NEAR_DEST, position: POS, heading: 0,
                                         speed: 11.1, bike: { displacement: "large" }, fetchRoute: fetch });
   assert.strictEqual(fetch.calls.length, 2, "誘導点を挟んで引き直した: " + JSON.stringify(out.trace));
@@ -652,7 +754,10 @@ test("窓口はアプリと同じ引き方で1本ずつ引き、楽しい道の�
   const body = server.slice(at, server.indexOf("\n});", at));
   assert.ok(body.includes("const opts = routeOptionsFromBody(body, { restrictionsFor });"), "アプリと同じ関数で条件を作っていない");
   // 画面で変えた排気量ごとの数値（`tuning`）だけはアプリの条件の上に重ねる（変えていなければ null）
-  assert.ok(body.includes("return routeWithValhallaSegmented(body.from, body.to, { ...opts, tuning });"), "アプリと同じ引き方でない");
+  // ⚠️ 経路サーバ（`service/lib/buildRoute.js`）と同じ口を通す。別に引くと、画面だけUターンする
+  assert.ok(body.includes("await uTurnFree.drawForReroute(body.from, body.to, { ...opts, tuning },"), "アプリと同じ引き方でない");
+  assert.ok(body.includes("routeWithValhallaSegmented, { rejoin: uTurnFree.sanitizeRejoin(body.rejoin) });"), "繋ぐ所の候補を渡していない");
+  assert.ok(body.includes("return rejoinIndex == null ? drawn : { ...drawn, rejoinIndex };"), "どこに繋いだかを返していない");
   assert.ok(body.includes("heading: Number.isFinite(heading) ? heading : null,"), "向きの無い依頼を受けられない");
   assert.ok(server.includes("r.autoVias = refined.picked.waypoints;"), "楽しい道の案が中継点を返していない");
 });
@@ -661,6 +766,7 @@ test("窓口はアプリと同じ引き方で1本ずつ引き、楽しい道の�
 
 const { routeOptionsFromBody } = require("../../service/lib/buildRoute");
 const { routeWithValhallaSegmented } = require("../lib/segmentedRoute");
+const uTurnFree = require("../lib/uTurnFree");
 const { BASE } = require("../lib/valhallaRoute");
 
 async function up() {
@@ -673,7 +779,11 @@ async function up() {
 test("実際の経路: 先が長ければ繋ぎ、元の続きはそのまま・立ち寄り先の手前なら全体を引き直す（Valhalla）", async (t) => {
   if (!(await up())) return t.skip(`Valhalla が居ない（${BASE}）`);
   const restrictionsFor = async () => ({ restrictions: [], prefectures: [] });
-  const fetchRoute = (body) => routeWithValhallaSegmented(body.from, body.to, routeOptionsFromBody(body, { restrictionsFor }));
+  const fetchRoute = async (body) => {
+    const { route, rejoinIndex } = await uTurnFree.drawForReroute(body.from, body.to, routeOptionsFromBody(body, { restrictionsFor }),
+      routeWithValhallaSegmented, { rejoin: uTurnFree.sanitizeRejoin(body.rejoin) });
+    return rejoinIndex == null ? route : { ...route, rejoinIndex };
+  };
   const from = [139.5656, 35.7897], to = [139.0850, 35.9920], via = [139.35, 35.85];
   const route = await fetchRoute({ from, to, vias: [via], stopAt: [0], displacement: "large", arriveOnNearSide: true });
   const legs = [{ destination: via, isUserWaypoint: true }, { destination: to, isUserWaypoint: true }];
@@ -690,12 +800,16 @@ test("実際の経路: 先が長ければ繋ぎ、元の続きはそのまま・
   const early = await S.simulateReroute({ route, legs, position: a.pos, heading: a.heading,
                                           bike: { displacement: "large" }, fetchRoute });
   assert.strictEqual(early.strategy, "rejoin", JSON.stringify(early.trace));
-  const tail = route.points.slice(route.steps[early.trace.find((x) => x.kind === "rejoin").rejoinAt].beginIndex);
+  // 繋いだ指示の次の角から先は、元の経路のまま
+  const tail = route.points.slice(route.steps[early.trace.find((x) => x.kind === "rejoin").rejoinAt + 1].beginIndex);
   assert.deepStrictEqual(early.route.points.slice(-tail.length), tail, "元の続きの線が変わっている");
   assert.strictEqual(early.route.steps.filter((s) => s.isLegEnd).length, 2, "立ち寄り先の到着が消えた／合流点で到着と言う");
 
-  // 立ち寄り先の少し手前で外れた（1.5km 先に立ち寄り先がある）
-  const b = aside(route.steps[stopStep].beginIndex - 15);
+  // 立ち寄り先の少し手前（400m 先に立ち寄り先がある）で外れた
+  let k = route.steps[stopStep].beginIndex, left = 0;
+  while (left < 250) { left += S.lengthOf(route.points.slice(k - 1, k + 1)); k--; }
+  // ⚠️ 横へ離さない。離すと、立ち寄り先を出たあとの道のほうが近くなる
+  const b = { pos: route.points[k], heading: Math.round(S.bearing(route.points[k], route.points[k + 1])) };
   const calls = [];
   const near = await S.simulateReroute({ route, legs, position: b.pos, heading: b.heading,
     bike: { displacement: "large" }, fetchRoute: (body) => { calls.push(body); return fetchRoute(body); } });

@@ -480,7 +480,8 @@
       <div id="rrLog"></div>
       <p class="hint"><strong>アプリと同じ手順で引き直す</strong>（<code>lib/rerouteSim.js</code>。アプリの
         <code>NavigationController</code> を移したもの）:
-        ① 1.5km 先の区切りへ戻る道だけ引いて元の続きに繋ぐ（立ち寄り先は跨がない・直線の3倍を超える大回りなら諦める）
+        ① 元の道の 400m〜8km 先の5か所を候補として送り、Uターンしない道を引いて1つに繋ぐ
+        （サーバの <code>lib/uTurnFree.js</code> が選ぶ。立ち寄り先は跨がない・2.5km と直線の3倍のどちらも超える大回りなら諦める）
         → ② 通り過ぎた行き先を飛ばして全体を引き直す。いきなり向きを変えさせる形なら進行方向100m先を挟んで、
         中継点のせいで往復・有料に乗るならその中継点を落として、もう一度だけ引く。
         どの依頼も向きつきで引けなければ向き無しで引き直す。
@@ -1859,8 +1860,8 @@ function rrTraceRows(t, name) {
         + `経路の区間${t.routeLeg + 1}（行き先「${escapeHtml(name(t.destination))}」`
         + (t.start !== t.destination ? `・最初は「${escapeHtml(name(t.start))}」` : "") + "）"]];
     case "rejoinSkipped":
-      return [["①", { legEnd:"繋がない: 1.5km 先までに立ち寄り先がある（跨ぐとその立ち寄り先が黙って消える）",
-                      short:"繋がない: 到着まで1.5km 無い", outOfRange:"繋がない: 指示の番号が範囲外" }[t.reason]]];
+      return [["①", { legEnd:"繋がない: 400m 先までに立ち寄り先がある（跨ぐとその立ち寄り先が黙って消える）",
+                      short:"繋がない: 到着まで400m 無い", outOfRange:"繋がない: 指示の番号が範囲外" }[t.reason]]];
     case "request": {
       const where = t.legs.map((i) => escapeHtml(i == null ? "合流点・誘導点" : name(i))).join(" → ");
       const hd = t.heading == null ? "向きなし" : `向き${Math.round(t.heading)}°`;
@@ -1869,10 +1870,11 @@ function rrTraceRows(t, name) {
       return [["依頼", `${lead}${RR_PURPOSE[t.purpose] || t.purpose}（${where}・${hd}）→ ${res}`, t.ok ? "" : "warn"]];
     }
     case "rejoin":
-      if (t.spliced) return [["①", `繋いだ: 戻る道 ${km(t.detourMeters)}（合流点まで直線 ${km(t.directMeters)}）。その先は元の経路のまま`]];
+      if (t.spliced) return [["①", `元の道の ${km(t.aheadMeters)} 先に繋いだ（候補: ${t.tried.map(km).join("・")}）: 戻る道 ${km(t.detourMeters)}（合流点まで直線 ${km(t.directMeters)}）。その先は元の経路のまま`]];
       if (!t.ok) return [["①", "戻る道が引けない → 全体を引き直す", "warn"]];
       if (t.tooSoon) return [["①", "繋いだ先の曲がりが近すぎる → 繋がずに全体を引き直す", "warn"]];
-      return [["①", `大回り: 戻る道 ${km(t.detourMeters)} が直線 ${km(t.directMeters)} の3倍を超える → 全体を引き直す`, "warn"]];
+      if (!t.seam) return [["①", "戻る道が元の道に逆向き・離れた所で着く → 全体を引き直す", "warn"]];
+      return [["①", `大回り: 戻る道 ${km(t.detourMeters)} が 2.5km と直線 ${km(t.directMeters)} の3倍のどちらも超える → 全体を引き直す`, "warn"]];
     case "firstLegAhead": {
       const passed = [];
       for (let i = t.from; i < t.to; i++) passed.push(i);

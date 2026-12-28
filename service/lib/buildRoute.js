@@ -26,6 +26,7 @@ const { corridorAlternates, makeLocate } = require("../../admin/lib/corridorAlte
 const { refillAlternates: refillShared, REFILL_ROUNDS: ALT_REFILL_ROUNDS } = require("../../admin/lib/alternateRefill");
 const { BASE: DEFAULT_VALHALLA } = require("../../admin/lib/valhallaRoute");
 const tollSaver = require("../../admin/lib/tollSaver");
+const uTurnFree = require("../../admin/lib/uTurnFree");
 const { readingsForRoute } = require("../../admin/lib/spokenReadings");
 
 /**
@@ -259,10 +260,13 @@ async function buildRouteResponse(body, deps = {}) {
     return { status: 400, body: { error: "from / to は [経度, 緯度] で要ります" } };
   }
 
-  let route;
+  let route, rejoinIndex = null;
   try {
     // ⚠️ **区間ごとの条件が無ければ、いつもの引き方そのもの**（`routeWithValhallaSegmented` が委ねる）
-    route = await routeWithValhallaSegmented(from, to, opts);
+    // ⚠️ **ナビの引き直し（向き `heading` つき）では、Uターンさせない道を選ぶ**（`admin/lib/uTurnFree.js`）。
+    //    `rejoin` は元の経路に繋ぐ所の候補。古いアプリは送ってこない
+    ({ route, rejoinIndex } = await uTurnFree.drawForReroute(from, to, opts, routeWithValhallaSegmented,
+                                                             { rejoin: uTurnFree.sanitizeRejoin(body.rejoin) }));
   } catch (e) {
     return { status: 500, body: { error: e.message } };
   }
@@ -307,6 +311,8 @@ async function buildRouteResponse(body, deps = {}) {
     status: 200,
     body: {
       route: app,
+      //: 元の経路のどこに繋いだか（`rejoin` の番号）。繋ぐ所を頼まれたときだけ
+      ...(rejoinIndex != null ? { rejoinIndex } : {}),
       //: いいとこ取りの案（`tollSaver: true` のときだけ）。lambdas は「1時間縮めるのに払ってよい円」の答えが同じだったもの
       ...(saver ? { tollSaver: saver } : {}),
       //: 別の道（Google のように選ばせるため）。⚠️ 立ち寄り先があるときは空

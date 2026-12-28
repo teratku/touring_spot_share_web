@@ -870,3 +870,53 @@ test("「ほかの道を探す」の回ともう出ている道を受け取り�
   assert.strictEqual(out.body.nextRound, null, "最後の回なのに次があることにした");
   assert.ok(C.corridorAlternates === orig);
 });
+
+// MARK: ナビの引き直し（Uターンさせない・元の道に繋ぐ。利用者の要望 2026-12-28）
+
+const uTurns = (route) => route.steps.filter((s) => /^uturn/.test(s.maneuver || "")).length;
+const { startsBackward } = require("../../admin/lib/uTurnFree");
+/** 宇都宮の市街地で曲がり損ねた所。前は交差点で折り返して戻らせていた */
+const MISSED = {
+  from: [139.91322, 36.5577], to: [139.91683, 36.57525], heading: 94, displacement: "large",
+  rejoin: [{ to: [139.915, 36.56105], heading: 33, restSeconds: 3165 }, { to: [139.91608, 36.5663], heading: 3, restSeconds: 3117 },
+           { to: [139.91683, 36.57525], heading: 14, restSeconds: 3037 }, { to: [139.93284, 36.58763], heading: 48, restSeconds: 2877 },
+           { to: [139.94876, 36.61139], heading: 351, restSeconds: 2532 }],
+};
+
+test("引き直し: 候補のどれかまでUターンせずに引いて、どこに繋いだかを返す", async (t) => {
+  if (await skipIfDown(t)) return;
+  const out = await buildRouteResponse(MISSED, { baseUrl: BASE });
+  assert.strictEqual(out.status, 200, out.body.error);
+  const { rejoinIndex, route } = out.body;
+  assert.ok(Number.isInteger(rejoinIndex) && rejoinIndex >= 0 && rejoinIndex < 5, `どこに繋いだかを返していない: ${rejoinIndex}`);
+  assert.strictEqual(uTurns(route), 0, "交差点でUターンさせている");
+  const end = decode(route.polyline).pop(), to = MISSED.rejoin[rejoinIndex].to;
+  assert.ok(Math.hypot((end[0] - to[0]) * 91_000, (end[1] - to[1]) * 111_000) < 40, "選んだ所まで引いていない");
+});
+
+test("引き直し: 候補を送らない今のアプリでも、向きがあればUターンを避ける", async (t) => {
+  if (await skipIfDown(t)) return;
+  const { rejoin, ...released } = MISSED;
+  const [out, still] = await Promise.all([
+    buildRouteResponse(released, { baseUrl: BASE }),
+    // 向きの無い依頼（ふつうのルート作り・止まっているとき）は変えない
+    buildRouteResponse({ ...released, heading: undefined }, { baseUrl: BASE }),
+  ]);
+  assert.strictEqual(uTurns(out.body.route), 0, "今のアプリの引き直しで、交差点のUターンが残っている");
+  assert.strictEqual(out.body.rejoinIndex, undefined, "頼まれていないのに番号を返した");
+  assert.strictEqual(still.status, 200);
+  assert.strictEqual(still.body.rejoinIndex, undefined);
+});
+
+test("引き直し: 上下線が別の線の国道で、真後ろへ出発させない", async (t) => {
+  if (await skipIfDown(t)) return;
+  // 東へ走っているが、GPS は反対（西行き）の線の上。向きを渡しても、前は西へ出発する道を返した
+  const body = {
+    from: [139.82501, 36.5625], to: [139.80306, 36.56174], heading: 95, displacement: "large",
+    rejoin: [{ to: [139.82062, 36.56191], heading: 276, restSeconds: 662 }, { to: [139.81397, 36.56212], heading: 258, restSeconds: 614 },
+             { to: [139.80306, 36.56174], heading: 301, restSeconds: 534 }, { to: [139.7849, 36.56506], heading: 172, restSeconds: 374 }],
+  };
+  const out = await buildRouteResponse(body, { baseUrl: BASE });
+  assert.strictEqual(out.status, 200, out.body.error);
+  assert.ok(!startsBackward({ points: decode(out.body.route.polyline) }, body.heading), "走っている向きの真後ろへ出発させている");
+});

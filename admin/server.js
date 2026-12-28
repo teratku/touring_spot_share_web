@@ -39,6 +39,7 @@ const roadPassability = require("./lib/roadPassability");
 //    Web とアプリのルート生成が同じ条件になるか確認したい）。画面で別に組むと既定がずれる
 const { routeOptionsFromBody } = require("../service/lib/buildRoute");
 const { routeWithValhallaSegmented } = require("./lib/segmentedRoute");
+const uTurnFree = require("./lib/uTurnFree");
 const { buildSideVariants, selectFunRoads } = require("./lib/funRouteSelect");
 const { toGpx, toSimctl } = require("./lib/gpx");
 const { segmentsBetween, prefecturesBetween } = require("./lib/roadRecommendIndex");
@@ -1398,7 +1399,10 @@ app.post("/api/valhalla/reroute", async (req, res) => {
       fetchRoute: async (body) => {
         const opts = routeOptionsFromBody(body, { restrictionsFor });
         // ⚠️ 画面で変えた排気量ごとの数値も、引き直しの1本ずつに重ねる
-        return routeWithValhallaSegmented(body.from, body.to, { ...opts, tuning });
+        // ⚠️ 引き直しはUターンしない道を選ぶ（経路サーバの `buildRouteResponse` と同じ口）
+        const { route: drawn, rejoinIndex } = await uTurnFree.drawForReroute(body.from, body.to, { ...opts, tuning },
+          routeWithValhallaSegmented, { rejoin: uTurnFree.sanitizeRejoin(body.rejoin) });
+        return rejoinIndex == null ? drawn : { ...drawn, rejoinIndex };
       },
     });
     res.json(out);

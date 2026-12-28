@@ -12,7 +12,8 @@
  * 勝手に変えると、画面で試した結果とアプリの動きが食い違う。
  *
  * 【手順（アプリと同じ順）】
- *   ① 外れた分だけ引き直して元の続きに繋ぐ（1.5km 先の区切りへ。立ち寄り先は跨がない）
+ *   ① 外れた分だけ引き直して元の続きに繋ぐ。繋ぐ所の候補（元の道の 400m〜8km 先の5か所。立ち寄り先は跨がない）を
+ *      送り、サーバがUターンしない道を引いて選ぶ（`lib/uTurnFree.js`・利用者の要望 2026-12-28）
  *   ② 繋げない・大回り（直線の3倍超）なら、全体を引き直す
  *      ・通り過ぎた行き先は落とす（`firstLegAhead`）
  *      ・いきなり向きを変えさせる形なら、進行方向100m先を挟んでもう一度だけ引く
@@ -35,10 +36,24 @@ const { DISPLACEMENTS } = require("./valhallaRoute");
 
 // MARK: 定数（⚠️ アプリの値。勝手に変えないこと）
 
-/** 合流点は、これだけ先の区切りから探す（`NavRouteSplice.minAheadMeters`） */
-const MIN_AHEAD_METERS = 1_500;
+/** 元の道に繋ぐ所の候補は、いまの所からこれだけ先（`NavRouteSplice.aheadMeters`） */
+const REJOIN_AHEAD_METERS = [400, 1_000, 2_000, 4_000, 8_000];
+/** 繋ぐ所は、手前の曲がり角をこれだけ過ぎた先（`NavRouteSplice.pastCornerMeters`） */
+const PAST_CORNER_METERS = 40;
+/** 繋ぐ所は、次の曲がり角のこれだけ手前まで（`NavRouteSplice.beforeCornerMeters`） */
+const BEFORE_CORNER_METERS = 30;
+/** 繋ぐ所どうしは、これより近づけない（`NavRouteSplice.minGapMeters`） */
+const MIN_REJOIN_GAP_METERS = 50;
+/** 答えに「どこに繋いだか」が無いとき（古いサーバ）に使う候補は、これだけ先のもの（`NavRouteSplice.plainAheadMeters`） */
+const PLAIN_AHEAD_METERS = 1_500;
 /** 戻る道が直線距離のこの倍を超えたら、繋がずに全体を引き直す（`NavRouteSplice.maxDetourRatio`） */
 const MAX_DETOUR_RATIO = 3.0;
+/** 戻る道がこれより短ければ、倍率は見ない（`NavRouteSplice.alwaysFineMeters`）。街区を回れば3倍はすぐ超える */
+const ALWAYS_FINE_METERS = 2_500;
+/** 戻る道の終わりが繋ぐ所からこれより離れていたら繋がない（`NavRouteSplice.maxSeamGapMeters`） */
+const MAX_SEAM_GAP_METERS = 40;
+/** 繋ぎ目でこれより向きが変わるなら繋がない（`NavRouteSplice.maxSeamDegrees`） */
+const MAX_SEAM_DEGREES = 60;
 /** 向き直しを避ける誘導点を置く距離（`NavRerouteShape.nudgeMeters`） */
 const NUDGE_METERS = 100;
 /** 目的地が「前方にある」とみなす角度の上限（`NavRerouteShape.aheadToleranceDegrees`） */
@@ -178,26 +193,70 @@ function routeLegStartIndex(routeLeg, legs) {
 
 // MARK: ① 外れた分だけ繋ぐ（NavRouteSplice）
 
-/**
- * 繋ぎ先にできるステップ番号を探す。
- * @returns {{index: number|null, reason: "found"|"legEnd"|"short"|"outOfRange"}}
- */
-function rejoinSearch(steps, current, minAhead = MIN_AHEAD_METERS) {
-  if (!(current >= 0 && current < steps.length)) return { index: null, reason: "outOfRange" };
-  let ahead = 0;
-  let index = current;
-  while (index < steps.length - 1) {
-    // ⚠️ **立ち寄り先を跨がないこと。** 跨ぐとその立ち寄り先が黙って消える
-    if (steps[index].isLegEnd) return { index: null, reason: "legEnd" };
-    ahead += steps[index].distanceMeters || 0;
-    index++;
-    if (ahead >= minAhead) return { index, reason: "found" };
+/** 線の、頭から `meters` の所の点と、その手前の点の番号 */
+function pointAlong(points, meters) {
+  let gone = 0;
+  for (let i = 1; i < points.length; i++) {
+    const d = distance(points[i - 1], points[i]);
+    if (gone + d > meters || i === points.length - 1) {
+      const t = d > 0 ? Math.max(0, Math.min(1, (meters - gone) / d)) : 0;
+      return { index: i - 1, point: [points[i - 1][0] + (points[i][0] - points[i - 1][0]) * t,
+                                     points[i - 1][1] + (points[i][1] - points[i - 1][1]) * t] };
+    }
+    gone += d;
   }
-  return { index: null, reason: "short" };
+  return { index: 0, point: points[0] };
+}
+const lengthOf = (points) => points.reduce((a, p, i) => (i ? a + distance(points[i - 1], p) : 0), 0);
+
+/**
+ * 元の道に繋ぐ所の候補（手前から順。`NavRouteSplice.rejoins`）。
+ *
+ * ⚠️ **曲がり角ちょうどに置かないこと。** 角に着く向きが元の経路と違うと、「左折です」と言う所が実際は直進になる
+ *    （実測: 180場面中9）。角を過ぎた道の途中に置けば、そこへ入る案内は戻る道が持っている
+ * ⚠️ **立ち寄り先を跨がないこと。** 跨ぐとその立ち寄り先が黙って消える
+ * @returns {{list: Array<{stepIndex, offset, point, heading, restSeconds, ahead}>, reason: "found"|"legEnd"|"short"|"outOfRange"}}
+ */
+function rejoinSearch(route, current, position) {
+  const steps = route.steps || [];
+  if (!(current >= 0 && current < steps.length)) return { list: [], reason: "outOfRange" };
+  const lineOf = (s) => route.points.slice(s.beginIndex, s.endIndex + 1);
+  const here = steps[current].isLegEnd ? null : project(position, lineOf(steps[current]));
+  const base = here ? here.along : 0;
+  const list = [];
+  let start = 0, index = current, stopped = "short";
+  let line = lineOf(steps[index]), length = lengthOf(line);
+  outer: for (const ahead of REJOIN_AHEAD_METERS) {
+    const target = base + ahead;
+    while (steps[index].isLegEnd || start + length <= target) {
+      if (steps[index].isLegEnd) { stopped = index < steps.length - 1 ? "legEnd" : "short"; break outer; }
+      if (index >= steps.length - 1) break outer;
+      start += length;
+      index++;
+      line = lineOf(steps[index]);
+      length = lengthOf(line);
+    }
+    // 角に近すぎない所へ寄せる。短い道はまんなか
+    const offset = length < PAST_CORNER_METERS + BEFORE_CORNER_METERS ? length / 2
+      : Math.min(Math.max(target - start, PAST_CORNER_METERS), length - BEFORE_CORNER_METERS);
+    const at = start + offset - base;
+    if (list.length && at - list[list.length - 1].ahead < MIN_REJOIN_GAP_METERS) continue;
+    const share = length > 0 ? 1 - offset / length : 0;
+    list.push({
+      stepIndex: index, offset, ahead: at, point: pointAlong(line, offset).point,
+      heading: bearing(pointAlong(line, Math.max(0, offset - 10)).point, pointAlong(line, Math.min(length, offset + 10)).point),
+      restSeconds: Math.round((steps[index].durationSeconds || 0) * share
+        + steps.slice(index + 1).reduce((a, s) => a + (s.durationSeconds || 0), 0)),
+    });
+  }
+  return { list, reason: list.length ? "found" : stopped };
 }
 
-/** 繋ぎ先のステップ番号。無ければ null（`NavRouteSplice.rejoinStepIndex`） */
-const rejoinStepIndex = (steps, current, minAhead) => rejoinSearch(steps, current, minAhead).index;
+/** 答えに番号が無いとき（古いサーバ）に繋ぐ候補の番号（`NavRouteSplice.plainIndex`） */
+function plainRejoinIndex(list) {
+  const i = list.findIndex((r) => r.ahead >= PLAIN_AHEAD_METERS);
+  return i >= 0 ? i : list.length - 1;
+}
 
 /** 区切り（begin/end が点の番号）を、元の点 `from` 以降だけにして `shift` ずらす */
 function shiftSpans(spans, from, shift) {
@@ -216,43 +275,76 @@ function metersBy(spans, points, key) {
   return out;
 }
 
+/** 繋ぎ目で向きが何度変わるか（20m 離れた点どうしで測る。`NavRouteSplice.seamDegrees`）。測れなければ null */
+function seamDegrees(head, tail) {
+  const a = head[head.length - 1], b = tail[0];
+  const before = head.slice().reverse().find((p) => distance(p, a) >= 20);
+  const after = tail.find((p) => distance(p, b) >= 20);
+  return before && after ? Math.abs(angleDelta(bearing(before, a), bearing(b, after))) : null;
+}
+
 /**
- * 戻る道（`detour`）を、元の経路の `rejoinAt` 以降に繋ぐ（`NavRouteSplice.splice`）。
+ * 戻る道（`detour`）を、元の経路の途中（`rejoin`）に繋ぐ（`NavRouteSplice.splice`）。
  *
  * ⚠️ **戻る道の最後の「到着」を捨てること。** 残すと合流点で「目的地に到着しました」と言う。
+ * ⚠️ **繋いだ所で指示を分けないこと。** 元の指示の残りは、戻る道の最後の指示の続き（曲がり方と名前は戻る道のもの）
  * ⚠️ 楽しい道は元の経路のものをそのまま引き継ぐ
  */
-function splice(detour, original, rejoinAt) {
-  if (!original.steps || !original.steps[rejoinAt]) return null;
+function splice(detour, original, rejoin) {
+  const cutStep = (original.steps || [])[rejoin.stepIndex];
+  if (!cutStep || cutStep.isLegEnd) return null;
   const head = (detour.steps || []).slice();
   while (head.length && head[head.length - 1].isLegEnd) head.pop();
   if (!head.length) return null;
 
-  const tail = original.steps.slice(rejoinAt);
-  const from = tail[0].beginIndex;
-  const shift = detour.points.length - from;
-  const points = detour.points.concat(original.points.slice(from));
-  const steps = head.concat(tail.map((s) => ({ ...s, beginIndex: s.beginIndex + shift, endIndex: s.endIndex + shift })));
-  const sum = (list, k) => list.reduce((a, s) => a + (s[k] || 0), 0);
+  const line = original.points.slice(cutStep.beginIndex, cutStep.endIndex + 1);
+  const cut = pointAlong(line, rejoin.offset);
+  const from = cutStep.beginIndex + cut.index + 1;      // 残る最初の点（その前に切り口を1点足す）
+  const rest = [cut.point, ...original.points.slice(from)];
+  if (distance(detour.points[detour.points.length - 1], cut.point) > MAX_SEAM_GAP_METERS) return null;
+  const turn = seamDegrees(detour.points, rest);
+  if (turn == null || turn > MAX_SEAM_DEGREES) return null;
 
-  const classSpans = (detour.classSpans || []).concat(shiftSpans(original.classSpans, from, shift));
+  const shift = detour.points.length + 1 - from;
+  const points = detour.points.concat(rest);
+  const length = lengthOf(line), left = length > 0 ? 1 - rejoin.offset / length : 0;
+  const restMeters = Math.round((cutStep.distanceMeters || 0) * left);
+  const gone = (cutStep.distanceMeters || 0) - restMeters;
+  const last = head.pop();
+  const moved = (list) => (list || []).filter((x) => x.meters > gone)
+    .map((x) => ({ ...x, meters: x.meters - gone + (last.distanceMeters || 0) }));
+  const merged = {
+    ...last, endIndex: cutStep.endIndex + shift,
+    distanceMeters: (last.distanceMeters || 0) + restMeters,
+    durationSeconds: (last.durationSeconds || 0) + Math.round((cutStep.durationSeconds || 0) * left),
+    ...(last.passForks || cutStep.passForks ? { passForks: [...(last.passForks || []), ...moved(cutStep.passForks)] } : {}),
+    ...(last.roadChanges || cutStep.roadChanges ? { roadChanges: [...(last.roadChanges || []), ...moved(cutStep.roadChanges)] } : {}),
+    ...(cutStep.roadKind && cutStep.roadKind !== "surface" ? { roadKind: cutStep.roadKind } : {}),
+  };
+  const tail = original.steps.slice(rejoin.stepIndex + 1)
+    .map((s) => ({ ...s, beginIndex: s.beginIndex + shift, endIndex: s.endIndex + shift }));
+  // ⚠️ 次の角の手前の信号は、この経路で通るものだけ数える
+  if (tail.length && tail[0].signalsBefore) {
+    tail[0] = { ...tail[0], signalsBefore: tail[0].signalsBefore.filter((m) => m <= merged.distanceMeters) };
+  }
+  const steps = [...head, merged, ...tail];
+  const sum = (k) => steps.reduce((a, s) => a + (s[k] || 0), 0);
+
+  const classSpans = (detour.classSpans || []).concat(shiftSpans(original.classSpans, from - 1, shift));
   const kindMeters = {};
   for (const s of steps) kindMeters[s.roadKind || "surface"] = (kindMeters[s.roadKind || "surface"] || 0) + (s.distanceMeters || 0);
   return {
-    points, steps,
-    lengthMeters: sum(head, "distanceMeters") + sum(tail, "distanceMeters"),
-    durationSeconds: sum(head, "durationSeconds") + sum(tail, "durationSeconds"),
+    points, steps, lengthMeters: sum("distanceMeters"), durationSeconds: sum("durationSeconds"),
     uTurns: steps.filter((s) => String(s.maneuver).startsWith("uturn")).length,
     classSpans, classMeters: metersBy(classSpans, points, "roadClass"), kindMeters,
     funRoads: original.funRoads, restrictionHits: original.restrictionHits,
   };
 }
 
-/** 戻る道が遠回りすぎないか（直線距離の3倍まで。`NavRouteSplice.isReasonable`） */
+/** 戻る道が遠回りすぎないか（2.5km までか、直線距離の3倍まで。`NavRouteSplice.isReasonable`） */
 function isReasonable(detour, origin, rejoin, maxRatio = MAX_DETOUR_RATIO) {
   const direct = distance(origin, rejoin);
-  if (!(direct > 0)) return false;
-  return (detour.lengthMeters || 0) <= direct * maxRatio;
+  return (detour.lengthMeters || 0) <= Math.max(ALWAYS_FINE_METERS, direct * maxRatio);
 }
 
 // MARK: 向き直し（NavRerouteShape）
@@ -351,7 +443,7 @@ function aheadPlan(route, speed) {
  * ずらした出発点から引いた経路（`shifted`）の頭に、手前の線を継ぐ。使えなければ `{ reason }`。
  * reason: "snap"（道の先が無い）/ "notPast"（角の手前に吸われた）/ "extra"（大回り）
  */
-function joinAhead(plan, shifted, original) {
+function joinAhead(plan, shifted, original, skippedMeters = 0) {
   const start = shifted.points[0];
   if (distance(plan.origin, start) > AHEAD_MAX_SNAP_METERS) return { reason: "snap" };
   const prefix = plan.prefix;
@@ -364,7 +456,8 @@ function joinAhead(plan, shifted, original) {
   let added = distance(prefix[prefix.length - 1], start);
   for (let k = 1; k < prefix.length; k++) added += distance(prefix[k - 1], prefix[k]);
   added = Math.round(added);
-  if ((shifted.lengthMeters || 0) + added - (original.lengthMeters || 0) > AHEAD_MAX_EXTRA_METERS) {
+  // ⚠️ 元の道のもっと先へ繋いだなら、そのぶん長いのは当たり前（`skippedMeters`）
+  if ((shifted.lengthMeters || 0) + added - (original.lengthMeters || 0) - skippedMeters > AHEAD_MAX_EXTRA_METERS) {
     return { reason: "extra" };
   }
   // 継いだ線の所要時間は、元の経路の同じ所の速さで見積もる
@@ -400,6 +493,7 @@ function joinAhead(plan, shifted, original) {
     classSpans, classMeters: metersBy(classSpans, points, "roadClass"), kindMeters,
     ...(shifted.kindSpans ? { kindSpans: spansWithHead(original.kindSpans, shifted.kindSpans) } : {}),
     funRoads: shifted.funRoads, restrictionHits: shifted.restrictionHits,
+    ...(shifted.rejoinIndex != null ? { rejoinIndex: shifted.rejoinIndex } : {}),
     // ⚠️ 頭に継いだ長さ。向き直しの確かめ（`startsWithUTurn`）を飛ばす印
     aheadMeters: added,
   };
@@ -523,7 +617,7 @@ function legPlan(legs, mustAvoidExpressway) {
  * ⚠️ 向きは 0 以上のときだけ（-1 は「不明」。渡すと真北向きの嘘の縛りになる）
  * @param bike `{ displacement, etc, avoidFerries, at, isHoliday }`。`at` が無ければ今（アプリは常に今）
  */
-function rerouteBody(origin, legs, heading, bike = {}) {
+function rerouteBody(origin, legs, heading, bike = {}, rejoins = []) {
   const spec = DISPLACEMENTS[bike.displacement];
   const plan = legPlan(legs, spec ? !spec.canUseExpressway : false);
   const body = {
@@ -546,6 +640,8 @@ function rerouteBody(origin, legs, heading, bike = {}) {
   if (heading != null && heading >= 0) body.heading = heading;
   if (legs.some((l) => l.isRoadCourse)) body.variant = "fun";
   if (plan.legConditions) body.legConditions = plan.legConditions;
+  // ⚠️ 元の道に繋ぐ所の候補。サーバがUターンしない道を引いて1つ選び、`rejoinIndex` で返す
+  if (rejoins.length) body.rejoin = rejoins.map((r) => ({ to: r.point, heading: r.heading, restSeconds: r.restSeconds }));
   return body;
 }
 
@@ -580,11 +676,13 @@ async function simulateReroute({ route, legs, position, heading = null, speed = 
    * 最初の動きが近すぎるなら、いまの道の先から引き直して頭を継ぐ（`NavRerouteAhead`）。
    * ⚠️ ずらした依頼は**向きつきの1回だけ**（向き無しにすると道の先に乗らない）。駄目なら元の経路
    */
-  const avoidNearTurn = async (purpose, reqLegs, got) => {
+  const avoidNearTurn = async (purpose, reqLegs, got, rejoins) => {
     const plan = aheadPlan(got, speed);
     if (!plan) return got;
-    const shifted = await safe(rerouteBody(plan.origin, reqLegs, plan.heading, bike));
-    const joined = usable(shifted) ? joinAhead(plan, shifted, got) : { reason: "failed" };
+    const shifted = await safe(rerouteBody(plan.origin, reqLegs, plan.heading, bike, rejoins));
+    // ⚠️ ずらして引くと、元の道のもっと先に繋ぐことがある。長さはそのぶんを引いて比べる
+    const aheadOf = (r) => (rejoins.length ? rejoins[r.rejoinIndex ?? plainRejoinIndex(rejoins)].ahead : 0);
+    const joined = usable(shifted) ? joinAhead(plan, shifted, got, aheadOf(shifted) - aheadOf(got)) : { reason: "failed" };
     trace.push({ kind: "ahead", purpose, firstMeters: Math.round(plan.firstMeters), threshold: Math.round(plan.threshold),
                  ok: !!joined.route, reason: joined.reason || null,
                  firstAfter: joined.route ? Math.round(firstAction(joined.route)?.meters ?? joined.route.lengthMeters) : null,
@@ -594,17 +692,17 @@ async function simulateReroute({ route, legs, position, heading = null, speed = 
     return joined.route;
   };
   /** `requestReroute`: 向きつきで引けなければ向き無しで引き直す */
-  const ask = async (purpose, reqLegs, reqHeading) => {
-    const got = await askOnce(purpose, reqLegs, reqHeading);
-    return usable(got) ? avoidNearTurn(purpose, reqLegs, got) : got;
+  const ask = async (purpose, reqLegs, reqHeading, rejoins = []) => {
+    const got = await askOnce(purpose, reqLegs, reqHeading, rejoins);
+    return usable(got) ? avoidNearTurn(purpose, reqLegs, got, rejoins) : got;
   };
-  const askOnce = async (purpose, reqLegs, reqHeading) => {
-    const got = await safe(rerouteBody(position, reqLegs, reqHeading, bike));
+  const askOnce = async (purpose, reqLegs, reqHeading, rejoins) => {
+    const got = await safe(rerouteBody(position, reqLegs, reqHeading, bike, rejoins));
     trace.push({ kind: "request", purpose, legs: reqLegs.map((l) => (l.index ?? null)),
                  heading: reqHeading, ok: usable(got), lengthMeters: usable(got) ? got.lengthMeters : null,
                  error: usable(got) ? null : (got && got.error) || "empty" });
     if (usable(got) || reqHeading == null) return got;
-    const again = await safe(rerouteBody(position, reqLegs, null, bike));
+    const again = await safe(rerouteBody(position, reqLegs, null, bike, rejoins));
     trace.push({ kind: "request", purpose, legs: reqLegs.map((l) => (l.index ?? null)),
                  heading: null, retryWithoutHeading: true, ok: usable(again),
                  lengthMeters: usable(again) ? again.lengthMeters : null,
@@ -624,30 +722,31 @@ async function simulateReroute({ route, legs, position, heading = null, speed = 
   const base = { position, heading, stepIndex: at.stepIndex, onRoute: at.onRoute, destination };
 
   // ① 外れた分だけ引き直して、元の続きに繋ぐ
-  const found = rejoinSearch(route.steps, at.stepIndex);
-  if (found.index == null) {
-    trace.push({ kind: "rejoinSkipped", reason: found.reason });
+  const { list: rejoins, reason } = rejoinSearch(route, at.stepIndex, position);
+  if (!rejoins.length) {
+    trace.push({ kind: "rejoinSkipped", reason });
   } else {
-    const rejoinAt = found.index;
-    const rejoinPoint = route.points[route.steps[rejoinAt].beginIndex];
     // 有料・高速の条件は、いま向かっている行き先の区間のもの
     const sample = indexed[ahead] || indexed[0];
+    const plain = plainRejoinIndex(rejoins);
     // 合流点までの1区間だけ。⚠️ 到着案内を出させない（止まる場所にしない）
-    const bridge = { destination: rejoinPoint, isUserWaypoint: false, index: null,
+    const bridge = { destination: rejoins[plain].point, isUserWaypoint: false, index: null,
                      avoidTolls: sample.avoidTolls, avoidHighways: sample.avoidHighways,
                      isRoadCourse: sample.isRoadCourse };
-    const detour = await ask("rejoin", [bridge], heading);
+    const detour = await ask("rejoin", [bridge], heading, rejoins);
     const ok = usable(detour);
-    const reasonable = ok && isReasonable(detour, position, rejoinPoint);
-    const joined = reasonable ? splice(detour, route, rejoinAt) : null;
+    const rejoin = rejoins[ok ? detour.rejoinIndex ?? plain : plain] || rejoins[plain];
+    const reasonable = ok && isReasonable(detour, position, rejoin.point);
+    const joined = reasonable ? splice(detour, route, rejoin) : null;
     // ⚠️ 繋いだ先の曲がりが近すぎるなら繋がない（全体を引き直し、そちらで近い角を避ける）
     const tooSoon = !!joined && rejoinTurnsTooSoon(detour, joined, speed);
     const spliced = tooSoon ? null : joined;
-    trace.push({ kind: "rejoin", rejoinAt, ok, reasonable, tooSoon, spliced: !!spliced,
-                 detourMeters: ok ? detour.lengthMeters : null,
-                 directMeters: Math.round(distance(position, rejoinPoint)) });
+    trace.push({ kind: "rejoin", rejoinAt: rejoin.stepIndex, aheadMeters: Math.round(rejoin.ahead),
+                 tried: rejoins.map((r) => Math.round(r.ahead)), ok, reasonable, seam: !reasonable || !!joined,
+                 tooSoon, spliced: !!spliced, detourMeters: ok ? detour.lengthMeters : null,
+                 directMeters: Math.round(distance(position, rejoin.point)) });
     if (spliced) {
-      return { ...base, strategy: "rejoin", route: spliced, rejoinPoint,
+      return { ...base, strategy: "rejoin", route: spliced, rejoinPoint: rejoin.point,
                remaining: indexed.slice(ahead).map((l) => l.index), trace, discarded };
     }
     if (ok) discarded.push({ kind: "detour", points: detour.points });
@@ -711,12 +810,13 @@ async function simulateReroute({ route, legs, position, heading = null, speed = 
 module.exports = {
   simulateReroute, rerouteBody, legPlan,
   stepAtPosition, routeLegIndexForStep, routeLegEnds, routeLegEndIndex, routeLegStartIndex,
-  rejoinSearch, rejoinStepIndex, splice, isReasonable,
+  rejoinSearch, plainRejoinIndex, splice, isReasonable, seamDegrees, pointAlong, lengthOf,
   startsWithUTurn, forwardNudge, firstLegAhead,
   firstAction, aheadThreshold, aheadPlan, joinAhead, rejoinTurnsTooSoon,
   tollCausingLegIndex, offendingWaypointIndices, problemLegIndices,
   bearing, angleDelta, pointFrom,
-  MIN_AHEAD_METERS, MAX_DETOUR_RATIO, NUDGE_METERS, AHEAD_TOLERANCE_DEGREES, HEAD_STEP_COUNT,
+  REJOIN_AHEAD_METERS, PAST_CORNER_METERS, BEFORE_CORNER_METERS, MIN_REJOIN_GAP_METERS, PLAIN_AHEAD_METERS,
+  ALWAYS_FINE_METERS, MAX_SEAM_GAP_METERS, MAX_SEAM_DEGREES, MAX_DETOUR_RATIO, NUDGE_METERS, AHEAD_TOLERANCE_DEGREES, HEAD_STEP_COUNT,
   PASSED_METERS, BEHIND_TOLERANCE_DEGREES, ON_TOLL_ROAD_METERS,
   MAX_APEX_DISTANCE_METERS, DETOUR_MIN_ALONG_GAP_METERS,
   AHEAD_MIN_METERS, AHEAD_REACTION_SECONDS, AHEAD_STOPPED_SPEED, AHEAD_MAX_SNAP_METERS,

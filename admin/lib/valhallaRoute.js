@@ -76,6 +76,8 @@ const EXCLUDE_TOLL_ROUNDS = 3;
 const TOLL_BLOCK_BUFFER_METERS = 25;
 /** アプリが「通らない」と送ってくる点の上限（渋滞を避ける）。⚠️ Valhalla の上限50から bigTrunk のぶんを残す */
 const MAX_AVOID_POINTS = 12;
+/** 引き直しで折り返さないように塞ぐ点の上限（`lib/uTurnFree.js`）。⚠️ 上と同じく、上限50から bigTrunk のぶんを残す */
+const MAX_UTURN_BLOCKS = 16;
 //: 案内文の既定の言語。⚠️ 地域を増やすときは呼ぶ側から渡すこと
 const DEFAULT_LANGUAGE = "ja-JP";
 //: 1本にかける上限。全国どこでも実測1秒未満だが、落ちているときに待ち続けないため
@@ -2450,6 +2452,12 @@ async function routeWithValhalla(from, to, opts = {}) {
     start.heading = opts.heading;
     start.heading_tolerance = Number.isFinite(opts.headingTolerance)
       ? opts.headingTolerance : 45;
+    // ⚠️ **向きの合う道を、少し離れた所まで探す**（`lib/uTurnFree.js` の `settleStart`）。上下線が別の線の国道で、
+    //    反対側の線に吸い付いたときだけ使う。⚠️ 高速は入れない（すぐ横や真上の高速に乗せてしまう。実測2件）
+    if (opts.startRadius > 0) {
+      start.radius = opts.startRadius;
+      start.search_filter = { max_road_class: "trunk" };
+    }
   }
   const locations = [
     start,
@@ -2497,6 +2505,8 @@ async function routeWithValhalla(from, to, opts = {}) {
   const avoidPoints = (Array.isArray(opts.avoidPoints) ? opts.avoidPoints : [])
     .filter((p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite))
     .slice(0, MAX_AVOID_POINTS);
+  // ⚠️ **引き直しで折り返す所の先の道も塞ぐ**（`lib/uTurnFree.js`。渋滞の点の上限とは別に数える）
+  avoidPoints.push(...(Array.isArray(opts.uTurnBlocks) ? opts.uTurnBlocks : []).slice(0, MAX_UTURN_BLOCKS));
   if (avoidPoints.length) {
     body.exclude_locations = avoidPoints.map(([lon, lat]) => ({ lat, lon }));
   }
