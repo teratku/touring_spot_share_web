@@ -108,6 +108,17 @@ test("アプリの案内のコードを実際に走らせる", async (t) => {
     assert.equal(came.notes.filter((n) => n.text === "引き直しを始めた").length, 1);
     for (const o of [add, late]) assert.ok(near(o.routes[0], to) > near(o.routes[1], to) + 100, `足した所まで${near(o.routes[0], to)}→${near(o.routes[1], to)}m`);
   });
+  await t.test("街なかの速さで引き返しても、すぐ気づく。行って戻る道では言わない", async () => {
+    const L = (await post("run", Q)).routes[0].line, p = L[Math.floor(L.length * 0.4)];
+    const o = await post("run", { ...Q, events: [{ kind: "back", lat: p[0], lng: p[1], meters: 3000 }], endAfterEvents: 20 });
+    const from = o.notes.find((n) => n.text === "逆向きに走り出した").t, told = o.voices.find((v) => v.text.includes("進む向きが逆です"));
+    const fast = Math.max(...o.ticks.filter(([t]) => t >= from && t <= from + 10).map((k) => k[3]));
+    assert.ok(fast < 54, `材料が悪い（時速${fast}km）`);   // 前は時速54km より遅いと気づかなかった（2026-12-28）
+    assert.ok(told && told.t - from <= 15, `気づくまで${told && told.t - from}秒`);
+    // 城ヶ島まで行って、同じ道を戻る。位置が15m ずれていても言わない
+    const cape = await post("run", { ...Q, start: { lat: 35.1777, lng: 139.6329 }, stops: [{ lat: 35.1336, lng: 139.6190, name: "城ヶ島" }, { lat: 35.1777, lng: 139.6329, name: "三崎口" }], gpsNoise: 15 });
+    assert.ok(cape.report.summary.arrived); assert.equal(cape.voices.filter((v) => v.text.includes("進む向きが逆です")).length, 0);
+  });
   await t.test("記録を残すと印が付き、消すと、その記録の印がすぐ消える", async () => {
     // 試しただけの走りは残らない
     assert.ok((await post("run", { ...Q, phone: true })).phone.marks.length > 50);
