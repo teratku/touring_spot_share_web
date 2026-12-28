@@ -109,6 +109,7 @@ async function load() {
     <ul>${d.data.flows.map((f) => `<li class="flow"><a href="/data#flow-${esc(f.id)}">${esc(f.title)}</a><span class="place">${esc(f.place)}</span></li>`).join("")}</ul>`;
   $("docs").innerHTML = `<h2><a href="/docs">文書</a></h2>
     <p class="lead">アプリと Web の文書 ${d.docs.count}件を、まとめて読む・探す。</p>
+    ${d.docs.start.length ? `<p class="lead">${d.docs.start.map((x) => `<a href="${docLink(x.id)}">${esc(x.title)}</a>`).join("　")}</p>` : ""}
     <ul>${d.docs.recent.map((x) => `<li><a href="${docLink(x.id)}">${esc(x.title)}</a><time>${day(x.updatedAt)}</time></li>`).join("")}</ul>`;
   $("tools").innerHTML = d.sections.map((s) => `<div><h3>${esc(s.title)}</h3><div class="tools">${s.tools.map(tool).join("")}</div></div>`).join("");
   $("servers").innerHTML = d.servers.map((s) => `<div class="run"><div><b>${esc(s.name)}</b> ${

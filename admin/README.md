@@ -35,7 +35,7 @@ node server.js          # → http://127.0.0.1:4317（ローカル専用）／np
 |---|---|---|
 | `/` | 手元のツール・別に動かすサーバ（動いているか）・ターミナルの道具の一覧 | `lib/localTools.js` |
 | `/stats` | 数値解析の結果。「週の数字」（精査の要点・週ごとのグラフ・新しい人の流れ・ストア・検索順位・動画）と「おすすめ道路」（全国と県ごとの集計・分かれ方・上位の道） | 週: アプリの repo の `tools/stats/weekly.py`（`series`）／道: `lib/roadStats.js` |
-| `/docs` | アプリと Web の文書（.md・PDF）を読む・探す。**ファイルをその場で読む**ので、元を直せば変わる。アプリの文書は、いま開いているブランチのもの | 読む場所は `lib/localDocs.js` の `SOURCES` |
+| `/docs` | アプリと Web の文書（.md・PDF）を読む・探す。最初に出るのは `UPDATE_HISTORY.md`（更新履歴）。作業のコツは `TIPS.md`。**ファイルをその場で読む**ので、元を直せば変わる。アプリの文書は、いま開いているブランチのもの | 読む場所は `lib/localDocs.js` の `SOURCES` |
 | `/data` | データの扱い（何を・いつ・どこに置き、誰が読めて、いつ消えるか）。読める人は `firestore.rules`・`storage.rules` から作る | `lib/dataHandling.js` |
 
 - ⚠️ **`public/`（公開サイト）へ移さないこと。** 方針や数字の報告が公開される

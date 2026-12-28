@@ -72,7 +72,7 @@ function mountLocalPortal(app, sendHtml) {
     res.json({
       sections: localTools.SECTIONS, commands: localTools.COMMANDS,
       servers: localTools.SERVERS.map((s) => ({ ...s, up: s.id in status ? status[s.id] : null })),
-      docs: { count: docs.length, recent: [...docs].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 6) },
+      docs: { count: docs.length, start: docs.filter((d) => d.group === "start").sort((a, b) => (b.id === localDocs.FIRST_DOC) - (a.id === localDocs.FIRST_DOC)), recent: [...docs].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 6) },
       data: { count: dataHandling.ROWS.length, fix: dataHandling.NOTES.filter((n) => n.level === "fix").length,
               flows: dataHandling.FLOWS.map(({ id, title, place }) => ({ id, title, place })) },
     });
@@ -80,7 +80,7 @@ function mountLocalPortal(app, sendHtml) {
 
   app.get("/api/local/docs", async (_req, res) => {
     const dates = await allDates();
-    res.json({ docs: localDocs.listDocs().map((d) => listed(d, dates)), branch: localDocs.branchName(), roots: localDocs.ROOT_LABELS,
+    res.json({ docs: localDocs.listDocs().map((d) => listed(d, dates)), branch: localDocs.branchName(), roots: localDocs.ROOT_LABELS, first: localDocs.FIRST_DOC,
                groups: localDocs.GROUP_ORDER.map((key) => localDocs.GROUPS.find((g) => g.key === key)).map(({ key, label }) => ({ key, label })) });
   });
 

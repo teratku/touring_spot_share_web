@@ -91,6 +91,38 @@ test("手元の文書が読めて、分類から漏れていない", (t) => {
   assert.ok(docs.some((d) => d.id === "app/docs/strategy-meeting-2026-12-04.md"));
 });
 
+test("更新履歴とコツが先頭の分類にあり、文書のページは更新履歴から始まる", () => {
+  const docs = docsLib.listDocs();
+  assert.equal(docsLib.GROUP_ORDER[0], "start");
+  assert.deepEqual(docs.filter((d) => d.group === "start").map((d) => d.id).sort(), ["web/TIPS.md", "web/UPDATE_HISTORY.md"]);
+  assert.ok(docs.some((d) => d.id === docsLib.FIRST_DOC));
+});
+
+test("更新履歴の版の一覧に、リリースノートのある版が全部ある", (t) => {
+  // ⚠️ 落ちたら: アプリの docs/release-notes-*.md を足したのに、UPDATE_HISTORY.md の「アプリの版の一覧」に書いていない
+  const docs = docsLib.listDocs();
+  const notes = docs.filter((d) => d.root === "app" && /^docs\/release-notes-[\d.]+\.md$/.test(d.path));
+  if (!notes.length) return t.diagnostic("アプリの repo が無い");
+  const table = docs.find((d) => d.id === "web/UPDATE_HISTORY.md").text.split("## アプリの版の一覧")[1];
+  for (const d of notes) {
+    const version = /release-notes-([\d.]+)\.md$/.exec(d.path)[1];
+    assert.ok(table.includes(`| ${version} |`) && table.includes(`\`${d.path}\``), version);
+  }
+});
+
+test("更新履歴とコツに書いた文書の名前は、全部開ける", (t) => {
+  if (!fs.existsSync(docsLib.APP)) return t.diagnostic("アプリの repo が無い");
+  const docs = docsLib.listDocs();
+  // まだ取り込んでいないブランチの文書は、開いているブランチによって無いことがある
+  const other = new Set(["docs/reroute-without-uturn.md", "docs/usual-way.md"]);
+  for (const id of ["web/UPDATE_HISTORY.md", "web/TIPS.md"]) {
+    const doc = docs.find((d) => d.id === id);
+    const names = [...doc.text.matchAll(/`([^`\s*]+\.md)`/g)].map((m) => m[1]).filter((n) => !other.has(n));
+    assert.ok(names.length > 0, id);
+    for (const name of names) assert.ok(docsLib.resolveMention(doc, name, docs), `${id}: ${name}`);
+  }
+});
+
 test("管理ツールの画面は、すべて入口に並んでいる（隠すものは理由を書く）", () => {
   // ⚠️ 落ちたら: admin/public に画面を足したのに lib/localTools.js に書いていない
   const pages = fs.readdirSync(path.join(ADMIN, "public")).filter((f) => f.endsWith(".html")).sort();
@@ -137,6 +169,8 @@ test("窓口: 入口・文書・データの扱いが返り、外の名前で開
 
   const list = (await get("/api/local/docs")).body;
   assert.ok(list.docs.length > 0);
+  assert.equal(list.first, "web/UPDATE_HISTORY.md");
+  assert.equal(list.groups[0].label, "更新履歴とコツ");
   assert.equal("text" in list.docs[0] || "file" in list.docs[0], false, "一覧に中身とファイルの場所を付けない");
   const doc = (await get(`/api/local/doc?id=${encodeURIComponent("web/admin/README.md")}`)).body;
   assert.match(doc.html, /<h1 /);
@@ -148,7 +182,9 @@ test("窓口: 入口・文書・データの扱いが返り、外の名前で開
   const data = (await get("/api/local/data")).body;
   assert.deepEqual(data.gaps, { missing: [], unknown: [] });
   assert.equal(data.rows.find((r) => r.id === "web-route").places[0].read, "self");
-  assert.equal((await get("/api/local/home")).body.data.flows.length, 3);
+  const home = (await get("/api/local/home")).body;
+  assert.equal(home.data.flows.length, 3);
+  assert.deepEqual(home.docs.start.map((d) => d.title), ["更新履歴", "コツ集"], "更新履歴が先");
 
   // 127.0.0.1 を別の名前で開かせたとき
   const other = await new Promise((resolve, reject) => http.get(`${base}/api/local/docs`, { headers: { Host: "evil.example" } }, (r) => { r.resume(); resolve(r.statusCode); }).on("error", reject));

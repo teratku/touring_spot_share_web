@@ -37,6 +37,7 @@ const ROOT_LABELS = { app: "アプリの repo", web: "Web の repo", video: "動
 
 /** 分類（上から見て最初に合ったもの）。⚠️ どれにも合わない新しい文書は「そのほか」に出る（黙って消えない） */
 const GROUPS = [
+  { key: "start", label: "更新履歴とコツ", match: /^(UPDATE_HISTORY|TIPS)\.md$/ },
   { key: "release", label: "リリースノート", match: /release-notes-/ },
   { key: "stats", label: "毎週の数字の報告", match: /promo\/out\/stats\// },
   { key: "mascot", label: "マスコット", match: /mascot/ },
@@ -50,7 +51,10 @@ const GROUPS = [
   { key: "other", label: "そのほか", match: /./ },
 ];
 /** 画面に並べる順 */
-const GROUP_ORDER = ["policy", "route", "roads", "spots", "ride", "tools", "promo", "mascot", "release", "stats", "other"];
+const GROUP_ORDER = ["start", "policy", "route", "roads", "spots", "ride", "tools", "promo", "mascot", "release", "stats", "other"];
+
+/** 文書のページを開いたとき、最初に見せる文書 */
+const FIRST_DOC = "web/UPDATE_HISTORY.md";
 
 function groupOf(relPath) {
   return GROUPS.find((g) => g.match.test(relPath)).key;
@@ -193,5 +197,5 @@ function branchName(base = APP) {
   catch (e) { return ""; }
 }
 
-module.exports = { SOURCES, GROUPS, GROUP_ORDER, ROOT_LABELS, APP, WEB, groupOf, titleOf, listDocs, findDoc, resolveLink, resolveMention,
+module.exports = { SOURCES, GROUPS, GROUP_ORDER, FIRST_DOC, ROOT_LABELS, APP, WEB, groupOf, titleOf, listDocs, findDoc, resolveLink, resolveMention,
                    assetFile, searchDocs, commitDates, branchName };

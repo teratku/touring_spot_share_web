@@ -131,7 +131,7 @@ document.addEventListener("click", (e) => {
   history.pushState(null, "", a.href);
   open(id, a.hash);
 });
-window.addEventListener("popstate", () => { const id = new URLSearchParams(location.search).get("d"); if (id && id !== state.current) open(id, location.hash); });
+window.addEventListener("popstate", () => { const id = new URLSearchParams(location.search).get("d"); if ((id || state.first) && (id || state.first) !== state.current) open(id || state.first, location.hash); });
 let timer;
 $("q").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(search, 160); });
 
@@ -143,7 +143,8 @@ $("q").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout
     const params = new URLSearchParams(location.search);
     state.current = params.get("d");
     if (params.get("q")) { $("q").value = params.get("q"); search(); } else showList();
-    if (state.current) open(state.current, location.hash);
+    // 何も選んでいなければ、更新履歴を見せる（⚠️ 住所は変えない。戻るボタンの動きを変えないため）
+    if (state.current || d.first) open(state.current || d.first, location.hash);
   } catch (e) {
     $("list").innerHTML = '<p class="err">一覧を読めませんでした。管理ツールが動いているか確かめて、開き直してください。</p>';
   }
