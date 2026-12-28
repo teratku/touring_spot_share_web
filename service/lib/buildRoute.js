@@ -28,6 +28,7 @@ const { BASE: DEFAULT_VALHALLA } = require("../../admin/lib/valhallaRoute");
 const tollSaver = require("../../admin/lib/tollSaver");
 const uTurnFree = require("../../admin/lib/uTurnFree");
 const { readingsForRoute } = require("../../admin/lib/spokenReadings");
+const { signalTimeOf } = require("../../admin/lib/signalTime");
 
 /**
  * @param {object} body    受け取った依頼
@@ -40,7 +41,12 @@ const { readingsForRoute } = require("../../admin/lib/spokenReadings");
  * ⚠️ **代替ルートにも同じ形を使う。** 片方だけ直すと、選んだ候補によって
  *    出るものが変わる（有料の内訳・線の塗り分け・規制の警告）
  */
-function toAppRoute(route) {
+function toAppRoute(route, body) {
+  // ⚠️ **信号で止まる時間は、頼まれたときだけ足す**（`signalTime: true`。次の版のアプリと Web が送る）。
+  //    2.7.2 までのアプリは「計画の速さが時速30km 以上の道」でだけ渋滞を見張る（`NavJamDetector.minPlannedKmh`）。
+  //    足した時間をそのまま渡すと、街なかで見張れる所が97%から34%に減る（全国11本・2026-12-28）
+  // ⚠️ **本命・ほかの案・「お得に」のどれにも足すこと。** 片方だけだと、信号の多い下道が高速より早く見える
+  const signals = body && body.signalTime === true ? signalTimeOf(route) : null;
   const steps = route.steps.map((step, i) => ({
     // ⚠️ **アプリの生値に直して返すこと。** 中は camelCase、アプリの enum は
     //    kebab-case。そのまま渡すと `NavManeuver.from` が `.none` にして、
@@ -68,7 +74,11 @@ function toAppRoute(route) {
     valhallaType: step.valhallaType,
     prefecture: step.prefecture || null,
     distanceMeters: step.distanceMeters,
-    durationSeconds: step.durationSeconds,
+    // ⚠️ **信号で止まる時間を足した所要時間**（1か所12秒・`admin/lib/signalTime.js`・利用者の判断 2026-12-28）。
+    //    `signalSeconds` はその内数。**走っているあいだの速さが要るときは引くこと**
+    //    （アプリの `NavStep.movingSeconds`。渋滞の見張り・声の長さの見積もり）。古いアプリは読まない
+    durationSeconds: step.durationSeconds + (signals ? signals.stepSeconds[i] : 0),
+    signalSeconds: signals ? signals.stepSeconds[i] : 0,
     isCurvyAhead: !!step.isCurvyAhead,
     // ⚠️ **曲がる場所に信号があるか。** 案内を「この交差点で〜」に変えるのに使う
     //    （信号の無い交差点は今までどおり）
@@ -124,7 +134,7 @@ function toAppRoute(route) {
 
   return {
         totalDistanceMeters: route.lengthMeters,
-        totalDurationSeconds: route.durationSeconds,
+        totalDurationSeconds: route.durationSeconds + (signals ? signals.totalSeconds : 0),
         // ⚠️ **5桁で返す。** Valhalla の6桁のまま渡すと座標が10倍ずれる
         polyline: encodePolyline(route.points),
         steps,
@@ -138,9 +148,10 @@ function toAppRoute(route) {
         kindSpans: route.kindSpans,
         // ⚠️ **平日の朝夕に混みやすい区間**（道路交通センサス・`admin/lib/censusTraffic.js`・設計書 1.3 段階A）。
         //    `begin`/`end` は線の番号。避けない。古いアプリは読まない
-        jamSpans: (route.jamSpans || []).map((sp) => ({
+        //    ⚠️ 朝夕の速さは信号で止まる時間も入れて測ってあるので、所要時間に足した信号の分は引く
+        jamSpans: (route.jamSpans || []).map((sp, i) => ({
           begin: sp.begin, end: sp.end, meters: sp.meters, konz: sp.konz, peakKmh: sp.peakKmh,
-          extraSeconds: Math.max(0, (sp.peakSeconds || 0) - (sp.normalSeconds || 0)),
+          extraSeconds: Math.max(0, (sp.peakSeconds || 0) - (sp.normalSeconds || 0) - (signals ? signals.jamSeconds[i] : 0)),
         })),
         // ⚠️ **細い区間**（車道 5.5m 未満の国道・主要地方道・センサス・設計書 app repo `docs/census-narrow-winter-plan.md` 4.1）。
         //    `begin`/`end` は線の番号。`widthM` は塊の中の車道幅員の最小（分からなければ null）。避けない。古いアプリは読まない
@@ -274,7 +285,7 @@ async function buildRouteResponse(body, deps = {}) {
     return { status: 502, body: { error: (route && route.error) || "経路が引けません" } };
   }
 
-  const app = toAppRoute(route);
+  const app = toAppRoute(route, body);
   // ⚠️ **代替も同じ形にする。** 立ち寄り先があると Valhalla が返さないので空になる
   // ⚠️ **条件に合わない別の道は外す**（`lib/alternateFilter.js`。利用者の判断 2026-10-14）
   const cond = {
@@ -289,7 +300,7 @@ async function buildRouteResponse(body, deps = {}) {
   } catch (_) {
     // ⚠️ 補えなくても、補う前の候補は返す
   }
-  const alternateRoutes = [...kept, ...refilled].map(toAppRoute);
+  const alternateRoutes = [...kept, ...refilled].map((r) => toAppRoute(r, body));
 
   // **いいとこ取り**（高速と下道を混ぜて料金を少なくする・`admin/lib/tollSaver.js`・設計書 app repo
   // `docs/toll-route-plan.md` 7章・15章）。頼まれたとき（`tollSaver: true`）だけ。高速を使う条件の経路が前提
@@ -300,7 +311,7 @@ async function buildRouteResponse(body, deps = {}) {
     if (!opts.avoidTolls && !opts.avoidHighways) {
       try {
         const plans = await tollSaver.suggest(from, to, opts, route, { route: deps.routeFn || routeWithValhallaSegmented });
-        saver = plans.map((p) => ({ lambdas: p.lams, legs: p.legs, plan: p.plan, route: toAppRoute(p.route) }));
+        saver = plans.map((p) => ({ lambdas: p.lams, legs: p.legs, plan: p.plan, route: toAppRoute(p.route, body) }));
       } catch (_) {
         saver = [];
       }
@@ -388,7 +399,7 @@ async function buildCorridorResponse(body, deps = {}) {
     status: 200,
     body: {
       // ⚠️ `/v1/route` の `route` と同じ形（アプリは同じ読み方で候補にする）
-      routes: out.alternates.map((a) => toAppRoute(a.route)),
+      routes: out.alternates.map((a) => toAppRoute(a.route, body)),
       tried: out.tried,
       // ⚠️ **次に「ほかの道を探す」で頼む回**（null ならもう探せない。アプリはボタンを消す）。
       //    古いアプリは読まない（1回だけ押せる今までのまま）

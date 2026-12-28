@@ -920,3 +920,72 @@ test("引き直し: 上下線が別の線の国道で、真後ろへ出発させ
   assert.strictEqual(out.status, 200, out.body.error);
   assert.ok(!startsBackward({ points: decode(out.body.route.polyline) }, body.heading), "走っている向きの真後ろへ出発させている");
 });
+
+// MARK: 信号で止まる時間（1か所12秒。利用者の判断 2026-12-28）
+
+const { SIGNAL_SECONDS, signalTimeOf } = require("../../admin/lib/signalTime");
+const { routeWithValhallaSegmented } = require("../../admin/lib/segmentedRoute");
+const { routeOptionsFromBody } = require("../lib/buildRoute");
+const total = (steps, key) => steps.reduce((a, s) => a + s[key], 0);
+
+test("所要時間に信号の時間を足す。指示の合計と全体がずれない・道は変えない・ほかの案にも足す", async (t) => {
+  if (await skipIfDown(t)) return;
+  // 東京駅 → 川越。下道で、混みやすい区間も通る
+  const body = { from: TOKYO, to: [139.4857, 35.9251], displacement: "large", avoidTolls: true, avoidHighways: true,
+    alternates: 2, guidance: false, signalTime: true };
+  const [out, raw, plain] = await Promise.all([buildRouteResponse(body, { baseUrl: BASE }),
+    routeWithValhallaSegmented(body.from, body.to, routeOptionsFromBody(body, { baseUrl: BASE })),
+    buildRouteResponse({ ...body, signalTime: undefined }, { baseUrl: BASE })]);
+  assert.strictEqual(out.status, 200, out.body.error);
+  const route = out.body.route;
+  assert.deepStrictEqual(route.steps.map((s) => s.distanceMeters), raw.steps.map((s) => s.distanceMeters), "足したことで道が変わった");
+  assert.ok(total(route.steps, "signalSeconds") > 40 * SIGNAL_SECONDS, "材料が悪い: 信号の多い道を通っていない");
+  route.steps.forEach((s, i) => {
+    assert.strictEqual(s.durationSeconds - s.signalSeconds, raw.steps[i].durationSeconds, `指示${i}: 引いても走る時間に戻らない`);
+    assert.strictEqual(s.signalSeconds % SIGNAL_SECONDS, 0);
+  });
+  assert.strictEqual(route.totalDurationSeconds, total(route.steps, "durationSeconds"), "指示の合計と全体がずれた");
+  assert.ok(out.body.alternates.length > 0, "材料が悪い: ほかの案が無い");
+  for (const alt of out.body.alternates) {
+    assert.ok(total(alt.steps, "signalSeconds") > 0, "ほかの案に足していない（見た目の早さが比べられない）");
+    assert.strictEqual(alt.totalDurationSeconds, total(alt.steps, "durationSeconds"));
+  }
+  // 混みやすい区間: 朝夕の速さは信号で止まる時間も入っているので、足した分は引く
+  const inJam = signalTimeOf(raw).jamSeconds;
+  assert.ok(inJam.some((s) => s > 0), "材料が悪い: 混みやすい区間に信号が無い");
+  assert.deepStrictEqual(route.jamSpans.map((sp) => sp.extraSeconds),
+    raw.jamSpans.map((sp, i) => Math.max(0, (sp.peakSeconds || 0) - (sp.normalSeconds || 0) - inJam[i])), "朝夕の分に信号の時間が二重に入る");
+  // ⚠️ 頼まない（2.7.2 までのアプリ）なら、これまでどおり。足すと街なかで渋滞の見張りが効かなくなる
+  for (const r of [plain.body.route, ...plain.body.alternates]) assert.strictEqual(total(r.steps, "signalSeconds"), 0);
+  assert.strictEqual(plain.body.route.totalDurationSeconds, raw.durationSeconds);
+  assert.deepStrictEqual(plain.body.route.steps.map((s) => s.durationSeconds), raw.steps.map((s) => s.durationSeconds));
+  assert.deepStrictEqual(plain.body.route.jamSpans.map((sp) => sp.extraSeconds),
+    raw.jamSpans.map((sp) => Math.max(0, (sp.peakSeconds || 0) - (sp.normalSeconds || 0))));
+});
+
+test("「ほかの道を探す」と「お得に」の案にも足す", async () => {
+  // 引き方は差し替える。神奈川の西を横切る70km の直線（どこかで本物の信号の15m以内を通る）
+  const seen = [];
+  const points = [[139.0, 35.0], [139.2, 35.25], [139.0, 35.5]], line = [[139.0, 35.0], [139.0, 35.5]];
+  const routeFn = async (f, to, o) => (o.vias || []).length
+    ? { points, lengthMeters: 55000, durationSeconds: 100, uTurns: 0, kindSpans: [], costing: "motorcycle",
+      steps: [{ maneuver: "straight", beginIndex: 0, endIndex: 2, distanceMeters: 55000, durationSeconds: 100 }] }
+    : { points: line, lengthMeters: 55000, durationSeconds: 100, uTurns: 0, steps: [], costing: "motorcycle" };
+  for (const signalTime of [true, undefined]) {
+    const out = await buildCorridorResponse({ from: line[0], to: line[1], signalTime }, { routeFn, locateFn: async (p) => p });
+    seen.push(out.body.routes.map((r) => r.totalDurationSeconds));
+  }
+  assert.ok(seen[0].length > 0, "材料が悪い: ほかの道が見つかっていない");
+  assert.ok(seen[0].every((s) => s > 100) && seen[1].every((s) => s === 100), JSON.stringify(seen));
+  const code = fs.readFileSync(path.join(__dirname, "..", "lib", "buildRoute.js"), "utf8");
+  assert.ok(code.includes("route: toAppRoute(p.route, body)"), "「お得に」の案に頼みを渡していない");
+});
+
+test("高速の区間には足さない（下の一般道の信号を拾わない）", async (t) => {
+  if (await skipIfDown(t)) return;
+  const out = await buildRouteResponse({ from: TOKYO, to: HAKONE, displacement: "large", guidance: false, signalTime: true }, { baseUrl: BASE });
+  assert.ok(total(out.body.route.steps, "signalSeconds") > 0, "材料が悪い: 下道の信号も数えていない");
+  const long = out.body.route.steps.filter((s) => s.expresswayMeters > 5000 && s.expresswayMeters >= s.distanceMeters * 0.99);
+  assert.ok(long.length > 0, "材料が悪い: 高速を通っていない");
+  assert.strictEqual(total(long, "signalSeconds"), 0);
+});

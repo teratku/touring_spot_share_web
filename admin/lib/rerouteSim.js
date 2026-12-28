@@ -264,6 +264,8 @@ function rejoinSearch(route, current, position) {
     list.push({
       stepIndex: index, offset, ahead: at, point: pointAlong(line, offset).point,
       heading: bearing(pointAlong(line, Math.max(0, offset - 10)).point, pointAlong(line, Math.min(length, offset + 10)).point),
+      // ⚠️ この画面の経路の時間は、信号で止まる時間（`lib/signalTime.js`）を足す前のもの。
+      //    アプリに届く時間には入っているので、アプリは引いてから送る（`NavStep.movingSeconds`）
       restSeconds: Math.round((steps[index].durationSeconds || 0) * share
         + steps.slice(index + 1).reduce((a, s) => a + (s.durationSeconds || 0), 0)),
       // ⚠️ 数える右左折はサーバと同じ（`uTurnFree.turnsOf`）

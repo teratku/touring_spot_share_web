@@ -61,6 +61,7 @@ test("経路サーバへの体（立ち寄り先・道の終点の番号・経�
   assert.strictEqual(body.alternates, 2);
   assert.strictEqual(body.guidance, false);
   assert.strictEqual(body.avoidTolls, true);
+  assert.strictEqual(body.signalTime, true, "所要時間に信号で止まる時間が入らない");
 });
 
 test("線を読む（5桁）", () => {
@@ -244,6 +245,7 @@ test("楽しい道の案の体（variant=fun・代替なし・区間の有料／
   assert.deepStrictEqual(body.legConditions.map((c) => c.avoidHighways), [true, true, false, false],
     "A を過ぎたあとの区間（B へ向かう）で高速を使っていない");
   assert.strictEqual(body.avoidHighways, true, "全体の条件が一番厳しい組み合わせでない");
+  assert.strictEqual(body.signalTime, true, "おすすめ道路の案だけ、信号で止まる時間が入らない");
   const plain = R.buildFunBody(P(35, 139), dests.map((d) => Object.assign({}, d, { legSetting: null })),
     [[139.05, 35.01]], cond, geo);
   assert.ok(!("legConditions" in plain), "区間で決めていないのに区間ごとの条件を渡した");

@@ -88,6 +88,10 @@ test("途中から始まる指示は「この道を進む」だけにする（�
   for (const key of ["atSignal", "signalsBefore", "turnChoice", "approachLaneCount", "twoStageRightTurn", "intersectionName", "towardNames"]) {
     assert.ok(!head[key], `過ぎた曲がり角の ${key} が残った`);
   }
+  assert.strictEqual(head.signalSeconds, 0, "信号の秒が無い道（前に作った道）で数でない値になる");
+  const lit = sample();
+  lit.steps[1].signalSeconds = 36;
+  assert.strictEqual(R.withoutCurrentLocation(lit, at(0)).steps[0].signalSeconds, 31, "切った分の信号の秒が残った（所要時間の内数）");
   assert.deepStrictEqual(out.steps[1], { ...sample().steps[2], beginIndex: 15, endIndex: 25 }, "切っていない指示まで変えた");
 });
 

@@ -248,6 +248,8 @@
     var strict = strictest(gaps);
     var body = { from: pair(origin), to: pair(last), vias: points.map(pair), displacement: cond.displacement,
                  avoidTolls: strict.avoidTolls, avoidHighways: strict.avoidHighways, avoidFerries: cond.avoidFerries,
+                 // 所要時間に信号で止まる時間も入れてもらう（1か所12秒・admin/lib/signalTime.js）
+                 signalTime: true,
                  alternates: 2, arriveOnNearSide: true, guidance: false, stopAt: stopAt, throughStopAt: throughStopAt };
     var mixed = mixedOrNil(gaps);
     if (mixed) body.legConditions = mixed;
@@ -404,6 +406,7 @@
       prefecture: step.prefecture || null, laneCount: step.laneCount == null ? null : step.laneCount,
       isCurvyAhead: !!step.isCurvyAhead, roadKind: step.roadKind,
       distanceMeters: meters, durationSeconds: Math.round((step.durationSeconds || 0) * share),
+      signalSeconds: Math.round((step.signalSeconds || 0) * share),
       passForks: (step.passForks || []).filter(function (f) { return f.meters > gone; })
         .map(function (f) { return Object.assign({}, f, { meters: f.meters - gone }); }),
       roadChanges: changes.filter(function (c) { return c.meters > gone; })
@@ -849,6 +852,7 @@
     var strict = lc ? strictest(lc) : { avoidTolls: defaults.avoidTolls, avoidHighways: defaults.avoidHighways };
     var body = { from: pair(origin), to: pair(last), vias: seq.vias.map(pair), displacement: cond.displacement,
                  avoidTolls: strict.avoidTolls, avoidHighways: strict.avoidHighways, avoidFerries: cond.avoidFerries,
+                 signalTime: true,
                  alternates: 0, arriveOnNearSide: true, guidance: false, variant: "fun",
                  stopAt: seq.stopAt, throughStopAt: seq.throughStopAt };
     if (lc) body.legConditions = lc;
