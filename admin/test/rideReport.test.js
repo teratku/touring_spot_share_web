@@ -24,16 +24,37 @@ test("曲がった時刻は、角にいちばん近づいた時刻（指示の�
 });
 
 test("声が間に合った・遅い・無い", () => {
-  assert.deepEqual([rightTurn([voice(150, "まもなく信号を右です")]).verdict, rightTurn([voice(150, "まもなく信号を右です")]).before], ["ok", 7]);
+  // 10文字・3秒の声。「右」は8文字目＝2.4秒で聞き終える
+  assert.deepEqual([rightTurn([voice(150, "まもなく信号を右です")]).verdict, rightTurn([voice(150, "まもなく信号を右です")]).before], ["ok", 7.6]);
   assert.equal(rightTurn([voice(156, "まもなく信号を右です")]).verdict, "late");
-  // 曲がったあとに言い終わる
-  assert.equal(rightTurn([voice(158, "まもなく信号を右です")]).before, -1);
+  // 曲がったあとに聞き終える
+  assert.equal(rightTurn([voice(158, "まもなく信号を右です")]).before, -0.4);
   assert.equal(rightTurn([]).verdict, "none");
 });
 
 test("何度も言ったら、いちばん後の声で見る", () => {
   const t = rightTurn([voice(138, "200メートル先、右です"), voice(150, "まもなく信号を右です")]);
-  assert.deepEqual([t.voice, t.before], ["まもなく信号を右です", 7]);
+  assert.deepEqual([t.voice, t.before], ["まもなく信号を右です", 7.6]);
+});
+
+test("文の終わりではなく、曲がる向きを聞き終えた時刻で見る", () => {
+  // 向きのあとに「手前の道です」が続く。文は角を過ぎてから終わるが、向きは4秒前に聞けている
+  const t = rightTurn([voice(154, "まもなく右です、手前の道です、注意", 6.8)]);
+  assert.deepEqual([t.verdict, t.before], ["ok", 4]);
+});
+
+test("次の角の声を、この角の声と間違えない", () => {
+  // 案内は角の少し手前（158秒）で次へ進む。そこで言った「150メートル先、信号を右折です」は次の角のこと
+  const ticks = ticksOf(LINE, 100, 0, 58), judge = (voices) => report(make({ ticks, voices })).turns[0];
+  const own = voice(150, "まもなく信号を右です"), next = voice(158, "150メートル先、信号を右折です");
+  assert.deepEqual([judge([own, next]).voice, judge([own, next]).verdict], [own.text, "ok"]);
+  assert.equal(judge([next]).verdict, "none");
+  // 言う間が無く、次へ進むときにまとめて言った「まもなく」は、この角の声（間に合ってはいない）
+  assert.deepEqual([judge([voice(158, "まもなく信号を右です"), next]).verdict, judge([voice(158, "まもなく信号を右です"), next]).before], ["late", -0.4]);
+  // この角の声がもうあるなら、次へ進むときの「まもなく」は次の角
+  assert.equal(judge([own, voice(158, "まもなく信号を右です")]).before, 7.6);
+  // 遅れて言い始めても、頼んだのが前なら、この角の声
+  assert.equal(judge([voice(158.5, "まもなく信号を右です", 3, { askedAt: 157 })]).before, -0.9);
 });
 
 test("指示が次へ進むのが遅れても、角を通った時刻で見る", () => {
@@ -41,9 +62,9 @@ test("指示が次へ進むのが遅れても、角を通った時刻で見る",
 });
 
 test("向きの違う声・古すぎる声・言い始めで切れた声・曲がったあとの声は数えない", () => {
-  for (const v of [voice(150, "まもなく信号を左です"), voice(120, "300メートル先、右です"), voice(150, "右です", 0.4, { cut: true }), voice(161, "右です")]) assert.equal(rightTurn([v]).verdict, "none", v.text);
+  for (const v of [voice(150, "まもなく信号を左です"), voice(120, "300メートル先、右です"), voice(150, "右です", 0.2, { cut: true, seconds: 1 }), voice(161, "右です")]) assert.equal(rightTurn([v]).verdict, "none", v.text);
   // 途中で切れても、向きまで言えていれば数える
-  assert.equal(rightTurn([voice(150, "まもなく信号を右です、すぐ左です", 2, { cut: true })]).verdict, "ok");
+  assert.equal(rightTurn([voice(150, "まもなく信号を右です、すぐ左です", 2.2, { cut: true, seconds: 4 })]).verdict, "ok");
 });
 
 test("走らなかった角は数えない", () => {

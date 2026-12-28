@@ -12,7 +12,7 @@ const T = 0, LAT = 1, LNG = 2, KMH = 3, ROUTE = 5, STEP = 6, OFF = 8, LEFT = 9;
 /** 曲がる向き → 声に入っているはずの語 */
 const WORD = { left: /左/, right: /右/, uturn: /Uターン/ };
 const sideOf = (m) => (/^uturn/.test(m) ? "uturn" : /left$/.test(m) ? "left" : /right$/.test(m) ? "right" : null);
-/** 言い終わってから曲がるまでの秒。これより短いと、聞いてから間に合わない */
+/** 曲がる向きを聞き終えてから曲がるまでの秒。これより短いと、聞いてから間に合わない */
 const LATE_SECONDS = 2;
 /** 曲がる前のこの秒の中に、直前の声があるはず */
 const NEAR_SECONDS = 25;
@@ -57,23 +57,38 @@ function passedTurns(o) {
       if (from < 0) return;
       // 指示が次へ進んだ少し後まで見て、いちばん近づいた時刻
       const to = ticks.findIndex((k, n) => n > from && k[STEP] >= i), end = to < 0 ? ticks.length : Math.min(ticks.length, to + 20);
+      const next = to < 0 ? Infinity : ticks[to][T];   // 案内が、この角の次へ進んだ時刻
       let best = null;
       for (let n = from; n < end; n++) { const d = meters(point(ticks[n]), [step.lat, step.lng]); if (!best || d < best.meters) best = { meters: d, t: ticks[n][T], kmh: ticks[n][KMH] }; }
       if (!best || best.meters > 30) return;
-      turns.push({ t: best.t, kmh: best.kmh, route: r, step: i, side, maneuver: step.maneuver, crossing: step.crossing || null, road: step.road || null, lat: step.lat, lng: step.lng });
+      turns.push({ t: best.t, kmh: best.kmh, route: r, step: i, side, maneuver: step.maneuver, crossing: step.crossing || null, road: step.road || null, lat: step.lat, lng: step.lng, next });
     });
   });
   return turns.sort((a, b) => a.t - b.t);
 }
 
+/**
+ * 曲がる向きを聞き終える時刻。声の長さ（`seconds`＝切れなかったときの長さ）を字数で割り振る。言えていなければ null。
+ * ⚠️ 文の終わりで見ないこと。「50メートル先、交差点を右です、手前の道です」は「右」で間に合っている
+ */
+function heardAt(voice, side) {
+  const m = WORD[side].exec(voice.text);
+  if (!m) return null;
+  const at = voice.t + (voice.seconds ?? voice.end - voice.t) * (m.index + m[0].length) / voice.text.length;
+  return voice.cut && at > voice.end ? null : at;
+}
+
 /** 曲がり角ごとに、直前の声が間に合ったか */
 function judgeTurns(o) {
   const turns = passedTurns(o);
-  return turns.map((turn, i) => {
-    const since = Math.max(turn.t - NEAR_SECONDS, i ? turns[i - 1].t - NEAR_SECONDS : -Infinity);
-    const near = o.voices.filter((v) => v.t <= turn.t && v.end >= since && !(v.cut && v.end - v.t < 1) && WORD[turn.side].test(v.text));
-    const last = near[near.length - 1] || null;
-    const before = last ? Math.round((turn.t - last.end) * 10) / 10 : null;
+  return turns.map(({ next, ...turn }) => {
+    const near = o.voices.filter((v) => v.t <= turn.t && v.end >= turn.t - NEAR_SECONDS && heardAt(v, turn.side) != null);
+    // ⚠️ 案内は角の25m手前で次へ進む。そこから先に頼んだ声は、次の角の声（「150メートル先、信号を右折です」）
+    let mine = near.filter((v) => v.askedAt < next);
+    // 言う間が無くて、次へ進むときにまとめて言った「まもなく」だけは、この角の声
+    if (!mine.length) mine = near.filter((v) => v.askedAt === next && v.text.startsWith("まもなく")).slice(0, 1);
+    const last = mine[mine.length - 1] || null;
+    const before = last ? Math.round((turn.t - heardAt(last, turn.side)) * 10) / 10 : null;
     return { ...turn, voice: last ? last.text : null, before, verdict: !last ? "none" : before < LATE_SECONDS ? "late" : "ok" };
   });
 }

@@ -65,6 +65,17 @@ test("アプリの案内のコードを実際に走らせる", async (t) => {
     const o = await post("sweep", Q), did = o.rows.filter((r) => r.happened);
     assert.ok(did.length >= 2); assert.ok(did.every((r) => r.reroutes >= 1 && r.blind > 0 && r.blind < 60), JSON.stringify(did));
   });
+  await t.test("引き直した直後の声を、途中で切らない", async () => {
+    // ⚠️ 前は「新しいルートで案内します。50メートル先、富坂下交差点を〜」を言い終わる前に角に着くか、「まもなく〜」に切られていた
+    const calm = await post("run", Q);
+    const rides = await Promise.all([Q, { ...Q, stops: [{ lat: 35.6586, lng: 139.7454, name: "東京タワー" }] }].flatMap((q) => [0, 1, 2, 3, 4, 5].map(async (i) => {
+      const plain = q === Q ? calm : await post("run", q), turn = plain.report.turns[i];
+      return turn ? post("run", { ...q, events: [{ kind: "miss", lat: turn.lat, lng: turn.lng }], endAfterEvents: 60 }) : { voices: [] };
+    })));
+    const said = rides.flatMap((o) => o.voices).filter((v) => v.text.startsWith("新しいルートで案内します"));
+    assert.ok(said.length >= 6, `引き直しが少ない: ${said.length}`); assert.ok(said.every((v) => v.seconds > 0));
+    assert.deepEqual(said.filter((v) => v.cut).map((v) => v.text), []);
+  });
   await t.test("圏外・弱い電波では一度だけ知らせ、電波が戻ったら引き直す", async () => {
     const calm = await post("run", Q), turn = calm.report.turns[1], [lat, lng] = calm.routes[0].line[1];
     const miss = { kind: "miss", lat: turn.lat, lng: turn.lng, meters: 5000 };

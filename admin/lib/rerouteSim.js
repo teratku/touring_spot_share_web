@@ -82,6 +82,10 @@ const AHEAD_STOPPED_SPEED = 3;
 const AHEAD_MAX_SNAP_METERS = 30;
 /** ずらして増えてよい距離（`NavRerouteAhead.maxExtraMeters`） */
 const AHEAD_MAX_EXTRA_METERS = 1_000;
+/** 最初の動きまでがこの秒数より短ければ、どう案内しても間に合わない（`NavRerouteAhead.tooSoonSeconds`） */
+const AHEAD_TOO_SOON_SECONDS = 6;
+/** 間に合わない角を避けるために、余分にかけてよい時間（`NavRerouteAhead.maxExtraSeconds`） */
+const AHEAD_MAX_EXTRA_SECONDS = 900;
 /** 角での向きを、これだけ手前から測る（`NavRerouteAhead.bearingBackMeters`） */
 const AHEAD_BEARING_BACK_METERS = 20;
 /** ずらした出発点は、角をこれだけ抜けた先に乗っていること（`NavRerouteAhead.minPastMeters`） */
@@ -443,7 +447,8 @@ function aheadPlan(route, speed) {
   while (j > 0 && back < AHEAD_BEARING_BACK_METERS) { back += distance(prefix[j], prefix[j + 1]); j--; }
   const heading = bearing(prefix[Math.max(j, 0)], prefix[prefix.length - 1]);
   const origin = pointFrom(prefix[prefix.length - 1], heading, Math.max(threshold - along, 0));
-  return { origin, heading, prefix, firstMeters: first.meters, threshold };
+  return { origin, heading, prefix, firstMeters: first.meters, threshold,
+           isTooSoon: first.meters < (speed || 0) * AHEAD_TOO_SOON_SECONDS };
 }
 
 /**
@@ -464,7 +469,9 @@ function joinAhead(plan, shifted, original, skippedMeters = 0) {
   for (let k = 1; k < prefix.length; k++) added += distance(prefix[k - 1], prefix[k]);
   added = Math.round(added);
   // ⚠️ 元の道のもっと先へ繋いだなら、そのぶん長いのは当たり前（`skippedMeters`）
-  if ((shifted.lengthMeters || 0) + added - (original.lengthMeters || 0) - skippedMeters > AHEAD_MAX_EXTRA_METERS) {
+  // ⚠️ どう案内しても間に合わない近さなら、大回りでも使う（通り過ぎた先から、同じ大回りを引き直すだけなので）
+  const within = plan.isTooSoon && (shifted.durationSeconds || 0) - (original.durationSeconds || 0) <= AHEAD_MAX_EXTRA_SECONDS;
+  if (!within && (shifted.lengthMeters || 0) + added - (original.lengthMeters || 0) - skippedMeters > AHEAD_MAX_EXTRA_METERS) {
     return { reason: "extra" };
   }
   // 継いだ線の所要時間は、元の経路の同じ所の速さで見積もる
@@ -827,5 +834,5 @@ module.exports = {
   PASSED_METERS, BEHIND_TOLERANCE_DEGREES, ON_TOLL_ROAD_METERS,
   MAX_APEX_DISTANCE_METERS, DETOUR_MIN_ALONG_GAP_METERS,
   AHEAD_MIN_METERS, AHEAD_REACTION_SECONDS, AHEAD_STOPPED_SPEED, AHEAD_MAX_SNAP_METERS,
-  AHEAD_MAX_EXTRA_METERS, AHEAD_BEARING_BACK_METERS, AHEAD_MIN_PAST_METERS, PASSIVE_MANEUVERS,
+  AHEAD_MAX_EXTRA_METERS, AHEAD_TOO_SOON_SECONDS, AHEAD_MAX_EXTRA_SECONDS, AHEAD_BEARING_BACK_METERS, AHEAD_MIN_PAST_METERS, PASSIVE_MANEUVERS,
 };

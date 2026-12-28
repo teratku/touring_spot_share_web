@@ -588,6 +588,7 @@ test("近い角を避ける距離は150mか速さ10秒ぶんの長い方・止�
   assert.deepStrictEqual([S.AHEAD_MIN_METERS, S.AHEAD_REACTION_SECONDS, S.AHEAD_STOPPED_SPEED,
                           S.AHEAD_MAX_SNAP_METERS, S.AHEAD_MAX_EXTRA_METERS],
                          [150, 10, 3, 30, 1000], "アプリ（NavRerouteAhead）の値と違う");
+  assert.deepStrictEqual([S.AHEAD_TOO_SOON_SECONDS, S.AHEAD_MAX_EXTRA_SECONDS], [6, 900], "アプリ（NavRerouteAhead）の値と違う");
 });
 
 test("最初の動きは、そのまま進む・合流・到着を数えない", () => {
@@ -631,12 +632,25 @@ test("道の先が無い（ずらした点が道に乗らない）なら元の�
   assert.ok(out.trace.some((t) => t.kind === "ahead" && t.reason === "snap"), JSON.stringify(out.trace));
 });
 
+test("どう案内しても間に合わない角なら、大回りでも先から引く（余分15分まで）", async () => {
+  // ⚠️ 近い角のまま案内しても曲がれず、通り過ぎた先から同じ大回りを引き直すだけ
+  const run = async (turnAt, extraSeconds, speed = 13.9) => {
+    const fetch = wholeOnly((b, n) => (n === 1 ? nearTurn(b.from, turnAt)
+      : { ...straightTo(b), lengthMeters: 650 + 6000, durationSeconds: 80 + extraSeconds }));
+    const out = await S.simulateReroute({ route: northRoute(2), legs: NEAR_DEST, position: POS, heading: 0,
+                                          speed, bike: { displacement: "large" }, fetchRoute: fetch });
+    return S.firstAction(out.route)?.meters !== turnAt;
+  };
+  assert.deepStrictEqual([await run(40, 600), await run(40, 900), await run(40, 901)], [true, true, false], "15分までは使う");
+  assert.deepStrictEqual([await run(80, 600), await run(90, 600)], [true, false], "6秒ぶんより遠い角まで大回りした");
+});
+
 test("1km を超える大回りなら元の経路のまま", async () => {
-  const fetch = wholeOnly((b, n) => (n === 1 ? nearTurn(b.from, 60)
+  const fetch = wholeOnly((b, n) => (n === 1 ? nearTurn(b.from, 100)
     : { ...straightTo(b), lengthMeters: 650 + 1100 }));
   const out = await S.simulateReroute({ route: northRoute(2), legs: NEAR_DEST, position: POS, heading: 0,
                                         speed: 11.1, bike: { displacement: "large" }, fetchRoute: fetch });
-  assert.strictEqual(S.firstAction(out.route).meters, 60, "大回りの経路を使った");
+  assert.strictEqual(S.firstAction(out.route).meters, 100, "大回りの経路を使った");
   assert.ok(out.trace.some((t) => t.kind === "ahead" && t.reason === "extra"), JSON.stringify(out.trace));
 });
 

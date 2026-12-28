@@ -249,7 +249,7 @@ $("phoneBox").addEventListener("change", (e) => { const i = e.target.dataset.hid
 $("phoneBox").addEventListener("toggle", () => drawMap());
 
 // MARK: 結果
-const verdict = (t) => (t.verdict === "ok" ? `<span class="badge ok">${t.before}秒前</span>` : t.verdict === "late" ? `<span class="badge late">${t.before < 0 ? "言い終わる前に曲がる" : "遅い・" + t.before + "秒前"}</span>` : '<span class="badge none">声なし</span>');
+const verdict = (t) => (t.verdict === "ok" ? `<span class="badge ok">${t.before}秒前</span>` : t.verdict === "late" ? `<span class="badge late">${t.before < 0 ? "聞き終わる前に曲がる" : "遅い・" + t.before + "秒前"}</span>` : '<span class="badge none">声なし</span>');
 const turnName = (t) => `${ARROW[t.side]} ${esc(t.crossing || t.road?.split("／")[0] || "名前の無い角")}`;
 function drawResult() {
   const el = $("result"), o = state.out;
@@ -286,7 +286,7 @@ function sweepHtml(o) {
     <p class="hint">角を押すと、そこで曲がり損ねた走りを再生できます。</p>
     <ol class="list">${o.rows.map((r, i) => `<li ${r.happened ? `data-sweep="${i}" style="cursor:pointer"` : ""}><b>${turnName(r)}</b> ${!r.happened ? `<span class="sub">${esc(r.why)}</span>` : `${r.reroutes === 0 ? '<span class="badge late">引き直さなかった</span>' : r.uTurns ? `<span class="badge none">Uターン ${r.uTurns}</span>` : '<span class="badge ok">Uターンなし</span>'}
       ${r.reroutes > 1 ? `<span class="badge late">引き直し ${r.reroutes}回</span>` : ""}<br><span class="sub">${esc(r.did)}。${r.blind == null ? "" : `${r.blind}秒で新しい案内・`}${r.addedSeconds == null ? "" : r.addedSeconds > 0 ? `曲がれたときより ${mm(r.addedSeconds)} 遅く着く` : "着く時刻はほぼ同じ"}</span>
-      ${r.bad.map((b) => `<br><span class="is-warn">${ARROW[b.side]} ${esc(b.crossing || "次の角")}: ${b.verdict === "none" ? "声なし" : b.before < 0 ? "言い終わる前に曲がる" : `声が ${b.before}秒前`}</span>`).join("")}`}</li>`).join("")}</ol>`;
+      ${r.bad.map((b) => `<br><span class="is-warn">${ARROW[b.side]} ${esc(b.crossing || "次の角")}: ${b.verdict === "none" ? "声なし" : b.before < 0 ? "聞き終わる前に曲がる" : `声が ${b.before}秒前`}</span>`).join("")}`}</li>`).join("")}</ol>`;
 }
 $("result").addEventListener("click", (e) => {
   if (e.target.dataset.tab) { state.tab = e.target.dataset.tab; return drawResult(); }
@@ -360,7 +360,8 @@ function paintNow() {
 let last = 0;
 function frame(at) {
   if (!state.playing) return;
-  const rate = +$("rate").value, dt = Math.min(0.2, (at - last) / 1000); last = at;
+  // ⚠️ `at` は画面を描き始めた時刻なので、ボタンを押した時刻（`last`）より前のことがある。戻すと、頭から再生したときに位置がマイナスになって止まる
+  const rate = +$("rate").value, dt = Math.max(0, Math.min(0.2, (at - last) / 1000)); last = at;
   state.t += dt * rate;
   if (state.t >= state.out.ticks.length - 1) { state.t = state.out.ticks.length - 1; paintNow(); return stop(); }
   const t = nowT();
