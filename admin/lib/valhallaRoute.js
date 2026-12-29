@@ -3588,6 +3588,10 @@ async function routeWithValhalla(from, to, opts = {}) {
     return { error: String(message) };
   }
 
+  // **どう頼んで引けたか**を、頼んだ側へ渡す（`corridorAlternates` の下書きが、同じ条件で線だけを引くのに使う）
+  // ⚠️ 関数で受け取る。結果に入れると、配信APIや画面の応答に混ざる
+  if (typeof opts.onDrawn === "function") opts.onDrawn({ request: { ...body }, trip: json.trip });
+
   const result = await buildResult(json.trip, opts, costing, variantOptions, {
     highwayTries, ferryTries, shimanamiUsed, restrictionTries, restrictionHits, restrictionSkipped,
     restrictionPrefectures, sideTried, sideGaveUp,

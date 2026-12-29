@@ -34,6 +34,7 @@ const { roadsAtPoint, GRID_DIR } = require("./lib/roadsAtPoint");
 const { routeBetween } = require("./lib/roadRoute");
 const { routeWithValhalla, displacementSettings, BASE: VALHALLA_URL } = require("./lib/valhallaRoute");
 const { corridorAlternates, makeLocate } = require("./lib/corridorAlternates");
+const { makeDraft } = require("./lib/corridorDrafts");
 const roadPassability = require("./lib/roadPassability");
 // ⚠️ **経路の条件はアプリの配信API（route-api）と同じ関数で作る**（利用者の要望 2026-09-27:
 //    Web とアプリのルート生成が同じ条件になるか確認したい）。画面で別に組むと既定がずれる
@@ -1107,13 +1108,13 @@ app.post("/api/valhalla/corridors", async (req, res) => {
     const tuning = sanitizeTuning(req.body.tuning);
     const routeFn = (f, t, o) => routeWithValhallaSegmented(f, t, { ...o, tuning });
     const out = await corridorAlternates(from, to, { ...opts, alternates: 0 },
-      { routeFn, locateFn: makeLocate(VALHALLA_URL) });
+      { routeFn, locateFn: makeLocate(VALHALLA_URL), draftFn: makeDraft(VALHALLA_URL) });
     if (!out.main || out.main.error) return res.status(502).json(out.main || { error: "経路が引けません" });
     res.json({
       tried: out.tried,
       // ⚠️ どう選んだかも添える（画面で「本命の何%まで別の道か」を出す）
       routes: out.alternates.map((a) => ({ ...a.route, corridor: {
-        via: a.via, timeRatio: a.timeRatio, overlap: a.overlap, awayMeters: a.awayMeters, awayEndShare: a.awayEndShare,
+        via: a.via, vias: a.vias, timeRatio: a.timeRatio, overlap: a.overlap, awayMeters: a.awayMeters, awayEndShare: a.awayEndShare,
       } })),
     });
   } catch (e) {

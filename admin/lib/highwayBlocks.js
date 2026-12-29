@@ -96,6 +96,7 @@ function blockPoints(stretches, room, cfg = HIGHWAY_BLOCKS) {
 
 /**
  * 画面に出す時間の見積もり（秒）。下道の上限速度（`realisticTime`）と、信号で止まる時間（`signalTime`）を入れる。
+ * @param opts.signals false なら信号を数えない（たくさん引く下書き用。500km で1本0.3秒かかる）
  * ⚠️ 指示の旗から道の種別を決める（辺ごとの種別は、道が決まったあとに取る）。旗は一部でも高速・有料なら立つので、
  *    答えの時間とぴったりは同じにならない。2本のどちらが早いかを決めるだけに使う
  */
@@ -108,7 +109,7 @@ function shownSeconds(trip, decode, opts = {}) {
       if (roadKind !== "surface") fast.push({ begin: m.begin_shape_index, end: m.end_shape_index, kind: roadKind });
       seconds += adjustedSeconds({ distanceMeters: (m.length || 0) * 1000, durationSeconds: m.time || 0, roadKind });
     }
-    seconds += junctionsOn(decode(leg.shape), fast, opts).length * SIGNAL_SECONDS;
+    if (opts.signals !== false) seconds += junctionsOn(decode(leg.shape), fast, opts).length * SIGNAL_SECONDS;
   }
   return seconds;
 }

@@ -23,6 +23,7 @@ const { ATTRIBUTION } = require("../../admin/lib/restrictionOrigin");
 const { encode: encodePolyline, decode: decodePolyline } = require("../../admin/lib/polyline");
 const { toAppManeuver } = require("../../admin/lib/navManeuver");
 const { corridorAlternates, makeLocate } = require("../../admin/lib/corridorAlternates");
+const { makeDraft } = require("../../admin/lib/corridorDrafts");
 const { refillAlternates: refillShared, REFILL_ROUNDS: ALT_REFILL_ROUNDS } = require("../../admin/lib/alternateRefill");
 const { BASE: DEFAULT_VALHALLA } = require("../../admin/lib/valhallaRoute");
 const tollSaver = require("../../admin/lib/tollSaver");
@@ -413,6 +414,8 @@ async function buildCorridorResponse(body, deps = {}) {
     out = await corridorAlternates(from, to, { ...opts, alternates: 0 }, {
       routeFn: deps.routeFn || routeWithValhallaSegmented,
       locateFn: deps.locateFn || makeLocate(opts.baseUrl || DEFAULT_VALHALLA),
+      // ⚠️ 差し替えた `routeFn`（検査）では、下書きの元になる頼み方が届かないので使われない
+      draftFn: deps.draftFn || makeDraft(opts.baseUrl || DEFAULT_VALHALLA),
     }, corridorMoreFromBody(body));
   } catch (e) {
     return { status: 500, body: { error: e.message } };

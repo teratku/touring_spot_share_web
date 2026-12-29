@@ -19,11 +19,22 @@
  * ⚠️ 前半の違いは Valhalla の代替で既に出る（赤城大沼→新座の代替2など）。ずらすのは中ほど〜後半
  * ⚠️ **塞いで引き直す案は駄目だった。** 本命の中ほどを塞ぐと脇を小さく回り込むだけで（重なり49〜75%）、
  *    塞ぐ範囲を広げると `exclude_polygons` の周の上限（10km）に当たって引けない。
+ *    （高速だけは別。下の「長い経路」）
+ *
+ * 【長い経路（2026-12-29）】利用者の報告「ルート生成で別の道を生成したが、タイムアウトしてしまった」
+ *   （関東→大阪・高速を使う）。本番は66〜91秒かかり（アプリは60秒で待つのをやめる）、待っても0本だった。
+ *   1. **高速で行く経路は、通っている高速だけを塞いで別の高速を探す**（新東名→東名・中央道）。
+ *      国道の上の点を通すと高速を降りることになり、どれも遅すぎて捨てていた
+ *   2. **200km を超えたら、線だけの下書きで選んでから2本だけ仕上げる**（`corridorDrafts.js`）。
+ *      横へずらす距離も道のりに合わせて伸ばす
+ *   3. 次の回が時間に間に合いそうになければ、始めずに返す（`BUDGET_MS`）
+ *   ⚠️ 200km までの下道は、出る道が変わらないように今までの作り方のまま
  * ⚠️ 立ち寄り先があるときは使わない（区間ごとに道筋を変えることになり、組み合わせが増える）。
  */
 "use strict";
 
 const { distanceToLine, indexLine, distanceToIndexed } = require("./restrictionOverlap");
+const drafts = require("./corridorDrafts");
 
 /** 本命のどこから横へずらすか（道のりの割合） */
 const FRACTIONS = [0.5, 0.65, 0.8];
@@ -71,6 +82,26 @@ const SPUR_WINDOW_METERS = 5_000;
  */
 const SPUR_GAP_METERS = 150;
 
+/**
+ * 高速で行く経路での、回ごとの時間の上限（本命の何倍まで）。国道へずらす案（`ROUNDS`）より緩い。
+ * ⚠️ 高速の道筋違いは、並んで走る別の高速が無ければ大きく回る。しかも制限速度の差がそのまま出る
+ *    （東京→名古屋の中央道まわりは、本命＝新東名の1.45倍と出る）
+ */
+const HIGHWAY_TIME_RATIOS = [1.5, 1.7, 2];
+/** 下書きの時間は目安なので、上限をこれだけ緩めて選ぶ（仕上げた経路では緩めない） */
+const DRAFT_SLACK = 0.05;
+/** 仕上げる本数の上限（`MAX_RESULTS` 本ずつ。選んだものが仕上げで外れたときの控え） */
+const MAX_FINISHES = 4;
+/**
+ * これより長い経路は、下書きで選んでから仕上げる（m）。横へずらす距離（`OFFSETS_KM`）も道のりに合わせて伸ばす
+ * （500km の経路を15km ずらしても、すぐ元の道へ戻る）
+ */
+const SKETCH_OVER_METERS = 200_000;
+/**
+ * ここまでに終わりそうにない回は始めない（ms）。次の回も、いまの回と同じだけ掛かると見る。
+ * ⚠️ アプリは60秒で待つのをやめる。本番は手元の2倍強かかり、下道の180km だと1回で30秒を超える
+ */
+const BUDGET_MS = 45_000;
 /** 一度に引く本数（Valhalla を詰まらせない） */
 const CONCURRENCY = 4;
 /** 幹線を探す半径（m） */
@@ -152,7 +183,7 @@ function overlapRatio(a, b, bIndex = null) {
  * `a` が `b` の線から離れて続けて走る一番長い区間。
  * @returns `{ meters, endShare }` 長さ（m）と、その区間が `a` のどこで終わるか（道のりの割合）
  */
-function longestAway(a, b) {
+function longestAway(a, b, bIndex = null) {
   if (!a || a.length < 2 || !b || b.length < 2) return { meters: 0, endShare: 0 };
   const steps = [];
   let total = 0;
@@ -164,7 +195,7 @@ function longestAway(a, b) {
     // ⚠️ 点ごとに測ると長い経路で重い。`OVERLAP_STEP_METERS` おき（と最後）に測り、あいだは前の判定のまま
     if (walkedSinceCheck >= OVERLAP_STEP_METERS || i === a.length - 1) {
       walkedSinceCheck = 0;
-      away = distanceToLine(a[i], b) > OVERLAP_NEAR_METERS;
+      away = (bIndex ? distanceToIndexed(a[i], bIndex) : distanceToLine(a[i], b)) > OVERLAP_NEAR_METERS;
     }
     if (away) {
       run += steps[i - 1];
@@ -247,15 +278,18 @@ function expresswayMetersOf(r) {
  *   （離れて走る区間がゴール寄りまで続く順・同じなら速い順・最大 MAX_RESULTS 本）
  */
 function pickDistinct(main, candidates,
-  { shown = [], maxTimeRatio = MAX_TIME_RATIO, avoidFerries = false, avoidTolls = false, avoidHighways = false } = {}) {
+  { shown = [], maxTimeRatio = MAX_TIME_RATIO, avoidFerries = false, avoidTolls = false, avoidHighways = false,
+    limit = MAX_RESULTS, draft = false, byTime = false } = {}) {
   const scored = [];
+  const mainIndex = candidates.length ? indexLine(main.points) : null;
   const mainMeters = main.lengthMeters || 0;
   for (const c of candidates) {
     const r = c.route;
     if (!r || r.error || !Array.isArray(r.points) || r.points.length < 2) continue;
     const timeRatio = r.durationSeconds / main.durationSeconds;
     if (!(timeRatio <= maxTimeRatio)) continue;
-    if ((r.uTurns || 0) > (main.uTurns || 0)) continue;
+    // ⚠️ 下書きでは数えない（仕上げるときに折り返しを避ける）。仕上げた経路でもう一度見る
+    if (!draft && (r.uTurns || 0) > (main.uTurns || 0)) continue;
     // ⚠️ **フェリーを避けるなら、本命より船に乗る案は出さない**（通るだけの点を海の向こうへずらすと船で渡る。
     //    実測 2026-11-24 戸田→新座の3回目: 熱海から船 21km）
     if (avoidFerries && (Number(r.ferryMeters) || 0) > (Number(main.ferryMeters) || 0) + 100) continue;
@@ -268,25 +302,30 @@ function pickDistinct(main, candidates,
     if (avoidHighways && expresswayMetersOf(r) > expresswayMetersOf(main) + 100) continue;
     // ⚠️ **ずらした点で行き止まりへ入って引き返す案は出さない**（`MAX_SPUR_METERS`・八景島）
     if (c.via && spurMeters(r.points, c.via) > MAX_SPUR_METERS) continue;
-    const away = longestAway(r.points, main.points);
+    const away = longestAway(r.points, main.points, mainIndex);
     if (!(away.meters >= MIN_AWAY_SHARE * mainMeters)) continue;
-    scored.push({ ...c, timeRatio, overlap: overlapRatio(r.points, main.points),
+    scored.push({ ...c, timeRatio, overlap: overlapRatio(r.points, main.points, mainIndex),
                   awayMeters: Math.round(away.meters), awayEndShare: away.endShare });
   }
   // ⚠️ ゴール寄りまで別の道を走るものを先に（0.05刻みで同じとみなし、速い方を先に）
   const band = (x) => Math.round(x.awayEndShare / 0.05);
-  scored.sort((x, y) => band(y) - band(x) || x.timeRatio - y.timeRatio);
+  // ⚠️ 高速の道筋違い（`byTime`）は早い順。ただし本命と6割以上重なるものは後（川越→枚方で、中央道の入口だけを
+  //    使って新東名に戻る案が、中央道まわりより先に選ばれた）
+  const mostlySame = (x) => (x.overlap > MAX_MUTUAL_OVERLAP ? 1 : 0);
+  scored.sort((x, y) => (byTime ? mostlySame(x) - mostlySame(y) : band(y) - band(x)) || x.timeRatio - y.timeRatio);
   const picked = [];
   // ⚠️ もう出ている道は格子にして測る（200km どうしの総当たりは1回1秒前後）
   const shownLines = shown.filter((s) => Array.isArray(s) && s.length >= 2).map((s) => ({ points: s, index: indexLine(s) }));
   for (const c of scored) {
     if (shownLines.some((s) => overlapRatio(c.route.points, s.points, s.index) > MAX_MUTUAL_OVERLAP)) continue;
-    if (picked.some((p) => overlapRatio(c.route.points, p.route.points) > MAX_MUTUAL_OVERLAP
-                         || overlapRatio(p.route.points, c.route.points) > MAX_MUTUAL_OVERLAP)) continue;
-    picked.push(c);
-    if (picked.length >= MAX_RESULTS) break;
+    // ⚠️ 候補どうしも格子で測る。総当たりだと、500km どうしで1回2秒ほどかかる（東京→大阪で37秒のうち25秒がこれだった）
+    const index = indexLine(c.route.points);
+    if (picked.some((p) => overlapRatio(c.route.points, p.c.route.points, p.index) > MAX_MUTUAL_OVERLAP
+                         || overlapRatio(p.c.route.points, c.route.points, index) > MAX_MUTUAL_OVERLAP)) continue;
+    picked.push({ c, index });
+    if (picked.length >= limit) break;
   }
-  return picked;
+  return picked.map((p) => p.c);
 }
 
 /** 一度に `limit` 本ずつ走らせる */
@@ -312,36 +351,93 @@ async function mapLimited(items, limit, fn) {
  * @param more.shown もう出ている経路の点の列（`pickDistinct`）
  * @returns `{ main, alternates: [{ route, via, timeRatio, overlap }], tried }`
  */
-async function corridorAlternates(from, to, opts, { routeFn, locateFn }, { round = 0, shown = [] } = {}) {
-  const main = await routeFn(from, to, opts);
+async function corridorAlternates(from, to, opts, { routeFn, locateFn, draftFn = null }, { round = 0, shown = [] } = {}) {
+  const started = Date.now();
+  /** `since` から今までと同じだけもう一度掛けると、間に合わないか */
+  const tooLate = (since) => { const now = Date.now(); return now - started + (now - since) > BUDGET_MS; };
+  let drawn = null;
+  const main = await routeFn(from, to, draftFn ? { ...opts, onDrawn: (d) => { drawn = d; } } : opts);
   if (!main || main.error || !Array.isArray(main.points) || main.points.length < 2) {
     return { main, alternates: [], tried: 0, round: null, nextRound: null };
   }
+  const rules = { avoidFerries: opts.avoidFerries === true, avoidTolls: opts.avoidTolls === true, avoidHighways: opts.avoidHighways === true };
+  // ⚠️ **通るだけの点にする**（止まる場所にしない。着いたと言わない・その場で折り返さない）
+  const complete = (c) => routeFn(from, to, { ...opts, vias: c.vias || [c.via], stopAt: [], throughStopAt: [],
+                                              viaHeadings: c.headings || [] });
+  const lightMain = drawn ? drafts.lightRoute(drawn.trip) : null;
+  // ⚠️ **短い経路は、今までどおり1本ずつ仕上げてから選ぶ。** 下書きは125cc以下の道の避け方（大きな国道・細い道）を
+  //    まねできず、出ていた案が減る（箱根→川越・水戸→東京の125ccで2本→1本）。短ければ時間切れにもならない
+  const sketch = !!drawn && main.lengthMeters > SKETCH_OVER_METERS;
+  const draw = !sketch ? (via) => complete({ via })
+    : rules.avoidHighways ? (via) => drafts.draftOffHighways(draftFn, drawn.request, lightMain, via)
+      : (via) => draftFn(drawn.request, { vias: [via] });
+  /** 引いた候補から選ぶ。下書きなら、選んだものだけを仕上げて、仕上げた経路でもう一度選ぶ */
+  const choose = async (candidates, maxTimeRatio, { drafted, byTime = false }) => {
+    if (!drafted) return pickDistinct(main, candidates, { ...rules, shown, maxTimeRatio });
+    const wanted = pickDistinct(lightMain, candidates, { ...rules, byTime, shown, maxTimeRatio: maxTimeRatio + DRAFT_SLACK, limit: MAX_FINISHES, draft: true });
+    let done = [], picked = [], since = Date.now();
+    for (let i = 0; i < wanted.length && picked.length < MAX_RESULTS; i += MAX_RESULTS) {
+      if (i > 0 && tooLate(since)) break;
+      since = Date.now();
+      done = done.concat(await mapLimited(wanted.slice(i, i + MAX_RESULTS), MAX_RESULTS,
+        async (c) => ({ ...c, route: await complete(c) })));
+      picked = pickDistinct(main, done, { ...rules, byTime, shown, maxTimeRatio });
+    }
+    return picked;
+  };
+  // **高速で行く経路は、通っている高速を塞いで別の高速を探す**（`corridorDrafts.js`）
+  const highways = lightMain && !rules.avoidHighways && drafts.ridesHighways(lightMain)
+    ? await highwayCandidates(drawn.request, lightMain, draftFn) : [];
   // ⚠️ **見つかるまで次の回へ進む**（1回の押しで何も出ないと「効かない」に見える。
   //    実測 新座→赤城大沼: 0回目は Valhalla の代替と同じ道ばかりで0本・1回目で東北道まわり）
-  // ⚠️ 0回目で見つかれば今までの「別の道筋を探す」と同じ結果・同じ速さ
   const first = Math.max(0, Math.floor(Number(round) || 0));
-  let tried = 0;
+  const scale = sketch ? main.lengthMeters / SKETCH_OVER_METERS : 1;
+  let tried = highways.length, since = Date.now();
   for (let k = first; k < ROUNDS.length; k++) {
+    // ⚠️ **間に合わないなら、続きは次に押したときにする**（アプリは60秒で待つのをやめる）
+    if (k > first && tooLate(since)) return { main, alternates: [], tried, round: k - 1, nextRound: k };
+    since = Date.now();
     const r = ROUNDS[k];
-    const offsets = offsetPoints(main.points, r);
-    const drawn = await mapLimited(offsets, CONCURRENCY, async (o) => {
+    const answer = (alternates) => ({ main, alternates, tried, round: k, nextRound: k + 1 < ROUNDS.length ? k + 1 : null });
+    if (highways.length) {
+      const found = await choose(highways, HIGHWAY_TIME_RATIOS[k], { drafted: true, byTime: true });
+      if (found.length) return answer(found);
+    }
+    const offsets = offsetPoints(main.points, { ...r, offsetsKm: r.offsetsKm.map((km) => km * scale) });
+    const candidates = (await mapLimited(offsets, CONCURRENCY, async (o) => {
       const via = await locateFn(o.point, main.costing);
       if (!via) return null;
-      // ⚠️ **通るだけの点にする**（止まる場所にしない。着いたと言わない・その場で折り返さない）
-      const route = await routeFn(from, to, { ...opts, vias: [via], stopAt: [], throughStopAt: [], viaHeadings: [] });
-      return { route, via, ...o };
-    });
-    const candidates = drawn.filter(Boolean);
+      return { route: await draw(via), via, ...o };
+    })).filter(Boolean);
     tried += candidates.length;
-    const alternates = pickDistinct(main, candidates,
-      { shown, maxTimeRatio: r.maxTimeRatio, avoidFerries: opts.avoidFerries === true,
-        avoidTolls: opts.avoidTolls === true, avoidHighways: opts.avoidHighways === true });
-    if (alternates.length || k === ROUNDS.length - 1) {
-      return { main, alternates, tried, round: k, nextRound: k + 1 < ROUNDS.length ? k + 1 : null };
-    }
+    const alternates = await choose(candidates, r.maxTimeRatio, { drafted: sketch });
+    if (alternates.length || k === ROUNDS.length - 1) return answer(alternates);
   }
   return { main, alternates: [], tried, round: null, nextRound: null };
+}
+
+/**
+ * **別の高速を通る案**（下書き）。通っている高速を塞いで引き、見つけた高速の途中を通る点を決めて、塞がずに引き直す。
+ * 見つけた道筋も次から塞ぐので、回を重ねるほど別の高速が出る。
+ */
+async function highwayCandidates(request, main, draftFn, cfg = drafts.DRAFTS) {
+  const mainIndex = indexLine(main.points);
+  const isNear = (p) => distanceToIndexed(p, mainIndex) <= OVERLAP_NEAR_METERS;
+  const room = cfg.maxPoints - (request.exclude_locations || []).length;
+  const seen = [main], found = [];
+  for (let k = 0; k < cfg.searches; k++) {
+    const blocks = seen.flatMap((s) => drafts.blocksOn(s, Math.floor(room / seen.length), cfg));
+    if (!blocks.length) break;
+    // ⚠️ 探すときだけ高速を優先する。ふつうの重みだと、塞いだ先で高速を降りて国道を走る
+    const next = await draftFn(request, { blocks, costing: { use_highways: 1 } }).catch(() => null);
+    if (!next || next.durationSeconds > main.durationSeconds * cfg.giveUpRatio) break;
+    seen.push(next);
+    const anchors = drafts.anchorsOn(next, isNear, cfg);
+    if (anchors) found.push(anchors);
+  }
+  const routes = await mapLimited(found, CONCURRENCY, (a) => draftFn(request, a));
+  return found.map((a, i) => ({ ...a, route: routes[i], highway: true }))
+    .filter((c) => c.route && !c.route.error && drafts.highwayShare(c.route) >= cfg.keepShare * drafts.highwayShare(main));
 }
 
 /**
@@ -365,5 +461,5 @@ function makeLocate(baseUrl) {
 module.exports = {
   corridorAlternates, pickDistinct, offsetPoints, pointAlong, overlapRatio, longestAway, makeLocate, indexLine, spurMeters,
   FRACTIONS, OFFSETS_KM, MAX_TIME_RATIO, ROUNDS, MIN_AWAY_SHARE, MAX_MUTUAL_OVERLAP, MAX_RESULTS, CONCURRENCY,
-  SNAP_RADIUS_METERS, OVERLAP_NEAR_METERS, MAX_SPUR_METERS,
+  SNAP_RADIUS_METERS, OVERLAP_NEAR_METERS, MAX_SPUR_METERS, HIGHWAY_TIME_RATIOS, SKETCH_OVER_METERS, BUDGET_MS,
 };
