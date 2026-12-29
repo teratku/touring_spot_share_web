@@ -57,6 +57,18 @@ test("アプリの案内のコードを実際に走らせる", async (t) => {
     assert.ok(o.report.summary.turns >= 3); assert.equal(o.report.summary.noVoice, 0);
     assert.ok(o.voices.some((v) => /まもなく.+です/.test(v.text)));
   });
+  await t.test("「あと◯キロ」を選んだ間隔で言う。ほかの声は変わらない", async () => {
+    // 小田原 → 芦ノ湖。国道1号を長く走る
+    const far = { start: { lat: 35.2564, lng: 139.1553 }, stops: [{ lat: 35.1927, lng: 139.0246, name: "元箱根" }], displacement: "large", departAt: "2026-12-28T01:00:00Z" };
+    const km = (v) => +(/あと(\d+)キロです$/.exec(v.text) || [])[1] || 0, rest = (o) => o.voices.filter((v) => !km(v)).map((v) => v.text);
+    const [none, two] = await Promise.all([0, 2000].map((m) => post("run", { ...far, settings: m ? { navLongStretchMeters: m } : {} })));
+    assert.ok(none.report.summary.arrived && two.report.summary.arrived); assert.deepEqual(none.voices.filter(km), []);
+    const said = two.voices.filter(km);
+    assert.ok(said.length >= 2, JSON.stringify(two.voices.map((v) => v.text))); assert.ok(said.every((v) => km(v) % 2 === 0));
+    // 言った所で、次の曲がりまでの残りがその距離になっている
+    for (const v of said) { const left = two.ticks.filter((k) => k[0] <= v.askedAt).at(-1)[7]; assert.ok(Math.abs(left - km(v) * 1000) < 60, `${v.text}: 残り${left}m`); }
+    assert.deepEqual(rest(two), rest(none));
+  });
   await t.test("曲がり角の手前で減速し、曲がったあと加速する。止まる所の手前でもブレーキを掛ける", async () => {
     const o = await post("run", Q), T = o.ticks, kmh = (i) => T[Math.max(0, Math.min(T.length - 1, i))][3];
     const slow = o.report.turns.filter((x) => x.verdict === "ok").map((x) => T.findIndex((k) => k[0] >= x.t)).filter((i) => i > 8 && i < T.length - 8)

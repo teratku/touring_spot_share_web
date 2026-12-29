@@ -102,7 +102,9 @@
           <label for="latency">通信</label><select id="latency"><option value="1.2">ふつう</option><option value="6">遅い（6秒）</option><option value="18">とても遅い（18秒）</option></select>
           <label for="stopSeconds">立ち寄り先で</label><select id="stopSeconds"><option value="20">止まって「次へ」を押す</option><option value="0">止まらず走り去る</option></select>
           <label for="count">直前の数え方</label><select id="count"><option value="once">1回だけ言う</option><option value="countdown">距離を刻む</option><option value="off">数えない</option></select>
+          <label for="longStretch">「あと◯キロ」の声</label><select id="longStretch"><option value="0">なし（アプリの初めの設定）</option><option value="1000">1キロごと</option><option value="2000">2キロごと</option><option value="3000">3キロごと</option><option value="5000">5キロごと</option></select>
         </div>
+        <p class="hint" style="margin-bottom:0">「あと◯キロ」は、次の曲がりまで長い道でだけ鳴ります。街なかでは、選んでもほとんど鳴りません。</p>
       </details>
       <div id="eventBox" hidden style="margin-top:10px"><p class="hint" style="margin:0 0 4px">起こすこと</p><div class="chips" id="events"></div></div>
       <div class="row" style="margin-top:12px"><button class="go" id="run">走らせる</button><button class="go second" id="sweep">全部の角で曲がり損ねてみる</button></div>
@@ -191,13 +193,18 @@ function drawEvents() {
 $("events").addEventListener("click", (e) => { if (e.target.dataset.ev != null) { state.events.splice(+e.target.dataset.ev, 1); drawEvents(); run(); } });
 
 // MARK: 頼む
+/** アプリの設定の鍵 → 値（NavAnnouncementSettings）。初めの設定のままなら空 */
+const settings = (count, longStretch) => ({
+  ...(count === "off" ? { navCountsBeforeTurn: false } : count === "countdown" ? { navDistanceCountStyle: "countdown" } : {}),
+  ...(longStretch ? { navLongStretchMeters: longStretch } : {}),
+});
 function request() {
-  const a = $("avoid").value, count = $("count").value, [start, ...stops] = state.stops, at = $("departAt").value;
+  const a = $("avoid").value, [start, ...stops] = state.stops, at = $("departAt").value;
   return {
     start, stops: stops.map((s) => ({ lat: s.lat, lng: s.lng, name: s.name || undefined, avoidTolls: a.includes("t"), avoidHighways: a.includes("h") })),
     displacement: $("displacement").value, departAt: new Date(at || Date.now()).toISOString().replace(/\.\d+Z$/, "Z"),
     speed: +$("speed").value, gpsNoise: +$("gpsNoise").value, latency: +$("latency").value, stopSeconds: +$("stopSeconds").value,
-    settings: count === "once" ? {} : count === "off" ? { navCountsBeforeTurn: false } : { navDistanceCountStyle: "countdown" },
+    settings: settings($("count").value, +$("longStretch").value),
     events: state.events.map(({ kind, lat, lng, to, seconds }) => ({ kind, lat, lng, to, seconds })),
   };
 }

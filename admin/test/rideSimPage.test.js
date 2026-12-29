@@ -46,3 +46,22 @@ test("長く描き替えが無くても、まとめて進みすぎない・終�
   const p = player(5);
   assert.equal(p.step(9000, 1000), 1); assert.equal(p.step(9000, 1000), 2); assert.equal(p.stopped, true); assert.equal(p.painted.at(-1), 102);
 });
+
+test("声の設定を、アプリの設定の鍵で渡す", () => {
+  const box = vm.createContext({}); vm.runInContext(`${pick("const settings = ", "function request()")} this.settings = settings;`, box);
+  const of = (...a) => ({ ...box.settings(...a) });
+  assert.deepEqual(of("once", 0), {}); assert.deepEqual(of("once", 2000), { navLongStretchMeters: 2000 });
+  assert.deepEqual(of("countdown", 5000), { navDistanceCountStyle: "countdown", navLongStretchMeters: 5000 }); assert.deepEqual(of("off", 0), { navCountsBeforeTurn: false });
+  assert.match(pick("function request()", "async function ask"), /settings\(\$\("count"\)\.value, \+\$\("longStretch"\)\.value\)/);
+});
+
+test("「あと◯キロ」の間隔は、アプリの設定で選べるものと同じ", (t) => {
+  const app = path.join(require("../lib/rideSim").APP, "touringSpotShare/saveRoute/nav/NavAnnouncementSettings.swift");
+  if (!fs.existsSync(app)) return t.skip("アプリのフォルダが無い");
+  const swift = fs.readFileSync(app, "utf8"), choices = swift.match(/longStretchChoices: \[Int\] = \[([^\]]+)\]/)[1].split(",").map((n) => +n.replace(/[_\s]/g, ""));
+  const options = [...pick('<select id="longStretch">', "</select>").matchAll(/value="(\d+)">([^<]+)/g)].map((m) => [+m[1], m[2]]);
+  assert.deepEqual(options.map(([v]) => v), choices);
+  for (const [v, name] of options.slice(1)) assert.equal(name, `${v / 1000}キロごと`);
+  // 先頭が、アプリの初めの設定
+  assert.equal(+swift.match(/var longStretchMeters: Int = (\d+)/)[1], options[0][0]); assert.match(swift, /longStretchKey = "navLongStretchMeters"/);
+});
