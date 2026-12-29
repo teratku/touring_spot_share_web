@@ -110,7 +110,7 @@ test("経路づくりにつながっている（同じ1回の /trace_attributes 
   assert.ok(seg.includes("jamSpans.push(...(part.jamSpans || []).map((sp) => shift(sp, offset)));"),
             "区間ごとに引いた経路で番号をずらしていない");
   const app = fs.readFileSync(path.join(__dirname, "..", "..", "service", "lib", "buildRoute.js"), "utf8");
-  assert.ok(app.includes("jamSpans: (route.jamSpans || []).map((sp) => ({"), "アプリへ返していない");
+  assert.ok(app.includes("jamSpans: (route.jamSpans || []).map((sp, i) => ({"), "アプリへ返していない");
   // 材料を入れ忘れると黙って出さない（経路は止めない）ので、配信の箱に入れているかを見る
   const docker = fs.readFileSync(path.join(__dirname, "..", "..", "service", "Dockerfile"), "utf8");
   assert.ok(docker.includes("COPY admin/data/census-ways.json /app/admin/data/census-ways.json"),

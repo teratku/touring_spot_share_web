@@ -38,7 +38,8 @@ test("サーバの応答と Web の受け取りで外している", () => {
   assert.ok(/\.filter\(\(alt\) => keepsAlternate\(alt, route, cond\)\)/.test(server), "サーバで外していない");
   // ⚠️ 補った候補も同じ決まりで外す（`refillAlternates`）
   assert.ok(/keeps: \(r\) => keepsAlternate\(r, main, cond\),/.test(server), "補った候補を外していない");
-  assert.ok(/mixedLegs: hasMixedConditions\(opts\.legConditions \|\| \[\]\)/.test(server), "区間ごとに違うかを見ていない");
+  assert.ok(/const mixedLegs = hasMixedConditions\(opts\.legConditions \|\| \[\]\);/.test(server)
+    && /avoidHighways: !!opts\.avoidHighways,\n\s+mixedLegs,\n/.test(server), "区間ごとに違うかを見ていない");
   const page = fs.readFileSync(path.join(__dirname, "..", "..", "public", "route-maker.html"), "utf8");
   assert.ok(/return out\.route && RM\.keepsAlternate\(alt, out\.route, \{ avoidTolls: body\.avoidTolls, avoidHighways: body\.avoidHighways,/.test(page),
     "Web の受け取りで外していない（古いサーバのまま）");

@@ -26,6 +26,7 @@ const { corridorAlternates, makeLocate } = require("../../admin/lib/corridorAlte
 const { refillAlternates: refillShared, REFILL_ROUNDS: ALT_REFILL_ROUNDS } = require("../../admin/lib/alternateRefill");
 const { BASE: DEFAULT_VALHALLA } = require("../../admin/lib/valhallaRoute");
 const tollSaver = require("../../admin/lib/tollSaver");
+const freeExpressway = require("../../admin/lib/freeExpressway");
 const uTurnFree = require("../../admin/lib/uTurnFree");
 const { readingsForRoute } = require("../../admin/lib/spokenReadings");
 const { signalTimeOf } = require("../../admin/lib/signalTime");
@@ -271,6 +272,13 @@ async function buildRouteResponse(body, deps = {}) {
     return { status: 400, body: { error: "from / to は [経度, 緯度] で要ります" } };
   }
 
+  // **無料の自動車専用道を通る案**（`admin/lib/freeExpressway.js`・利用者の判断 2026-12-29）。頼まれたとき
+  // （`freeExpressway: true`）だけ。⚠️ 探すのは本命を知らなくてもできるので、本命と同時に引いて待ち時間を減らす
+  const drawFree = deps.routeFn || routeWithValhallaSegmented;
+  const mixedLegs = hasMixedConditions(opts.legConditions || []);
+  const searchingFree = body.freeExpressway === true && freeExpressway.applies(opts, { mixedLegs })
+    ? freeExpressway.search(from, to, opts, drawFree).catch(() => []) : null;
+
   let route, rejoinIndex = null;
   try {
     // ⚠️ **区間ごとの条件が無ければ、いつもの引き方そのもの**（`routeWithValhallaSegmented` が委ねる）
@@ -290,7 +298,7 @@ async function buildRouteResponse(body, deps = {}) {
   // ⚠️ **条件に合わない別の道は外す**（`lib/alternateFilter.js`。利用者の判断 2026-10-14）
   const cond = {
     avoidTolls: !!opts.avoidTolls, avoidHighways: !!opts.avoidHighways,
-    mixedLegs: hasMixedConditions(opts.legConditions || []),
+    mixedLegs,
   };
   const kept = (route.alternates || []).filter((alt) => keepsAlternate(alt, route, cond));
   const dropped = (route.alternates || []).filter((alt) => !keepsAlternate(alt, route, cond));
@@ -318,6 +326,21 @@ async function buildRouteResponse(body, deps = {}) {
     }
   }
 
+  // ⚠️ 作れなくても経路は返す（null）。`alternates` には入れない——「高速を避ける」の別の道に高速は混ぜない決まり
+  //    （`alternateFilter.js`・2026-10-14）。アプリは札を付けた別の候補として並べる
+  let free;
+  if (body.freeExpressway === true) {
+    free = null;
+    if (searchingFree) {
+      try {
+        const p = await freeExpressway.pick(from, to, opts, route, await searchingFree, drawFree, { roadNames: deps.roadNames });
+        if (p) free = { ...p, route: toAppRoute(p.route, body) };
+      } catch (_) {
+        free = null;
+      }
+    }
+  }
+
   return {
     status: 200,
     body: {
@@ -326,6 +349,8 @@ async function buildRouteResponse(body, deps = {}) {
       ...(rejoinIndex != null ? { rejoinIndex } : {}),
       //: いいとこ取りの案（`tollSaver: true` のときだけ）。lambdas は「1時間縮めるのに払ってよい円」の答えが同じだったもの
       ...(saver ? { tollSaver: saver } : {}),
+      //: 無料の自動車専用道を通る案（`freeExpressway: true` のときだけ。無ければ null）。`plan` は `tollSaver` の案と同じ形
+      ...(free !== undefined ? { freeExpressway: free } : {}),
       //: 別の道（Google のように選ばせるため）。⚠️ 立ち寄り先があるときは空
       alternates: alternateRoutes,
       guidance: guidance === false ? undefined : simulate({ steps: app.steps }, { announce }),

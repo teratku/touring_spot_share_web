@@ -989,3 +989,53 @@ test("高速の区間には足さない（下の一般道の信号を拾わな�
   assert.ok(long.length > 0, "材料が悪い: 高速を通っていない");
   assert.strictEqual(total(long, "signalSeconds"), 0);
 });
+
+// MARK: - 無料の自動車専用道を通る案（`freeExpressway: true`）
+
+const SHIZUOKA = [138.389, 34.9717];
+const NAGOYA = [136.8816, 35.1709];
+const FREE = { from: SHIZUOKA, to: NAGOYA, displacement: "large", avoidTolls: true, avoidHighways: true,
+               guidance: false, signalTime: true, freeExpressway: true };
+const NO_RESTRICTIONS = { baseUrl: BASE, restrictionsFor: () => ({ restrictions: [], prefectures: [] }) };
+
+test("高速を避けるとき、無料の自動車専用道を通ると大きく早い案を1本返す", async (t) => {
+  if (await skipIfDown(t)) return;
+  // 利用者の報告（2026-12-29）「ルート生成で静岡方面が出ないのはなぜか？」。国道1号の藤枝・浜名・潮見バイパスは
+  // 無料だが地図では高速なので、「高速を避ける」と 6時間41分 の山回りしか出なかった
+  const out = await buildRouteResponse(FREE, NO_RESTRICTIONS);
+  assert.strictEqual(out.status, 200, out.body.error);
+  const { route, alternates, freeExpressway: free } = out.body;
+  assert.ok(free, "案が無い");
+  // ⚠️ 「高速を避ける」の意味は変えない。本命と別の道は高速を通らない
+  for (const r of [route, ...alternates]) assert.ok(r.kindMeters.expressway < 300, "本命・別の道に高速が混ざった");
+  assert.ok(free.expresswayMeters > 10_000, `自動車専用道が ${free.expresswayMeters}m`);
+  assert.strictEqual(free.route.tollUnavoidableMeters, 0, "無料の案が有料を通っている");
+  assert.strictEqual(free.route.kindMeters.toll, 0);
+  // ⚠️ カードに出る時間どうしの差と同じであること（信号で止まる時間も両方に入っている）
+  assert.strictEqual(free.savedSeconds, route.totalDurationSeconds - free.route.totalDurationSeconds);
+  assert.ok(free.savedSeconds > 3600, `${free.savedSeconds}秒しか早くない`);
+  assert.ok(free.roads.some((n) => /バイパス/.test(n)), `道の名前が ${free.roads}`);
+  // アプリが行き先の並びを組み直す形（`NavTollSaverPlan`）
+  assert.ok(free.plan.stops.length >= 1);
+  assert.ok(free.plan.stops.every((s) => s.kind === "entry" && Number.isFinite(s.lat) && Number.isFinite(s.lon)));
+  assert.strictEqual(free.plan.legConditions.length, free.plan.stops.length + 1);
+  // ⚠️ **保存を開き直したとき・ナビの引き直しと同じ頼み方で、同じ道になること**（点が無いと山の国道へ戻る）
+  const again = await buildRouteResponse({ ...FREE, freeExpressway: undefined, avoidHighways: false, excludeTolls: true,
+    vias: free.plan.stops.map((s) => [s.lon, s.lat]), stopAt: [], throughStopAt: [] }, NO_RESTRICTIONS);
+  assert.ok(Math.abs(again.body.route.totalDistanceMeters - free.route.totalDistanceMeters) < 1000,
+            `引き直すと ${again.body.route.totalDistanceMeters}m（案は ${free.route.totalDistanceMeters}m）`);
+  assert.strictEqual(again.body.freeExpressway, undefined, "頼んでいないのに返している");
+});
+
+test("125cc 以下・高速を避けていないときは、自動車専用道の案を返さない", async (t) => {
+  if (await skipIfDown(t)) return;
+  for (const x of [{ displacement: "small125" }, { displacement: "large", avoidHighways: false }]) {
+    const asked = [];
+    const out = await buildRouteResponse({ ...FREE, to: HAMAMATSU, ...x },
+      { ...NO_RESTRICTIONS, routeFn: async (...a) => { asked.push(a); return { error: "引かない" }; } });
+    assert.strictEqual(out.status, 200, out.body.error);
+    assert.strictEqual(out.body.freeExpressway, null, JSON.stringify(x));
+    assert.strictEqual(asked.length, 0, "出さないのに探している");
+  }
+});
+const HAMAMATSU = [137.735, 34.7038];
