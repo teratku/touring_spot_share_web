@@ -52,6 +52,7 @@ const smartIcGates = require("./smartIcGates");
 const bigTrunk = require("./bigTrunk");
 const narrowRoads = require("./narrowRoads");
 const uTurnFree = require("./uTurnFree");
+const highwayBlocks = require("./highwayBlocks");
 const { overlapRatio, indexLine } = require("./corridorAlternates");
 const censusTraffic = require("./censusTraffic");
 // ⚠️ 高速料金の目安（設計書 app repo `docs/toll-route-plan.md` 段階1）。辺は混みやすい区間と同じ1回で取る
@@ -342,7 +343,9 @@ const ROAD_CLASS_TIERS = {
    ⚠️ **上げても危なくない。** 段階は1つずつ試し、高速が混ざったら却下して
       下の段へ落ちる（`ridesExpressway`）。「高速が混ざらない一番ゆるい値」と
       いう性質は変わらない。呼び出しは最良の場合1回のままで、悪い場合だけ1回増える。
-   ⚠️ **1.0 を足さないこと。** それは「避けない」と同じで、避ける意思が消える */
+   ⚠️ **1.0 を足さないこと。** それは「避けない」と同じで、避ける意思が消える
+   ⚠️ **いちばん緩い段で高速が混ざったら、下の段へ落ちる前に、その高速の区間だけを塞いで引く**
+      （`lib/highwayBlocks.js`・2026-12-29）。段を下げるだけだと、短い無料の高速が1つあるだけで国道を捨てる */
 const HIGHWAY_LADDER = [0.5, 0.3, 0.15, 0];
 
 /**
@@ -2940,6 +2943,49 @@ async function routeWithValhalla(from, to, opts = {}) {
     if (json && json.trip && costing === "motorcycle"
         && opts.highwayLadder !== false
         && variantOptions.use_highways === 0) {
+      /**
+       * 緩い段の経路が通った高速の区間だけを塞いで、同じ段で引き直す（`lib/highwayBlocks.js` を読むこと）。
+       * ⚠️ これが無いと、途中に短い無料の高速が1つあるだけで段を下げ切り、国道を捨てた大回りになる
+       *    （横浜→小田原が西湘バイパス 3.7km のために 56km → 73km。2026-12-29）
+       * ⚠️ **塞ぐあいだは有料も避ける。** 有料の高速（東名など）は、この重みで外れる。重みのままだと
+       *    塞いだ先で次の有料の高速へ乗り換え続け、点が足りなくなる
+       * @returns 高速を通らない経路と、その引き方。引けなければ null
+       */
+      const 高速だけ塞ぐ = async (loose, level) => {
+        const options = { ...variantOptions, use_highways: level, use_tolls: 0 };
+        const { maxPoints, reservedPoints, maxRounds, maxAlternateMeters } = highwayBlocks.HIGHWAY_BLOCKS;
+        const 引く = async (点) => {
+          highwayTries++;
+          return ask({ ...body, costing_options: { ...body.costing_options, [costing]: options },
+                       ...(点.length ? { exclude_locations: 点 } : {}) }).catch(() => null);
+        };
+        const 使える数 = (r) => (r.alternates || []).filter((a) => a && a.trip && !ridesExpressway(a.trip)).length;
+        let 点 = [...(body.exclude_locations || [])], 見る = loose, 採る = null;
+        if (variantOptions.use_tolls !== 0) 見る = await 引く(点);
+        for (let 回 = 0; 見る && 見る.trip; 回++) {
+          const 本命の高速 = highwayBlocks.highwayStretches(見る.trip, decode6);
+          // ⚠️ 本命が塞げたあとの引き直しは、別の道を増やすため。本命が遅くなる・別の道が増えないなら採らない
+          if (!本命の高速.length && (!採る || (使える数(見る) > 使える数(採る.json)
+              && highwayBlocks.shownSeconds(見る.trip, decode6) <= highwayBlocks.shownSeconds(採る.json.trip, decode6)))) {
+            採る = { json: 見る, 点, options };
+          }
+          if (回 >= maxRounds) break;
+          // ⚠️ **別の道が通った高速も一緒に塞ぐ。** 塞がないと、別の道はどれも高速に乗り、あとで外されて候補が1本になる
+          //    （新座→河津で別の道が 2本 → 0本。候補が少ないのは 11/23 に報告があった）
+          const 別の高速 = (見る.alternates || []).filter((a) => a && a.trip)
+            .map((a) => highwayBlocks.highwayStretches(a.trip, decode6))
+            .filter((l) => l.length && l.reduce((n, s) => n + s.meters, 0) <= maxAlternateMeters).flat();
+          if (!本命の高速.length && !別の高速.length) break;
+          const 残り = maxPoints - reservedPoints - 点.length;
+          let 足す = highwayBlocks.blockPoints([...本命の高速, ...別の高速], 残り);
+          if (!足す.length && 本命の高速.length) 足す = highwayBlocks.blockPoints(本命の高速, 残り);
+          if (!足す.length) break;
+          点 = [...点, ...足す];
+          見る = await 引く(点);
+        }
+        return 採る;
+      };
+      let 塞いだ = null;
       for (const level of highwayLadder) {
         if (level === 0) break;                       // 0 は既に引いてある
         body.costing_options[costing] = { ...variantOptions, use_highways: level };
@@ -2952,6 +2998,26 @@ async function routeWithValhalla(from, to, opts = {}) {
           variantOptions.use_highways = level;
           break;
         }
+        // ⚠️ **塞ぐのは、いちばん緩い段だけ。** 下の段は国道も避けるので、塞いでも遠回りのまま
+        if (level === highwayLadder[0] && loose && loose.trip
+            && ridesExpressway(loose.trip)) {
+          塞いだ = await 高速だけ塞ぐ(loose, level);
+        }
+      }
+      // ⚠️ **塞いだ経路と、下の段の経路の、早いほうを採る**（同じなら塞いだほう）。塞ぐと早くなる区間がほとんどだが、
+      //    遅くなる区間もある（横浜→箱根で有料を使ってよいとき 2時間00分 → 2時間35分・広島→山口 +16分）
+      // ⚠️ **比べるのは画面に出す時間**（下道の上限と信号）。Valhalla の素の時間は国道を時速90km で数えるので、逆になる
+      if (塞いだ && ferryMetersOf(塞いだ.json.trip) <= ferryMetersOf(json.trip)
+          && highwayBlocks.shownSeconds(塞いだ.json.trip, decode6) <= highwayBlocks.shownSeconds(json.trip, decode6)) {
+        // ⚠️ **使える別の道が1本も無ければ、これまでの経路を別の道に残す**（東京→館山・仙台→山形で 2本 → 0本になった）。
+        //    1本でもあれば足さない（何十分も遠回りなので、並べても選ばれない）
+        if (!(塞いだ.json.alternates || []).some((a) => a && a.trip && !ridesExpressway(a.trip))) {
+          前の代替.push(json, ...(json.alternates || []));
+        }
+        json = 塞いだ.json;
+        // ⚠️ あとの段（有料・規制・Uターンの引き直し）でも塞いだまま・有料を避けたままにすること。戻すと高速へ乗る
+        Object.assign(variantOptions, 塞いだ.options);
+        if (塞いだ.点.length) body.exclude_locations = 塞いだ.点;
       }
       body.costing_options[costing] = variantOptions;
     }

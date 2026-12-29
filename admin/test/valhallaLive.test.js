@@ -552,7 +552,7 @@ test("緩めると国道を使うようになる", async (t) => {
   //    （8区間21案・幅×5・8本: 固定0 細い道701.6km → 段階あり419.7km）、
   //    新座→愛川の単発では 4,040m → 4,530m と**わずかに増える**。
   //    経路そのものが変わるので、区間ごとの増減は一様ではない。
-  //    **この材料で確かに言えるのは、国道を使うようになることと道のりが縮むこと。**
+  //    **この材料で確かに言えるのは、国道を使うようになることと早くなること。**
   //    「裏道に逃げない」は報告の区間の方で押さえてある（上のテスト）
   const trunk = (r) => (r.classSpans || []).filter((s) => s.roadClass === "trunk")
     .reduce((a, s) => a + s.meters, 0);
@@ -567,9 +567,10 @@ test("緩めると国道を使うようになる", async (t) => {
   assert.ok(loose.highwayTries > 1, "緩めていない（材料が悪い）");
   assert.ok(trunk(loose) > trunk(strict) * 10,
     `国道がほとんど増えていない（${trunk(strict)}m → ${trunk(loose)}m）`);
-  assert.ok(loose.lengthMeters < strict.lengthMeters,
-    `道のりが縮んでいない（${(strict.lengthMeters / 1000).toFixed(1)}km → `
-    + `${(loose.lengthMeters / 1000).toFixed(1)}km）`);
+  // ⚠️ 2026-12-29 までは道のりで見ていた。高速の区間だけを塞ぐ段（`lib/highwayBlocks.js`）は画面に出す時間で選ぶので、
+  //    道のりは 0.5km 伸びることがある（51.8km → 52.3km）
+  assert.ok(loose.durationSeconds < strict.durationSeconds,
+    `早くなっていない（${Math.round(strict.durationSeconds / 60)}分 → ${Math.round(loose.durationSeconds / 60)}分）`);
 });
 
 test("原付では緩めない（motor_scooter は use_highways を無視する）", async (t) => {
@@ -2114,4 +2115,15 @@ test("経由地の輪: 採らなかった試しの置き方は、あとの「規
   // 本体: 採らなかったのだから、ほどかない経路とまったく同じ
   assert.ok(Math.abs(r.lengthMeters - raw.lengthMeters) < 1,
     `採らなかった置き方で引き直している（${raw.lengthMeters}m → ${r.lengthMeters}m）`);
+});
+
+test("途中に短い無料の高速があっても、「高速を避ける」で大回りにしない（横浜→小田原・西湘バイパス）", async (t) => {
+  // ⚠️ 2026-12-29 まで 73km・大回り。高速を避ける重みを下げ切ると国道まで避けるため（`lib/highwayBlocks.js`）
+  if (await skipIfDown(t)) return;
+  const r = await routeWithValhalla([139.622, 35.466], [139.156, 35.256],
+    { displacement: "large", avoidHighways: true, avoidTolls: true, baseUrl: BASE });
+  assert.ok(!r.error, r.error);
+  const km = r.steps.reduce((a, s) => a + s.distanceMeters, 0) / 1000;
+  assert.ok(km < 62, `${km.toFixed(1)}km`);
+  assert.ok(!(r.kindMeters && r.kindMeters.expressway), "高速に乗った");
 });
