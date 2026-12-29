@@ -107,8 +107,9 @@ const diff = (now, base) => (now == null || base == null || base < 10 ? "" : `�
 const small = (v, m) => nf(v, m.digits ?? (v != null && v < 10 && v % 1 ? 1 : 0));
 
 const TILES = [["store", "impressions", 1, "ストアで表示された回数", "回"], ["store", "first", 1, "初めてのダウンロード", "回"], ["app", "users", 1, "アプリを使った人", "人"],
-               ["app", "new", 1, "アプリの新しい人", "人"], ["web", "users", 1, "Web を使った人", "人"], ["youtube", "views", 0, "YouTube の再生", "回"]];
-const CHARTS = [["store", "impressions"], ["store", "pages"], ["store", "first"], ["app", "users"], ["app", "new"], ["web", "users"], ["youtube", "views"], ["account", "made"]];
+               ["app", "new", 1, "アプリの新しい人", "人"], ["web", "seen", 0, "Web を1秒以上見た人・日本", "人"], ["youtube", "views", 0, "YouTube の再生", "回"]];
+const CHARTS = [["store", "impressions"], ["store", "pages"], ["store", "first"], ["app", "users"], ["app", "new"], ["web", "seen"], ["youtube", "views"], ["account", "made"]];
+// ⚠️ Web は「使った人」を出さない。日本に絞っても、YouTube の公開のときの自動の読み取りとこちらの確認が半分ほど入る（2026-12-29）。下の「すべての数字」には残す
 const GROUPS = { store: "App Store", app: "アプリ（iOS）", web: "Web", account: "アカウント", youtube: "YouTube" };
 
 function tiles() {
@@ -123,9 +124,9 @@ function tiles() {
 
 /** グラフの線。日本の数字があれば主役は日本（審査の人・海外の自動の巡回が入らない） */
 function linesOf(m) {
-  const weeks = Array.from({ length: S.span }, (_, i) => plus(S.week, -7 * (S.span - 1 - i))), jp = !!m.jp;
-  const main = { name: jp ? "日本" : "全体", color: "var(--s1)", v: weeks.map((w) => valueAt(m, w, jp)) };
-  if (S.lastYear) return { weeks, lines: [main, { name: `前の年の同じ週${jp ? "（日本）" : ""}`, color: "var(--s2)", v: weeks.map((w) => valueAt(m, plus(w, -364), jp)) }] };
+  const weeks = Array.from({ length: S.span }, (_, i) => plus(S.week, -7 * (S.span - 1 - i))), jp = !!m.jp, only = m.label.includes("（日本）");   // only … 日本の分だけを取っている数字
+  const main = { name: jp || only ? "日本" : "全体", color: "var(--s1)", v: weeks.map((w) => valueAt(m, w, jp)) };
+  if (S.lastYear) return { weeks, lines: [main, { name: `前の年の同じ週${jp || only ? "（日本）" : ""}`, color: "var(--s2)", v: weeks.map((w) => valueAt(m, plus(w, -364), jp)) }] };
   return { weeks, lines: jp ? [main, { name: "全体", color: "var(--ctx)", v: weeks.map((w) => valueAt(m, w, false)) }] : [main] };
 }
 const niceTop = (v) => { if (v <= 4) return 4; const p = 10 ** Math.floor(Math.log10(v)); return [1, 2, 4, 6, 8, 10].map((x) => x * p).find((x) => x >= v); };

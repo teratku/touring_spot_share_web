@@ -71,7 +71,7 @@ test("週の数字は、書いてある報告の表と同じ", { skip: !hasApp }
   if (d.sources.some((s) => Date.parse(s.fetchedAt) > madeAt)) return t.diagnostic("報告のあとに取り直している");
   const section = (title) => text.split(/^## /m).find((s) => s.startsWith(title)) || "";
   const rows = (s) => s.split("\n").map((l) => l.match(/^\| ([^|]+) \| \*\*([^*]+)\*\* \|/)).filter(Boolean).map((m) => [m[1], m[2]]);
-  const NAMES = { "使った人": "users", "新しい人": "new", "再生": "views", "視聴時間（分）": "minutes" };
+  const NAMES = { "**日本で、1秒以上見た人**": "seen", "使った人": "users", "新しい人": "new", "再生": "views", "視聴時間（分）": "minutes" };
   let checked = 0;
   for (const [title, group] of [["App Store（", "store"], ["アプリ（iOS）", "app"], ["Web", "web"], ["YouTube", "youtube"]]) {
     let last = null;
