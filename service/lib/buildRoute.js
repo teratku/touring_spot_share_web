@@ -31,6 +31,7 @@ const freeExpressway = require("../../admin/lib/freeExpressway");
 const uTurnFree = require("../../admin/lib/uTurnFree");
 const { readingsForRoute } = require("../../admin/lib/spokenReadings");
 const { signalTimeOf } = require("../../admin/lib/signalTime");
+const { alignSapa } = require("../../admin/lib/sapaStops");
 
 /**
  * @param {object} body    受け取った依頼
@@ -213,7 +214,7 @@ function routeOptionsFromBody(body, deps = {}) {
           avoidFerries, alternates, etc,
           arriveOnNearSide, roadNameStyle,
           at, isHoliday, stopAt, throughStopAt, heading, headingTolerance, viaHeadings,
-          legConditions, avoidPoints } = body || {};
+          legConditions, avoidPoints, fromExpressway } = body || {};
   const ok = (p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite);
   if (!ok(from) || !ok(to)) return null;
 
@@ -240,6 +241,8 @@ function routeOptionsFromBody(body, deps = {}) {
     // ⚠️ **走っている向き。** 引き直しのときに渡すと、その場で向きを変えさせず
     //    そのまま進んで小道で回り込む経路になる（`lib/valhallaRoute.js`）
     heading, headingTolerance,
+    // ⚠️ **高速を走っていると分かっているときの引き直し**（アプリが送る）。並ぶ一般道から始めない（`lib/uTurnFree.js`）
+    fromExpressway: fromExpressway === true,
     // ⚠️ おすすめ道路の入口に「道に沿った向き」を渡すと、行って戻らず回り込む
     viaHeadings,
     variant: variant || "normal",
@@ -267,11 +270,16 @@ function routeOptionsFromBody(body, deps = {}) {
 }
 
 async function buildRouteResponse(body, deps = {}) {
-  const { from, to, announce, guidance } = body || {};
-  const opts = routeOptionsFromBody(body, deps);
-  if (!opts) {
+  const { announce, guidance } = body || {};
+  const asked = routeOptionsFromBody(body, deps);
+  if (!asked) {
     return { status: 400, body: { error: "from / to は [経度, 緯度] で要ります" } };
   }
+  // ⚠️ **上り・下りの両方がある1つの敷地の SA/PA（岡崎SA など）は、寄れる側の駐車場に合わせる**
+  //    （`admin/lib/sapaStops.js`・利用者の報告 2026-12-30）。そういう立ち寄り先が無ければ何も引かない
+  //    ⚠️ ナビの引き直しで、出発点がその敷地の中のときも同じ（休んでいるあいだに反対側の駐車場から引かない）
+  const rejoin = uTurnFree.sanitizeRejoin(body.rejoin);
+  const { from, to, opts, moved: sapaMoves } = await alignSapa(body.from, body.to, asked, rejoin, { fetch: deps.sapaFetch });
 
   // **無料の自動車専用道を通る案**（`admin/lib/freeExpressway.js`・利用者の判断 2026-12-29）。頼まれたとき
   // （`freeExpressway: true`）だけ。⚠️ 探すのは本命を知らなくてもできるので、本命と同時に引いて待ち時間を減らす
@@ -286,7 +294,7 @@ async function buildRouteResponse(body, deps = {}) {
     // ⚠️ **ナビの引き直し（向き `heading` つき）では、Uターンさせない道を選ぶ**（`admin/lib/uTurnFree.js`）。
     //    `rejoin` は元の経路に繋ぐ所の候補。古いアプリは送ってこない
     ({ route, rejoinIndex } = await uTurnFree.drawForReroute(from, to, opts, routeWithValhallaSegmented,
-                                                             { rejoin: uTurnFree.sanitizeRejoin(body.rejoin) }));
+                                                             { rejoin }));
   } catch (e) {
     return { status: 500, body: { error: e.message } };
   }
@@ -294,7 +302,10 @@ async function buildRouteResponse(body, deps = {}) {
     return { status: 502, body: { error: (route && route.error) || "経路が引けません" } };
   }
 
-  const app = toAppRoute(route, body);
+  // ⚠️ 動かした SA/PA は、ほかのずらした点と同じ項目でアプリに知らせる（印を実際に寄る場所へ動かす）。
+  //    ⚠️ 別の道・「お得に」の案にも入れる（同じ点を通る）
+  const withSapaMoves = (r) => (sapaMoves.length ? { ...r, movedVias: [...sapaMoves, ...(r.movedVias || [])] } : r);
+  const app = withSapaMoves(toAppRoute(route, body));
   // ⚠️ **代替も同じ形にする。** 立ち寄り先があると Valhalla が返さないので空になる
   // ⚠️ **条件に合わない別の道は外す**（`lib/alternateFilter.js`。利用者の判断 2026-10-14）
   const cond = {
@@ -309,7 +320,7 @@ async function buildRouteResponse(body, deps = {}) {
   } catch (_) {
     // ⚠️ 補えなくても、補う前の候補は返す
   }
-  const alternateRoutes = [...kept, ...refilled].map((r) => toAppRoute(r, body));
+  const alternateRoutes = [...kept, ...refilled].map((r) => withSapaMoves(toAppRoute(r, body)));
 
   // **いいとこ取り**（高速と下道を混ぜて料金を少なくする・`admin/lib/tollSaver.js`・設計書 app repo
   // `docs/toll-route-plan.md` 7章・15章）。頼まれたとき（`tollSaver: true`）だけ。高速を使う条件の経路が前提
@@ -320,7 +331,7 @@ async function buildRouteResponse(body, deps = {}) {
     if (!opts.avoidTolls && !opts.avoidHighways) {
       try {
         const plans = await tollSaver.suggest(from, to, opts, route, { route: deps.routeFn || routeWithValhallaSegmented });
-        saver = plans.map((p) => ({ lambdas: p.lams, legs: p.legs, plan: p.plan, route: toAppRoute(p.route, body) }));
+        saver = plans.map((p) => ({ lambdas: p.lams, legs: p.legs, plan: p.plan, route: withSapaMoves(toAppRoute(p.route, body)) }));
       } catch (_) {
         saver = [];
       }
@@ -335,7 +346,7 @@ async function buildRouteResponse(body, deps = {}) {
     if (searchingFree) {
       try {
         const p = await freeExpressway.pick(from, to, opts, route, await searchingFree, drawFree, { roadNames: deps.roadNames });
-        if (p) free = { ...p, route: toAppRoute(p.route, body) };
+        if (p) free = { ...p, route: withSapaMoves(toAppRoute(p.route, body)) };
       } catch (_) {
         free = null;
       }

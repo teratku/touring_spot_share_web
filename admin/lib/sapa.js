@@ -41,6 +41,13 @@ const WINDOW_METERS = 2000;
 const MAX_EXTRA_METERS = 1500;
 //: これ以上の遠回り（m）なら反対側とみなして、ほかの点を試さない
 const OPPOSITE_METERS = 8000;
+//: **上り・下りの両方がある1つの敷地**（岡崎SA など・名前に向きが無い）で、これ未満の遠回り（m）なら寄れる。
+//: 本線の下をくぐって回り込むので、寄れる側でも遠回りが長い（岡崎SA の下り側 1.9〜2.4km）
+const MAX_EXTRA_SHARED_METERS = 3000;
+//: 寄る道がこれより本線から離れたら、SA/PA の中とみなす（m）。アプリが「外れた」と数える離れ（50m）より少し狭い
+const INSIDE_METERS = 40;
+//: アプリに知らせる広さの上限（m）。実測231か所で最大811（南池袋PA・トンネルの脇道）
+const MAX_REACH_METERS = 1000;
 //: 同時に引く数（Cloud Run の中の Valhalla を詰まらせない）
 const CONCURRENCY = 4;
 const TIMEOUT_MS = 15_000;
@@ -85,6 +92,16 @@ function ringArea(ring) {
 }
 
 const directionOf = (name) => (String(name || "").match(DIRECTION) || [null])[0];
+
+/**
+ * **上り・下りの両方から入る1つの敷地か**（名前に向きが無い）。全国に55か所。
+ * ⚠️ 岡崎SA のように、上り側と下り側の駐車場は敷地の中で行き来できないことが多い。
+ *    点を2つ試して反対側だっただけでは「寄れない」と決められない
+ */
+function servesBothSides(area) {
+  return !directionOf(String((area && area.name) || "").normalize("NFKC"))
+    && Array.isArray(area && area.ring) && area.ring.length >= 3;
+}
 
 /**
  * 重なった SA/PA を1つにする。
@@ -194,10 +211,10 @@ function trialPoints(area, routePoint) {
  * ⚠️ スマートIC経由は寄れない（反対側の SA でも一般道へ出て回り込めば着く）。
  *    ⚠️ ただし反対側とも決めない（中心がスマートIC側の道に吸い付いただけのことがある）
  */
-function judge(extraMeters, viaSmartIc) {
+function judge(extraMeters, viaSmartIc, maxExtra = MAX_EXTRA_METERS) {
   if (!Number.isFinite(extraMeters)) return "unknown";
   if (viaSmartIc) return "unknown";
-  if (extraMeters < MAX_EXTRA_METERS) return "reachable";
+  if (extraMeters < maxExtra) return "reachable";
   if (extraMeters >= OPPOSITE_METERS) return "opposite";
   return "unknown";
 }
@@ -221,6 +238,41 @@ function decode6(text) {
   return points;
 }
 
+/** 点から線までの離れ（m） */
+function metersToLine([lon, lat], line) {
+  const k = Math.cos((lat * Math.PI) / 180) * 111320;
+  let best = Infinity;
+  for (let i = 1; i < line.length; i++) {
+    const ax = (line[i - 1][0] - lon) * k, ay = (line[i - 1][1] - lat) * 111320;
+    const dx = (line[i][0] - lon) * k - ax, dy = (line[i][1] - lat) * 111320 - ay;
+    const q = dx * dx + dy * dy;
+    const t = q ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / q)) : 0;
+    best = Math.min(best, Math.hypot(ax + t * dx, ay + t * dy));
+  }
+  return best;
+}
+
+/**
+ * 停める点から、SA/PA の端までの広さ（m）。敷地と、本線から離れて出入りする道の両方を含む。
+ *
+ * ⚠️ アプリは、この中にいるあいだ「ルートを外れました」と数えない（利用者の判断 2026-12-31）。利用者の報告（2026-12-30・
+ *    岡崎SA）で、建物まで歩くと外れたとみなし、上り側の駐車場から引き直して、逆向きの経路に替わっていた
+ */
+function reachMeters(stop, detour, mainline, ring) {
+  let reach = 0;
+  const grow = ([lon, lat]) => { reach = Math.max(reach, meters(lat, lon, stop[1], stop[0])); };
+  for (const p of ring || []) grow(p);
+  for (let i = 1; i < detour.length; i++) {
+    const [a, b] = [detour[i - 1], detour[i]];
+    const n = Math.max(1, Math.ceil(meters(a[1], a[0], b[1], b[0]) / 20));
+    for (let t = 0; t <= n; t++) {
+      const p = [a[0] + ((b[0] - a[0]) * t) / n, a[1] + ((b[1] - a[1]) * t) / n];
+      if (meters(p[1], p[0], stop[1], stop[0]) > reach && metersToLine(p, mainline) > INSIDE_METERS) grow(p);
+    }
+  }
+  return Math.min(MAX_REACH_METERS, Math.round(reach));
+}
+
 /**
  * その SA/PA に寄れるか。寄れるなら、立ち寄り先に足す点（SA/PA の中の道の上）を返す。
  * @param ask (body) => Valhalla の応答
@@ -232,6 +284,8 @@ async function checkReachable(points, cum, cand, { ask, costing, gates }) {
   while (i1 < points.length - 1 && cum[i1] - cum[cand.index] < WINDOW_METERS) i1++;
   const direct = cum[i1] - cum[i0];
   const loc = ([lon, lat]) => ({ lat, lon });
+  const shared = servesBothSides(cand.area);
+  let best = null;
   for (const [k, p] of trialPoints(cand.area, points[cand.index]).entries()) {
     const body = {
       locations: [loc(points[i0]),
@@ -247,15 +301,20 @@ async function checkReachable(points, cum, cand, { ask, costing, gates }) {
     const legs = json.trip.legs.map((l) => decode6(l.shape || ""));
     const all = legs.flat();
     const extra = (json.trip.summary.length || 0) * 1000 - direct;
-    const verdict = judge(extra, smartIcGates.gatesOnRoute(all, gates).length > 0);
+    const verdict = judge(extra, smartIcGates.gatesOnRoute(all, gates).length > 0,
+                          shared ? MAX_EXTRA_SHARED_METERS : MAX_EXTRA_METERS);
     if (verdict === "reachable") {
       // ⚠️ 足す点は、寄ると確かめた点が吸い付いた先（区間の切れ目）。中心を返すと本線に吸い付く
       const stop = legs[0][legs[0].length - 1];
-      return { ok: true, extraMeters: Math.round(extra), stop: [Number(stop[0].toFixed(6)), Number(stop[1].toFixed(6))] };
+      const hit = { ok: true, extraMeters: Math.round(extra), stop: [Number(stop[0].toFixed(6)), Number(stop[1].toFixed(6))],
+                    reachMeters: reachMeters(stop, all, points.slice(i0, i1 + 1), cand.area.ring) };
+      if (extra < MAX_EXTRA_METERS) return hit;
+      if (!best || hit.extraMeters < best.extraMeters) best = hit;
     }
-    if (verdict === "opposite" && k >= 1) break;      // 反対側。これ以上試さない
+    // 反対側。これ以上試さない。⚠️ **上下線の両方がある敷地では打ち切らない**（岡崎SA の下りが一覧から落ちていた）
+    if (verdict === "opposite" && k >= 1 && !shared) break;
   }
-  return { ok: false };
+  return best || { ok: false };
 }
 
 /**
@@ -296,13 +355,13 @@ async function sapaAlongRoute(points, opts = {}) {
     const prev = out[out.length - 1];
     if (prev && prev.name === c.area.name && c.alongMeters - prev.alongMeters < 1000) continue;
     out.push({ name: c.area.name, kind: c.area.kind, fuel: c.area.fuel,
-               alongMeters: c.alongMeters, stop: results[i].stop });
+               alongMeters: c.alongMeters, stop: results[i].stop, reachMeters: results[i].reachMeters });
   }
   return out;
 }
 
 module.exports = {
-  isSapaName, kindOf, pointInRing, ringArea, dropUmbrellas, fuelOf, load, cumulative, candidatesAlong,
-  trialPoints, judge, checkReachable, sapaAlongRoute, decode6,
-  NEAR_METERS, WINDOW_METERS, MAX_EXTRA_METERS, OPPOSITE_METERS, FILE,
+  isSapaName, kindOf, meters, servesBothSides, pointInRing, ringArea, dropUmbrellas, fuelOf, load, cumulative, candidatesAlong,
+  trialPoints, judge, checkReachable, reachMeters, sapaAlongRoute, decode6,
+  NEAR_METERS, WINDOW_METERS, MAX_EXTRA_METERS, MAX_EXTRA_SHARED_METERS, OPPOSITE_METERS, FILE,
 };

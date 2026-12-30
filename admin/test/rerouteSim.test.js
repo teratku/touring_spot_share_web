@@ -400,6 +400,23 @@ function straightTo(body, maneuvers = ["straight"]) {
   return { points, steps, lengthMeters: len, durationSeconds: len / 10 };
 }
 
+test("高速を時速70km以上で走っているときだけ、並ぶ一般道から引かせないよう知らせる（アプリの isDrivingExpressway と同じ）", async () => {
+  const run = async (roadKind, speed) => {
+    const sent = [];
+    const route = northRoute(5); route.steps.forEach((s) => { s.roadKind = roadKind; });
+    await S.simulateReroute({ route, legs: [leg(35.045)], position: [139.001, 35.004], heading: 0, speed, bike: { displacement: "large" },
+      fetchRoute: async (body) => { sent.push(body); return { error: "引けない" }; } });
+    return sent;
+  };
+  const on = await run("expressway", 25);
+  assert.strictEqual(on[0].fromExpressway, true);
+  // ⚠️ 向き無しの2度目では知らせない（どの向きの道か選べない）
+  assert.ok(on.filter((b) => b.heading === undefined).every((b) => b.fromExpressway === undefined));
+  for (const [kind, speed] of [["expressway", 15], ["expressway", null], ["surface", 25]]) {
+    assert.ok((await run(kind, speed)).every((b) => b.fromExpressway === undefined), `${kind} ${speed}`);
+  }
+});
+
 test("外れたら繋ぐ所の候補を送り、サーバが選んだ所に繋ぐ", async () => {
   const route = northRoute();
   // 1つ目の候補は 400m 先（35.004 から）。サーバは2つ目（番号1）を選んだ
@@ -803,11 +820,13 @@ test("窓口はアプリと同じ引き方で1本ずつ引き、楽しい道の�
   const at = server.indexOf("app.post(\"/api/valhalla/reroute\"");
   assert.ok(at > 0, "引き直しの窓口が無い");
   const body = server.slice(at, server.indexOf("\n});", at));
-  assert.ok(body.includes("const opts = routeOptionsFromBody(body, { restrictionsFor });"), "アプリと同じ関数で条件を作っていない");
+  assert.ok(body.includes("const asked = routeOptionsFromBody(body, { restrictionsFor });"), "アプリと同じ関数で条件を作っていない");
+  // SA/PA に寄る側を合わせるのも、経路サーバと同じ（岡崎SA・2026-12-30）
+  assert.ok(body.includes("const { from, to, opts } = await alignSapa(body.from, body.to, asked, rejoin);"), "SA/PA に寄る側を合わせていない");
   // 画面で変えた排気量ごとの数値（`tuning`）だけはアプリの条件の上に重ねる（変えていなければ null）
   // ⚠️ 経路サーバ（`service/lib/buildRoute.js`）と同じ口を通す。別に引くと、画面だけUターンする
-  assert.ok(body.includes("await uTurnFree.drawForReroute(body.from, body.to, { ...opts, tuning },"), "アプリと同じ引き方でない");
-  assert.ok(body.includes("routeWithValhallaSegmented, { rejoin: uTurnFree.sanitizeRejoin(body.rejoin) });"), "繋ぐ所の候補を渡していない");
+  assert.ok(body.includes("await uTurnFree.drawForReroute(from, to, { ...opts, tuning },"), "アプリと同じ引き方でない");
+  assert.ok(body.includes("routeWithValhallaSegmented, { rejoin });"), "繋ぐ所の候補を渡していない");
   assert.ok(body.includes("return rejoinIndex == null ? drawn : { ...drawn, rejoinIndex };"), "どこに繋いだかを返していない");
   assert.ok(body.includes("heading: Number.isFinite(heading) ? heading : null,"), "向きの無い依頼を受けられない");
   assert.ok(server.includes("r.autoVias = refined.picked.waypoints;"), "楽しい道の案が中継点を返していない");

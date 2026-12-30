@@ -921,6 +921,14 @@ test("引き直し: 上下線が別の線の国道で、真後ろへ出発させ
   assert.ok(!startsBackward({ points: decode(out.body.route.polyline) }, body.heading), "走っている向きの真後ろへ出発させている");
 });
 
+test("引き直し: 高速を走っているさいちゅうの知らせを、経路を引く所まで渡す", () => {
+  const { routeOptionsFromBody } = require("../lib/buildRoute");
+  const body = { from: [139, 35], to: [140, 35], heading: 90, displacement: "large" };
+  assert.strictEqual(routeOptionsFromBody({ ...body, fromExpressway: true }).fromExpressway, true);
+  // ⚠️ 送らない今のアプリは、いつもの引き方のまま
+  for (const v of [undefined, "true", 1]) assert.strictEqual(routeOptionsFromBody({ ...body, fromExpressway: v }).fromExpressway, false);
+});
+
 // MARK: 信号で止まる時間（1か所12秒。利用者の判断 2026-12-28）
 
 const { SIGNAL_SECONDS, signalTimeOf } = require("../../admin/lib/signalTime");
@@ -978,7 +986,7 @@ test("「ほかの道を探す」と「お得に」の案にも足す", async ()
   assert.ok(seen[0].length > 0, "材料が悪い: ほかの道が見つかっていない");
   assert.ok(seen[0].every((s) => s > 100) && seen[1].every((s) => s === 100), JSON.stringify(seen));
   const code = fs.readFileSync(path.join(__dirname, "..", "lib", "buildRoute.js"), "utf8");
-  assert.ok(code.includes("route: toAppRoute(p.route, body)"), "「お得に」の案に頼みを渡していない");
+  assert.ok(code.includes("route: withSapaMoves(toAppRoute(p.route, body))"), "「お得に」の案に頼みか、SA の動かした先を渡していない");
 });
 
 test("高速の区間には足さない（下の一般道の信号を拾わない）", async (t) => {

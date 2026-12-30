@@ -39,6 +39,7 @@ const roadPassability = require("./lib/roadPassability");
 // ⚠️ **経路の条件はアプリの配信API（route-api）と同じ関数で作る**（利用者の要望 2026-09-27:
 //    Web とアプリのルート生成が同じ条件になるか確認したい）。画面で別に組むと既定がずれる
 const { routeOptionsFromBody } = require("../service/lib/buildRoute");
+const { alignSapa } = require("./lib/sapaStops");
 const { routeWithValhallaSegmented } = require("./lib/segmentedRoute");
 const uTurnFree = require("./lib/uTurnFree");
 const { buildSideVariants, selectFunRoads } = require("./lib/funRouteSelect");
@@ -1071,13 +1072,14 @@ app.get("/api/valhalla/displacement-settings", (_req, res) => {
 app.post("/api/valhalla/route", async (req, res) => {
   const { costing, excludePolygons, includeUnverified, restrictionScope } = req.body || {};
   // ⚠️ **アプリと同じ関数で条件を作る**（`routeOptionsFromBody`）。画面だけの条件（costing・塞ぐ範囲）はその上に足す
-  const opts = routeOptionsFromBody(req.body,
+  const asked = routeOptionsFromBody(req.body,
     { restrictionsFor: restrictionsForScope(restrictionScope, includeUnverified) });
-  if (!opts) {
+  if (!asked) {
     return res.status(400).json({ error: "from / to は [経度, 緯度] で要ります" });
   }
   try {
-    const { from, to } = req.body;
+    // ⚠️ 上り・下りの両方がある1つの敷地の SA/PA は寄れる側に合わせる（経路サーバの `buildRouteResponse` と同じ）
+    const { from, to, opts, moved } = await alignSapa(req.body.from, req.body.to, asked);
     // ⚠️ **楽しい道はこの口では選ばない。** 最短・ふつうに混ぜないため、
     //    自動で選ぶのは /api/valhalla/fun-routes の方だけにしてある
     // ⚠️ **アプリと同じ引き方**（`routeWithValhallaSegmented`。区間ごとの条件・経由地があるときの行き方違いも）
@@ -1085,7 +1087,7 @@ app.post("/api/valhalla/route", async (req, res) => {
     const out = await routeWithValhallaSegmented(from, to,
       { ...opts, costing, excludePolygons, tuning: sanitizeTuning(req.body.tuning) });
     if (out.error) return res.status(502).json(out);
-    res.json(out);
+    res.json(moved.length ? { ...out, sapaMoves: moved } : out);
   } catch (e) {
     res.status(500).json({ error: e.message });
   }
@@ -1399,11 +1401,14 @@ app.post("/api/valhalla/reroute", async (req, res) => {
       speed: Number.isFinite(speedKmh) && speedKmh >= 0 ? speedKmh / 3.6 : null,
       bike: { displacement, etc, avoidFerries, at, isHoliday },
       fetchRoute: async (body) => {
-        const opts = routeOptionsFromBody(body, { restrictionsFor });
+        const asked = routeOptionsFromBody(body, { restrictionsFor });
+        // ⚠️ SA/PA の側は、経路サーバの `buildRouteResponse` と同じく先に合わせる
+        const rejoin = uTurnFree.sanitizeRejoin(body.rejoin);
+        const { from, to, opts } = await alignSapa(body.from, body.to, asked, rejoin);
         // ⚠️ 画面で変えた排気量ごとの数値も、引き直しの1本ずつに重ねる
         // ⚠️ 引き直しはUターンしない道を選ぶ（経路サーバの `buildRouteResponse` と同じ口）
-        const { route: drawn, rejoinIndex } = await uTurnFree.drawForReroute(body.from, body.to, { ...opts, tuning },
-          routeWithValhallaSegmented, { rejoin: uTurnFree.sanitizeRejoin(body.rejoin) });
+        const { route: drawn, rejoinIndex } = await uTurnFree.drawForReroute(from, to, { ...opts, tuning },
+          routeWithValhallaSegmented, { rejoin });
         return rejoinIndex == null ? drawn : { ...drawn, rejoinIndex };
       },
     });

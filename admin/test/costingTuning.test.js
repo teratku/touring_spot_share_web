@@ -135,7 +135,7 @@ test("窓口は画面の値を整えて重ね、既定の一覧を返す", () =>
   assert.ok(server.includes("{ ...opts, costing, excludePolygons, tuning: sanitizeTuning(req.body.tuning) });"),
     "ふつう・最短に画面の値を重ねていない");
   assert.ok(server.includes("          tuning: sanitizeTuning(req.body.tuning),"), "楽しい道に画面の値を重ねていない");
-  assert.ok(server.includes("await uTurnFree.drawForReroute(body.from, body.to, { ...opts, tuning },")
+  assert.ok(server.includes("await uTurnFree.drawForReroute(from, to, { ...opts, tuning },")
     && server.includes("const tuning = sanitizeTuning(req.body.tuning);"), "引き直しに画面の値を重ねていない");
   const lib = read("lib", "valhallaRoute.js");
   assert.ok(lib.includes("const { costing, bike, variantOptions, avoidFerries } = costingOptionsFor(opts);"),

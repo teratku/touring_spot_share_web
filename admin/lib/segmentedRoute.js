@@ -499,6 +499,7 @@ async function routeWithValhallaSegmented(from, to, opts = {}) {
       // ⚠️ 最初のまとまりだけ、呼んだ側の許容角を使う（引き直しの向き）
       headingTolerance: r === 0 ? opts.headingTolerance : undefined,
       startRadius: r === 0 ? opts.startRadius : undefined,
+      startOnExpressway: r === 0 ? opts.startOnExpressway : undefined,
       // ⚠️ **着く側の寄せは最後だけ。** 切り替え地点で寄せると、そこへ回り込む遠回りになる
       arriveOnNearSide: isLast ? opts.arriveOnNearSide : false,
       alternates: 0,

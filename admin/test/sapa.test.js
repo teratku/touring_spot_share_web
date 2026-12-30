@@ -197,6 +197,33 @@ test("反対側（8km以上の遠回り）なら2点目で諦め、引けない�
   assert.deepStrictEqual((await run([A], flaky)).out.map((x) => x.name), ["一つ目PA (下り)"]);
 });
 
+test("上り・下りの両方がある敷地（名前に向きが無い）は、反対側の点が続いても打ち切らず、寄れる側を探す（岡崎SA）", async () => {
+  const S = area("岡崎SA", 35.0 + 150 / 111320, 139.05);
+  // 敷地の北半分だけが寄れる側（遠回り2.0km）。中心と経路に近い端は反対側（+43km）
+  const reply = (body) => {
+    const [f, t] = ends(body);
+    const p = via(body);
+    return detour(f, [p.lon, p.lat], t, p.lat > S.lat + 0.0001 ? 2000 : 43000);
+  };
+  const { out, sent } = await run([S], reply);
+  assert.deepStrictEqual(out.map((x) => x.name), ["岡崎SA"], "寄れる側があるのに一覧から落とした");
+  assert.ok(out[0].stop[1] > S.lat, "足す点が反対側の駐車場");
+  assert.ok(sent.length > 2, "反対側の点が2つ続いただけで諦めた");
+  // ⚠️ どの点も反対側なら出さない
+  const never = (body) => { const [f, t] = ends(body); const p = via(body); return detour(f, [p.lon, p.lat], t, 43000); };
+  assert.deepStrictEqual((await run([S], never)).out, []);
+  // ⚠️ 名前に向きがある所の決まりは変えない（遠回り2.0km は寄れない）
+  const D = area("一つ目SA (下り)", S.lat, S.lon);
+  assert.deepStrictEqual((await run([D], reply)).out, [], "向きのある SA で遠回りの上限を広げた");
+});
+
+test("上り・下りの両方がある敷地の見分け", () => {
+  const ring = [[139, 35], [139.01, 35], [139.01, 35.01]];
+  for (const name of ["岡崎SA", "海ほたるPA", "刈谷PA"]) assert.ok(sapa.servesBothSides({ name, ring }), name);
+  for (const name of ["足柄SA (上り)", "足柄SA（下り）", "平和島PA 北行き", "用賀PA 内回り"]) assert.ok(!sapa.servesBothSides({ name, ring }), name);
+  assert.ok(!sapa.servesBothSides({ name: "岡崎SA", ring: [] }), "敷地の形が無ければ側を選べない");
+});
+
 test("同じ名前の敷地が続けて寄れても1つにする", async () => {
   const A1 = area("中井PA (下り)", 35.0 + 120 / 111320, 139.050);
   const A2 = area("中井PA (下り)", 35.0 + 120 / 111320, 139.053);
@@ -241,6 +268,22 @@ test("配る一覧: 上り下りがそろい、まとめた敷地・歩いて入
   assert.ok(areas.filter((a) => a.fuel === "yes").length >= 150, "ガソリンスタンドの判定が落ちている");
 });
 
+// ---- 広さ（アプリが「休んでいるだけ」とみなす範囲）----
+
+test("広さ: 敷地と、本線から離れて出入りする道の両方を含む", () => {
+  const k = 111320, kx = Math.cos((35 * Math.PI) / 180) * k;
+  const P = (x, y) => [139 + x / kx, 35 + y / k];
+  const mainline = [P(-2000, 0), P(2000, 0)], stop = P(0, 150);
+  // 本線のそば（40m 以内）を走る所は数えない。離れてから SA に着くまでを数える
+  const detour = [P(-2000, 0), P(-600, 0), P(-300, 100), stop, P(300, 100), P(600, 0), P(2000, 0)];
+  const only = sapa.reachMeters(stop, detour, mainline, null);
+  assert.ok(only > 300 && only < 520, `出入りする道まで ${only}m`);
+  const ring = [P(-700, 100), P(100, 100), P(100, 400), P(-700, 400)];
+  assert.ok(Math.abs(sapa.reachMeters(stop, detour, mainline, ring) - Math.round(Math.hypot(700, 250))) <= 2, "敷地の端まで広げていない");
+  // ⚠️ 上限。広すぎると、出たあとに道を外れても気づかない
+  assert.strictEqual(sapa.reachMeters(stop, detour, mainline, [P(5000, 0)]), 1000);
+});
+
 // ---- 実際の Valhalla ----
 
 async function up() {
@@ -259,4 +302,6 @@ test("実際の Valhalla: 東名の下りでは下りの SA/PA だけを経路�
   assert.ok(!names.some((n) => /上り/.test(n)), `反対側を出した（${names.filter((n) => /上り/.test(n))}）`);
   assert.deepStrictEqual(out.map((x) => x.alongMeters), out.map((x) => x.alongMeters).slice().sort((a, b) => a - b), "経路の順でない");
   assert.ok(Math.abs(out.find((x) => x.name === "海老名SA (下り)").alongMeters - 32000) < 2000);
+  // アプリが休んでいるとみなす広さ（古いアプリは読まない）
+  assert.ok(out.every((x) => Number.isInteger(x.reachMeters) && x.reachMeters > 30 && x.reachMeters <= 1000), JSON.stringify(out.map((x) => [x.name, x.reachMeters])));
 });

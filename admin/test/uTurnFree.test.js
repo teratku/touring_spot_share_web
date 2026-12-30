@@ -134,12 +134,54 @@ test("真後ろへ出発する経路は、向きの合う道から出発し直�
   // ⚠️ はじめから広げない（横を並んで走る別の道に乗る）
   const fine = await run(() => STRAIGHT());
   assert.deepStrictEqual([fine.asked, fine.startRadius], [[undefined], undefined]);
-  // 直らなければ最初の答えのまま・高速では選び直さない（下の道に乗る）
+  // 直らなければ最初の答えのまま
   const never = await run(() => BACKWARD());
   assert.deepStrictEqual([never.asked.length, never.startRadius], [3, undefined]);
-  assert.strictEqual((await run(() => BACKWARD({ kind: "expressway" }))).asked.length, 1, "高速で出発の道を選び直した");
   const broken = await run((r) => { if (r) throw new Error("落ちた"); return BACKWARD(); });
   assert.ok(broken.route.points, "選び直しが失敗して、最初の答えまで捨てた");
+});
+
+test("高速で真後ろへ出発するときは、高速の道だけから選び直す", async () => {
+  const run = async (answer, more) => {
+    const asked = [];
+    const got = await U.settleStart(async (_b, start) => { asked.push(start); return answer(start); }, 0, more);
+    return { ...got, asked };
+  };
+  const EXP = (radius) => ({ radius, expressway: true });
+  // ⚠️ 実測（2026-12-31・新東名）: 位置が対向側へ15m ずれると反対向きに出て、次の IC で折り返していた
+  const opposite = await run((s) => (s ? STRAIGHT() : BACKWARD({ kind: "expressway" })), { from: xy(0, 0) });
+  assert.deepStrictEqual(opposite.asked, [undefined, EXP(30)], "下の道まで探している");
+  assert.ok(!U.startsBackward(opposite.route, 0));
+  // どうしても合う道が無ければ、最初の答えのまま
+  const never = await run(() => BACKWARD({ kind: "expressway" }), { from: xy(0, 0) });
+  assert.deepStrictEqual([never.asked, never.startRadius], [[undefined, EXP(30), EXP(60)], undefined]);
+  // ⚠️ Valhalla は範囲の中に高速が無いと、遠くの高速まで探しに行く。そこから出発させない
+  const far = await run((s) => (s ? STRAIGHT() : BACKWARD({ kind: "expressway" })), { from: xy(200, 0) });
+  assert.strictEqual(far.startRadius, undefined, "200m 離れた高速から出発させた");
+});
+
+test("高速を走っていると分かっているときは、はじめから高速の道だけで選ぶ", async () => {
+  const run = async (answer, from = xy(0, 0)) => {
+    const asked = [];
+    const got = await U.settleStart(async (_b, start) => { asked.push(start); return answer(start); }, 0, { from, fromExpressway: true });
+    return { ...got, asked };
+  };
+  // ⚠️ 実測: 高速の本線で横に15m ずれると、670回中72回、並ぶ一般道から引いた
+  const fine = await run(() => STRAIGHT());
+  assert.deepStrictEqual(fine.asked, [{ radius: 30, expressway: true }], "並ぶ一般道も候補に入れた");
+  // 近くに高速が無い・引けないときは、いつもの引き方に戻る
+  assert.strictEqual((await run(() => STRAIGHT(), xy(200, 0))).startRadius, undefined);
+  const broken = await run((s) => { if (s) throw new Error("落ちた"); return STRAIGHT(); });
+  assert.deepStrictEqual([broken.asked.length, !!broken.route.points], [2, true]);
+});
+
+test("選んだ出発の仕方は、繋ぐ所を選ぶ引き方・塞ぐ引き方のどちらにも渡す", async () => {
+  for (const rejoin of [[], [{ to: xy(0, 1000), heading: 0, restSeconds: 100 }]]) {
+    const sent = [];
+    const out = await U.drawForReroute(xy(0, 0), xy(0, 1000), { heading: 0, fromExpressway: true }, async (_f, _t, o) => { sent.push(o); return STRAIGHT(); }, { rejoin });
+    assert.ok(out.route.points);
+    assert.ok(sent.length && sent.every((o) => o.startRadius === 30 && o.startOnExpressway === true), JSON.stringify(sent.map((o) => [o.startRadius, o.startOnExpressway])));
+  }
 });
 
 // MARK: 塞いで引き直す
@@ -407,4 +449,28 @@ test("向きの合う道を探す範囲は出発点だけに付け、高速は�
     assert.deepStrictEqual(s.search_filter, { max_road_class: "trunk" }, "高速まで探している");
   }
   for (const s of later) assert.strictEqual(s.radius, undefined, "途中の地点にも範囲を付けた（別の道に乗る）");
+});
+
+test("高速の本線で位置が15m ずれても、反対向きや並ぶ一般道から引き直さない（Valhalla・新東名）", async (t) => {
+  try { if (!(await fetch(`${BASE}/status`, { signal: AbortSignal.timeout(2000) })).ok) return t.skip("Valhalla が居ない"); }
+  catch (e) { return t.skip(`Valhalla が居ない（${BASE}）`); }
+  const TO = [136.8815, 35.1709];   // 名古屋駅
+  const base = await routeWithValhallaSegmented([138.389, 34.9717], TO, { displacement: "large", guidance: false });
+  const step = base.steps.filter((s) => s.roadKind === "expressway").sort((a, b) => b.distanceMeters - a.distanceMeters)[0];
+  const K = 111_320, tested = [];
+  for (let n = 1; n <= 8; n++) {
+    const i = step.beginIndex + Math.round(((step.endIndex - step.beginIndex) * n) / 9);
+    const [a, b] = [base.points[i], base.points[i + 1]], k = Math.cos((a[1] * Math.PI) / 180);
+    const [dx, dy] = [(b[0] - a[0]) * K * k, (b[1] - a[1]) * K], d = Math.hypot(dx, dy);
+    if (d < 5) continue;
+    const heading = Math.round((Math.atan2(dx, dy) * 180 / Math.PI + 360)) % 360;
+    const right = [a[0] + (dy / d) * 15 / (K * k), a[1] - (dx / d) * 15 / K];   // 対向側
+    for (const fromExpressway of [false, true]) {
+      const { route: r } = await U.drawForReroute(right, TO, { displacement: "large", heading, headingTolerance: 60, guidance: false, fromExpressway }, routeWithValhallaSegmented);
+      assert.ok(!U.startsBackward(r, heading), `${n}か所目（知らせる=${fromExpressway}）で反対向きに出た`);
+      if (fromExpressway) assert.strictEqual(r.steps[0].roadKind, "expressway", `${n}か所目で一般道から引いた`);
+      tested.push(n);
+    }
+  }
+  assert.ok(tested.length >= 10, `${tested.length} 回しか試していない`);
 });

@@ -65,6 +65,13 @@ const BEHIND_METERS = [80, 160, 300];
 const MAX_SNAP_METERS = 30;
 /** 出発の道を選び直すとき、向きの合う道を探す範囲（m）。狭い方から試す（広いと横の別の道に乗る） */
 const START_RADII = [15, 30];
+/** 高速の上で出発の道を選び直すときの範囲（m）。上下線は13〜30m ほど離れている。⚠️ 高速の道だけから選ぶ */
+const EXPRESSWAY_RADII = [30, 60];
+/** 高速を走っていると分かっているとき（`fromExpressway`）の範囲（m）。⚠️ 広げないこと。分かれ道で間違えたほうの道にいるのに、
+ *  元の本線（50m より離れている）に乗せてしまう */
+const ON_EXPRESSWAY_RADIUS = 30;
+/** 選び直した出発点が、範囲よりこれだけ外なら使わない（m）。⚠️ Valhalla は範囲の中に無いと、遠くの高速まで探しに行く */
+const START_SLACK_METERS = 10;
 /** 出だしの向きを見る所（m）と、真後ろとみなす角度（度） */
 const START_LOOK_METERS = 20;
 const BACKWARD_DEGREES = 100;
@@ -218,14 +225,35 @@ function behindBlocks(route) {
  * 1本目を引く。真後ろへ出発するなら、向きの合う道から出発し直す。
  *
  * ⚠️ **はじめから範囲を広げないこと。** 真後ろへ出発しないときまで広げると、横を並んで走る別の道に乗った（実測3件）
- * ⚠️ 高速を走っているとき（1つ目の指示が高速）は選び直さない（上下線が離れている。選び直すと下の道に乗る）
- * @param {(blocks:Array, startRadius:(number|undefined))=>Promise<object>} draw
- * @returns {Promise<{route:object, startRadius:(number|undefined)}>}
+ * ⚠️ **高速では、高速の道だけから選び直す**（`{ radius, expressway: true }`）。範囲を広げるだけだと下の道に乗る。
+ *    前は、上下線が離れているとみて選び直していなかった。実測（2026-12-31・新東名の下り）: 位置が対向側へ15m ずれると、
+ *    向きを渡していても反対向きに出て、次の IC で折り返す道になった（+26km）
+ * ⚠️ **高速を走っていると分かっているとき（`fromExpressway`）は、はじめから高速の道だけで選ぶ。** 並ぶ一般道に乗せない
+ *    （実測: 高速の本線で横に15m ずれると、670回中72回、並ぶ一般道から引いた）
+ * @param {(blocks:Array, start:(number|{radius:number, expressway:true}|undefined))=>Promise<object>} draw
+ * @returns {Promise<{route:object, startRadius:(number|object|undefined)}>}
  */
-async function settleStart(draw, heading) {
+async function settleStart(draw, heading, { from, fromExpressway = false } = {}) {
+  const near = (route, radius) => !from || metersBetween(from, route.points[0]) <= radius + START_SLACK_METERS;
+  const onExpressway = async (radius) => {
+    const startRadius = { radius, expressway: true };
+    let route;
+    try { route = await draw([], startRadius); } catch (_) { return null; }
+    return usable(route) && near(route, radius) && !startsBackward(route, heading) ? { route, startRadius } : null;
+  };
+  if (fromExpressway) {
+    const settled = await onExpressway(ON_EXPRESSWAY_RADIUS);
+    if (settled) return settled;
+  }
   const first = await draw([], undefined);
   if (!usable(first) || !startsBackward(first, heading)) return { route: first };
-  if (((first.steps || [])[0] || {}).roadKind === "expressway") return { route: first };
+  if (((first.steps || [])[0] || {}).roadKind === "expressway") {
+    for (const radius of EXPRESSWAY_RADII) {
+      const settled = await onExpressway(radius);
+      if (settled) return settled;
+    }
+    return { route: first };
+  }
   for (const startRadius of START_RADII) {
     let next;
     try { next = await draw([], startRadius); } catch (_) { break; }
@@ -233,6 +261,10 @@ async function settleStart(draw, heading) {
   }
   return { route: first };
 }
+
+/** `settleStart` が選んだ出発の仕方を、経路を引く条件にする（`routeWithValhalla` の `startRadius`・`startOnExpressway`） */
+const startOptions = (start) => (start && typeof start === "object"
+  ? { startRadius: start.radius, startOnExpressway: true } : { startRadius: start });
 
 /**
  * 折り返す所を塞ぎながら引く。
@@ -298,13 +330,13 @@ function reaches(option, route) {
  * @param {(option:object, blocks:Array, startRadius:(number|undefined))=>Promise<object>} draw
  * @returns {Promise<{route:object, index:number, uTurns:number}|null>} どこへも引けなければ null
  */
-async function drawRejoin(options, draw, { from, heading, now = Date.now } = {}) {
+async function drawRejoin(options, draw, { from, heading, fromExpressway = false, now = Date.now } = {}) {
   const startedAt = now();
   // ⚠️ 出発の道は1か所で決めて、ほかの所でも同じにする（1か所ずつ選び直すと、問い合わせが倍になる）。
   //    いちばん手前で決めないこと（近すぎて、出発し直しても真後ろへ出ることがある）
   const probe = Math.min(2, options.length - 1);
   let settled = { route: null };
-  try { settled = await settleStart((blocks, radius) => draw(options[probe], blocks, radius), heading); } catch (_) { /* 下で試す */ }
+  try { settled = await settleStart((blocks, radius) => draw(options[probe], blocks, radius), heading, { from, fromExpressway }); } catch (_) { /* 下で試す */ }
   const one = async (option, index, fewerTurns) => {
     try {
       // ⚠️ **繋ぐ所まで全部見ること。** 10km で切ると、遠回りした 15km 先で折り返す道を「Uターン無し」と選んだ（静岡）
@@ -361,19 +393,19 @@ function sanitizeRejoin(rejoin) {
  * @returns {Promise<{route:object, rejoinIndex:(number|null)}>}
  */
 async function drawForReroute(from, to, opts, routeFn, { rejoin = [] } = {}) {
-  const { heading } = opts;
+  const { heading, fromExpressway } = opts;
   if (rejoin.length) {
     // ⚠️ **繋ぐ所は着く場所ではない。** 渡らずに着ける側へ寄せると、そのために回り込む
     const base = { ...opts, arriveOnNearSide: false, avoidUTurns: false, vias: [], stopAt: [], throughStopAt: [], viaHeadings: undefined, alternates: 0 };
     const got = await drawRejoin(rejoin, (option, uTurnBlocks, startRadius, fewerTurns) =>
-      routeFn(from, option.to, { ...base, toHeading: option.heading, uTurnBlocks, startRadius,
-                                 ...(fewerTurns ? { maneuverPenalty: FEWER_TURNS_PENALTY } : {}) }), { from, heading });
+      routeFn(from, option.to, { ...base, toHeading: option.heading, uTurnBlocks, ...startOptions(startRadius),
+                                 ...(fewerTurns ? { maneuverPenalty: FEWER_TURNS_PENALTY } : {}) }), { from, heading, fromExpressway });
     if (got) return { route: got.route, rejoinIndex: got.index };
     return { route: { error: "繋ぐ所まで引けません" }, rejoinIndex: null };
   }
   if (!Number.isFinite(heading)) return { route: await routeFn(from, to, opts), rejoinIndex: null };
-  const draw = (uTurnBlocks, startRadius) => routeFn(from, to, { ...opts, avoidUTurns: false, uTurnBlocks, startRadius });
-  const { route: first, startRadius } = await settleStart(draw, heading);
+  const draw = (uTurnBlocks, startRadius) => routeFn(from, to, { ...opts, avoidUTurns: false, uTurnBlocks, ...startOptions(startRadius) });
+  const { route: first, startRadius } = await settleStart(draw, heading, { from, fromExpressway });
   const got = await withoutUTurns((blocks) => draw(blocks, startRadius),
     { first, from, heading, stops: [...(opts.vias || []), to] });
   return { route: got.route, rejoinIndex: null };

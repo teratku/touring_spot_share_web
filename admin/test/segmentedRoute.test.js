@@ -69,6 +69,12 @@ function assertWellFormed(route) {
 
 // ─── まとまりの分け方（Valhalla 不要） ───
 
+test("高速の上から出発する指定は、最初のまとまりにだけ渡す", () => {
+  // ⚠️ あとのまとまりにも渡すと、下道だけの区間の始まりを高速に吸い付ける
+  const code = require("node:fs").readFileSync(require.resolve("../lib/segmentedRoute"), "utf8");
+  assert.ok(code.includes("startOnExpressway: r === 0 ? opts.startOnExpressway : undefined"));
+});
+
 test("条件の同じ区間を1つのまとまりにする", () => {
   assert.deepStrictEqual(seg.splitRuns([OPEN, OPEN, SURFACE, SURFACE, OPEN]), [
     { firstLeg: 0, lastLeg: 1, ...OPEN },

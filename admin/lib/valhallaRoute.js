@@ -2500,9 +2500,10 @@ async function routeWithValhalla(from, to, opts = {}) {
       ? opts.headingTolerance : 45;
     // ⚠️ **向きの合う道を、少し離れた所まで探す**（`lib/uTurnFree.js` の `settleStart`）。上下線が別の線の国道で、
     //    反対側の線に吸い付いたときだけ使う。⚠️ 高速は入れない（すぐ横や真上の高速に乗せてしまう。実測2件）
+    // ⚠️ 高速を走っているとき（`startOnExpressway`）は逆に、高速の道だけから選ぶ
     if (opts.startRadius > 0) {
       start.radius = opts.startRadius;
-      start.search_filter = { max_road_class: "trunk" };
+      start.search_filter = opts.startOnExpressway ? { min_road_class: "motorway" } : { max_road_class: "trunk" };
     }
   }
   const locations = [
