@@ -216,7 +216,7 @@ async function ask(name, text, more = {}) {
     const o = await r.json(); if (seq !== state.seq) return null;
     if (o.error) throw new Error(o.error);
     $("busy").textContent = ""; return o;
-  } catch (e) { $("busy").innerHTML = `<span class="err" style="white-space:pre-wrap">${esc(e.message)}</span>`; return null; }
+  } catch (e) { $("busy").innerHTML = `<span class="err" style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(e.message)}</span>`; return null; }
   finally { if (seq === state.seq) $("run").disabled = $("sweep").disabled = false; }
 }
 async function run(more) {
