@@ -684,8 +684,25 @@ function rerouteBody(origin, legs, heading, bike = {}, rejoins = [], fromExpress
 
 /** 高速を走っているとみなす速さ（m/s・時速70km。`NavigationEngine.expresswaySpeed`） */
 const EXPRESSWAY_SPEED = 70 / 3.6;
-/** 高速を走っているさいちゅうか（`NavigationEngine.isDrivingExpressway`） */
-const drivesExpressway = (step, speed) => !!step && step.roadKind === "expressway" && speed != null && speed >= EXPRESSWAY_SPEED;
+/** 経路の線からこれより離れたら外れている（m。`NavigationEngine.offRouteMeters`） */
+const OFF_ROUTE_METERS = 50;
+/** これより遅ければ歩いている（m/s。`NavRestArea.walkingSpeed`） */
+const WALKING_SPEED = 2.5;
+/** 高速の上か。高速に続く有料の道（JCT の連絡路・入口の道）も高速とみなす（`NavRoadKind.isExpressway`） */
+const isExpresswayStep = (steps, i) => {
+  if (!steps[i]) return false;
+  if (steps[i].roadKind === "expressway") return true;
+  if (steps[i].roadKind !== "toll") return false;
+  const past = (s) => s.roadKind !== "toll";
+  const before = steps.slice(0, i).reverse().find(past), after = steps.slice(i + 1).find(past);
+  return [before, after].some((s) => s && s.roadKind === "expressway");
+};
+/**
+ * 高速を走っているさいちゅうか（`NavigationEngine.isDrivingExpressway`）。
+ * 外れてすぐなら、渋滞で遅くても高速の上とみなす。⚠️ アプリは離れた所から300m までと数えるが、ここは外れた地点から引くので、いつも範囲の中
+ */
+const drivesExpressway = (steps, i, speed, isOff) => isExpresswayStep(steps, i) && speed != null
+  && (speed >= EXPRESSWAY_SPEED || (isOff && speed >= WALKING_SPEED));
 
 // MARK: 通しでなぞる（NavigationController）
 
@@ -722,7 +739,7 @@ async function simulateReroute({ route, legs, position, heading = null, speed = 
     const plan = aheadPlan(got, speed);
     if (!plan) return got;
     const shifted = await safe(rerouteBody(plan.origin, reqLegs, plan.heading, bike, rejoins,
-                                           fromExpressway && (got.steps[0] || {}).roadKind === "expressway"));
+                                           fromExpressway && isExpresswayStep(got.steps, 0)));
     // ⚠️ ずらして引くと、元の道のもっと先に繋ぐことがある。長さはそのぶんを引いて比べる
     const aheadOf = (r) => (rejoins.length ? rejoins[r.rejoinIndex ?? plainRejoinIndex(rejoins)].ahead : 0);
     const joined = usable(shifted) ? joinAhead(plan, shifted, got, aheadOf(shifted) - aheadOf(got)) : { reason: "failed" };
@@ -757,7 +774,7 @@ async function simulateReroute({ route, legs, position, heading = null, speed = 
   if (!at) return { strategy: "failed", trace: [{ kind: "noRoute" }] };
   // ⚠️ アプリは、高速の経路に乗ったままの引き直し（渋滞を避ける・立ち寄りを足す）では経路の線の上から引く
   //    （`expresswayStart`）。ここは外れた地点からだけなので、写していない
-  const fromExpressway = drivesExpressway(route.steps[at.stepIndex], speed);
+  const fromExpressway = drivesExpressway(route.steps, at.stepIndex, speed, at.lateralMeters > OFF_ROUTE_METERS);
   const routeLeg = routeLegIndexForStep(route.steps, at.stepIndex);
   const destination = routeLegEndIndex(routeLeg, legs);
   const start = routeLegStartIndex(routeLeg, legs);

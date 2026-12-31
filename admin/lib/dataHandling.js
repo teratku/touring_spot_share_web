@@ -135,7 +135,7 @@ const ROWS = [
   { id: "route-request", area: "route", name: "ルートを作るときの条件", what: "出発地・行き先・途中の点、排気量、有料・高速・フェリーを避けるか、走る日時、向き（引き直しのとき）", when: "ルートを作るとき・ナビの引き直し・なぞった線・道の駅やSA/PAを探すとき",
     places: [{ kind: "server", path: "route-api（東京）/v1/route・/v1/route/corridors・/v1/snap・/v1/sapa・/v1/michinoeki" }], ends: "保存しない。通信の記録（IPアドレス・日時・窓口の名前）だけが一定期間残る", policy: "1（3）・5",
     code: ["app:touringSpotShare/saveRoute/nav/ValhallaRouteService.swift", "web:service/server.js"] },
-  { id: "avoid-ridden", area: "route", name: "避けてほしい道の点", what: "いま選んでいる候補の上で、前に走った区間の点（最大12点）。ナビの「渋滞を避ける」では、渋滞している道の上の点", when: "「走った道を避ける」や、ナビ中の「渋滞を避ける」を使ったとき", places: [{ kind: "server", path: "route-api の avoidPoints" }],
+  { id: "avoid-ridden", area: "route", name: "避けてほしい道の点", what: "いま選んでいる候補の上で、前に走った区間の点（最大12点）。ナビの「渋滞を避ける」では、渋滞している道の上の点。「この先通れない」では、通れない道の上の点（ナビを終えるまで、引き直すたびに送る。2.7.2 の次の版から）", when: "「走った道を避ける」や、ナビ中の「渋滞を避ける」「この先通れない」を使ったとき", places: [{ kind: "server", path: "route-api の avoidPoints" }],
     ends: "保存しない", policy: "1（3）", code: ["app:touringSpotShare/saveRoute/nav/NavRiddenSpans.swift（NavUnriddenRoute）"] },
   { id: "guest-id", area: "route", name: "匿名の識別子", what: "ログインしていない人の、端末ごとの番号（名前・メールは無い）", when: "ログインせずにルートを作ったとき", places: [{ kind: "auth", path: "Firebase Authentication（匿名）" }],
     ends: "最後に使ってから90日で、関数が消す（週1回）", policy: "1（3）・7", code: ["app:touringSpotShare/saveRoute/nav/RouteAPIAuth.swift", "web:functions/guestCleanup.js"] },

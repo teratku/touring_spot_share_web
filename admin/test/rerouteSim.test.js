@@ -400,11 +400,11 @@ function straightTo(body, maneuvers = ["straight"]) {
   return { points, steps, lengthMeters: len, durationSeconds: len / 10 };
 }
 
-test("高速を時速70km以上で走っているときだけ、並ぶ一般道から引かせないよう知らせる（アプリの isDrivingExpressway と同じ）", async () => {
-  const run = async (roadKind, speed) => {
+test("高速を走っているときだけ、並ぶ一般道から引かせないよう知らせる（アプリの isDrivingExpressway と同じ）", async () => {
+  const run = async (roadKind, speed, { kinds = [], lng = 139.001 } = {}) => {
     const sent = [];
-    const route = northRoute(5); route.steps.forEach((s) => { s.roadKind = roadKind; });
-    await S.simulateReroute({ route, legs: [leg(35.045)], position: [139.001, 35.004], heading: 0, speed, bike: { displacement: "large" },
+    const route = northRoute(5); route.steps.forEach((s, i) => { s.roadKind = kinds[i] || roadKind; });
+    await S.simulateReroute({ route, legs: [leg(35.045)], position: [lng, 35.004], heading: 0, speed, bike: { displacement: "large" },
       fetchRoute: async (body) => { sent.push(body); return { error: "引けない" }; } });
     return sent;
   };
@@ -412,9 +412,14 @@ test("高速を時速70km以上で走っているときだけ、並ぶ一般道�
   assert.strictEqual(on[0].fromExpressway, true);
   // ⚠️ 向き無しの2度目では知らせない（どの向きの道か選べない）
   assert.ok(on.filter((b) => b.heading === undefined).every((b) => b.fromExpressway === undefined));
-  for (const [kind, speed] of [["expressway", 15], ["expressway", null], ["surface", 25]]) {
-    assert.ok((await run(kind, speed)).every((b) => b.fromExpressway === undefined), `${kind} ${speed}`);
+  // 外れてすぐなら、渋滞で遅くても知らせる（歩いているときは違う）。まだ経路のそばに居るなら、70km/h から
+  assert.strictEqual((await run("expressway", 8))[0].fromExpressway, true);
+  const silent = [["expressway", 1], ["expressway", null], ["surface", 25], ["toll", 25], ["expressway", 15, { lng: 139.0003 }]];
+  for (const [kind, speed, more] of silent) {
+    assert.ok((await run(kind, speed, more)).every((b) => b.fromExpressway === undefined), `${kind} ${speed}`);
   }
+  // JCT の連絡路は「有料」で来る。高速に続いていれば高速
+  assert.strictEqual((await run("toll", 25, { kinds: ["toll", "toll", "expressway"] }))[0].fromExpressway, true);
 });
 
 test("外れたら繋ぐ所の候補を送り、サーバが選んだ所に繋ぐ", async () => {
